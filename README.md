@@ -18,15 +18,16 @@ The guild addon of **Uncapped** (World of Warcraft: Forever).
 - **Raids:** saves bosses, pulls, who was in the raid, drops, and who each item was handed to (trades and disenchants).
 - **Dungeons:** saves bosses, loot and rolls, without the names of strangers.
 - **Your numbers:** damage, healing and deaths per boss from the game's own meter. They stay on your PC.
-- **Sharing:** your class, level, gear, enchants, professions, durability and raid lockouts go to guild members who have this addon. In a raid it also shares trades and disenchants of rare and better items.
+- **Sharing:** your class, level, gear, enchants, professions, durability, raid lockouts, dungeon and raid boss kills, and the weekly dungeon quest go to guild members who have this addon. In a raid it also shares trades and disenchants of rare and better items.
 - **SR tab:** the soft reserve list from uncapped.win. An officer pastes it once, everyone gets it.
 - **Finished guild raids** (bosses, who was there, loot, trades) go to guild members who have this addon.
-- **Guild tab:** shows everyone's professions and marks enchanters.
+- **Guild tab:** shows everyone's professions, item level and weekly dungeon quest, and marks enchanters. Point at a name to see their boss kills.
+- **Practice run:** a dungeon with a practice list from uncapped.win and only guild members in the group. It is recorded like a raid, with names, and officers can open rolls in the Rolls tab. Everyone gets a small window with Roll and Pass.
 - It starts on a character at level 60, in its first dungeon or raid. It tells you in chat when it does.
 - It is closed for anyone who is not in the guild.
 
 ## What it never does
 
 - It never reads whispers or gold, and it never saves chat.
-- It never clicks, rolls, trades or writes in chat for you.
+- It never clicks, trades or writes in chat for you. It only rolls when you press the Roll button.
 - It can't reach the internet. Nothing gets to the website unless someone picks the file there.

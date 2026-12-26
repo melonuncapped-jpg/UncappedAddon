@@ -1,13 +1,14 @@
--- Uncapped Addon 0.6.0 (test version)
+-- Uncapped Addon 0.7.0 (test version)
 -- The guild addon of <Uncapped>. Works by itself, there is nothing to press.
 -- * In a raid it writes down bosses, pulls, who was there, drops, and who the loot was handed to. In a dungeon only bosses and loot.
 -- * Damage, healing and deaths per boss come from the game's own meter. They stay on this PC: nothing sends them and the website does not read them.
--- * It shares your card (class, level, gear, enchants, professions, raid lockouts) with guild members who have this addon.
--- * It never reads whispers or gold, never saves chat, and never clicks, rolls, trades or writes in chat for you.
+-- * It shares your card (class, level, gear, enchants, professions, raid lockouts, dungeon and raid boss kills, the weekly dungeon quest) with guild members who have this addon.
+-- * Practice run: a dungeon with a practice list from uncapped.win and only guild members in the group. It is recorded like a raid, and officers can open rolls.
+-- * It never reads whispers or gold, never saves chat, and never clicks, trades or writes in chat for you. It rolls only when you press the Roll button.
 -- A character stays silent until it is level 60 and enters its first dungeon or raid. Outside <Uncapped> the addon is closed.
 -- /uncapped = open the window
 
-local ADDON, VERSION, PREFIX, GUILD = "UncappedAddon", "0.6.0", "UNCAPPED3", "Uncapped"
+local ADDON, VERSION, PREFIX, GUILD = "UncappedAddon", "0.7.0", "UNCAPPED3", "Uncapped"
 local db, whoami
 local say = function(t) print("|cffd7b8ffUncapped Addon:|r " .. t) end
 
@@ -192,8 +193,10 @@ test("Statistics page (boss kills)", function()
   for _, cat in ipairs(GetStatisticsCategoryList()) do for i = 1, GetCategoryNumAchievements(cat) do
     local id, name = GetAchievementInfo(cat, i); if id and not isSecret(name) and type(name) == "string" and name:lower():find("kills?") then local v = GetStatistic(id); if isSecret(v) then hid = hid + 1 elseif v and v ~= "--" and v ~= "0" then n = n + 1 end end
   end end
-  return hid > 0 and "hidden" or n > 0 and "ok" or "empty", n .. " kill counters"
+  local k = T.kills(); return hid > 0 and "hidden" or n > 0 and "ok" or "empty", n .. " counters, " .. #k .. " bosses" .. (k[1] and ", " .. k[1][2] .. " " .. k[1][3] or "")
 end)
+test("Weekly dungeon quest", function() local w = T.weekly(); return w and "ok" or "empty", w or "not in the quest log" end)
+test("Loot method", function() local m = T.method(); return m == "hidden" and "hidden" or m == "unknown" and "error" or "ok", m .. (GiveMasterLoot and ", GiveMasterLoot is there" or ", no GiveMasterLoot") end)
 test("Who in my group is in the guild", function()
   local n, g = GetNumGroupMembers(), 0; if isSecret(n) then return "hidden" end; if n < 2 then return "empty", "not in a group" end
   for i = 1, n do local v = UnitIsInMyGuild((IsInRaid() and "raid" or "party") .. i); if isSecret(v) then return "hidden" end; if v then g = g + 1 end end
@@ -216,8 +219,19 @@ end
 -- db.raids = { {raid, lockout, size, start, bosses = { {e, name, ok, t, len, here = { {n, c, r} }, loot = { {i, w, r} } } }, loot = {}, trail = {} } }. Newest last, 12 kept.
 -- db.dungeons = the same without names of other people, 15 kept. trail = who handed an item to whom, or disenchanted it.
 local refresh = function() end
+local GRAY, WHITE, GOOD, WARN, ACCENT, GOLD = "|cff9c95b3", "|cffece8f5", "|cff9be7a8", "|cffff9a8a", "|cffd7b8ff", "|cfff0c75e"
 local rec, pull = nil, nil      -- the raid we are in, and the pull we are on
 local dungeon = false
+local T = {}                    -- the practice run. T.on() = we are in one right now
+function T.on()
+  if not rec or not dungeon or not T.list then return false end
+  local l = T.list(); if not l then return false end
+  local n = GetNumGroupMembers(); if isSecret(n) or n < 2 or n > 5 then return false end
+  for i = 1, n - 1 do local g = UnitIsInMyGuild("party" .. i); if isSecret(g) or not g then return false end end     -- somebody from outside: record it like any other dungeon
+  if not rec.practice then rec.practice = l.id; rec.v = VERSION; rec.who = whoami; say("practice run. This dungeon is recorded like a raid: drops, rolls, trades and who was there. Everybody in the group is in the guild.") end
+  return true
+end
+local function private() return dungeon and not T.on() end
 local function lockoutOf(name, difficulty)
   for i = 1, GetNumSavedInstances() or 0 do
     local n, id, _, diff, locked, extended, _, isRaid = GetSavedInstanceInfo(i)
@@ -262,8 +276,12 @@ local function enterRaid()
   learnLockout(); if RequestRaidInfo then pcall(RequestRaidInfo) end
 end
 local function whoIsHere(boss, tries)
-  if dungeon then boss.here = nil; return end
+  if private() then boss.here = nil; return end
   local here, hid, guild = {}, false, 0
+  if dungeon then
+    for i = 0, GetNumGroupMembers() - 1 do local u = i == 0 and "player" or "party" .. i; local n, c, role = short(UnitName(u)), select(2, UnitClass(u)), UnitGroupRolesAssigned and UnitGroupRolesAssigned(u); if n then here[#here + 1] = {n = n, c = not isSecret(c) and c or nil, r = not isSecret(role) and role or nil} end end
+    boss.here = here; return
+  end
   for i = 1, GetNumGroupMembers() do
     local n, _, _, _, _, class, _, _, _, _, _, role = GetRaidRosterInfo(i)
     local g = UnitIsInMyGuild("raid" .. i); if not isSecret(g) and g then guild = guild + 1 end
@@ -276,8 +294,8 @@ local counts = setmetatable({}, {__mode = "k"})
 local function addLoot(place, source, link, who, roll)
   if isSecret(link) then rec.hidden = (rec.hidden or 0) + 1; return end
   local id = type(link) == "string" and link:match("item:(%d+)"); if not id then return end
-  local ok, quality = pcall(C_Item and C_Item.GetItemQualityByID or function() end, tonumber(id)); if ok and not isSecret(quality) and quality and quality < ((source == "chat" and not dungeon) and 4 or 3) then return end
-  who = short(who); if dungeon and who ~= whoami and not db.mates[who or ""] then who = nil end   -- dungeons: names of strangers are not kept
+  local ok, quality = pcall(C_Item and C_Item.GetItemQualityByID or function() end, tonumber(id)); if ok and not isSecret(quality) and quality and quality < (T.on() and 2 or (source == "chat" and not dungeon) and 4 or 3) then return end
+  who = short(who); if private() and who ~= whoami and not db.mates[who or ""] then who = nil end   -- dungeons: names of strangers are not kept
   local c = counts[place]; if not c then c = {}; counts[place] = c end
   local key = id .. "|" .. (who or "?"); local k = c[key]; if not k then k = {rows = 0}; c[key] = k end
   k[source] = (k[source] or 0) + 1
@@ -300,7 +318,7 @@ local function meter(boss, tries)
     if src and not isSecret(src) then for _, x in ipairs(src) do
       if isSecret(x.totalAmount) or isSecret(x.name) then return again() end
       local me = not isSecret(x.isLocalPlayer) and x.isLocalPlayer; local n = me and whoami or short(x.name)
-      if n and (me or not dungeon) and type(x.totalAmount) == "number" and x.totalAmount > 0 then local o = out[n]; if not o then o = {}; out[n] = o end; o[key] = (o[key] or 0) + math.floor(x.totalAmount) end
+      if n and (me or not private()) and type(x.totalAmount) == "number" and x.totalAmount > 0 then local o = out[n]; if not o then o = {}; out[n] = o end; o[key] = (o[key] or 0) + math.floor(x.totalAmount) end
     end end
   end
   if next(out) then boss.dm = out; refresh() end
@@ -324,9 +342,9 @@ local record = {}
 function record.PLAYER_DEAD() rec.deaths = (rec.deaths or 0) + 1 end
 function record.ENCOUNTER_START(id, name) if all(id, name) == "ok" then pull = {e = id, at = now()} end end
 function record.ENCOUNTER_END(id, name, _, size, success)
-  if not dungeon and usedList then local l = usedList(); if l then rec.lists = rec.lists or {}; local have; for _, x in ipairs(rec.lists) do if x.made == l.made and x.sum == tonumber(l.sum) then have = true end end; if not have then rec.lists[#rec.lists + 1] = {id = l.id, made = l.made, sum = tonumber(l.sum), by = l.by} end end end
+  if not private() and usedList then local l = usedList(); if l then rec.lists = rec.lists or {}; local have; for _, x in ipairs(rec.lists) do if x.made == l.made and x.sum == tonumber(l.sum) then have = true end end; if not have then rec.lists[#rec.lists + 1] = {id = l.id, made = l.made, sum = tonumber(l.sum), by = l.by} end end end
   if all(id, name, success) ~= "ok" then rec.hidden = (rec.hidden or 0) + 1; return end
-  local b = {e = id, name = name, ok = success == 1, t = now(), len = pull and pull.e == id and now() - pull.at or 0, here = {}, loot = {}}; pull = nil; if dungeon then rec.last = now() end
+  local b = {e = id, name = name, ok = success == 1, t = now(), len = pull and pull.e == id and now() - pull.at or 0, here = {}, loot = {}}; pull = nil; if dungeon then rec.last = now(); if T.on() then b.m = T.method(); C_Timer.After(10, T.snap) end end
   if not isSecret(size) and size and size > 0 then rec.size = size end
   rec.bosses[#rec.bosses + 1] = b
   C_Timer.After(4, function() pcall(meter, b, 0) end)
@@ -338,7 +356,7 @@ function record.LOOT_HISTORY_UPDATE_DROP(boss, key)
   local b = lastKill(boss); if not b then return end
   drops[boss .. ":" .. key] = true
   local roll, all = d.winner.roll, {}
-  if not isSecret(d.rollInfos) and type(d.rollInfos) == "table" then for _, x in ipairs(d.rollInfos) do local n = short(x.playerName); if n and not isSecret(x.roll) and x.roll and (not dungeon or n == whoami or db.mates[n]) then all[#all + 1] = n .. " " .. x.roll end end end
+  if not isSecret(d.rollInfos) and type(d.rollInfos) == "table" then for _, x in ipairs(d.rollInfos) do local n = short(x.playerName); if n and not isSecret(x.roll) and x.roll and (not private() or n == whoami or db.mates[n]) then all[#all + 1] = n .. " " .. x.roll end end end
   if #all > 0 and not isSecret(d.itemHyperlink) then b.rolls = b.rolls or {}; b.rolls[#b.rolls + 1] = {i = d.itemHyperlink, r = table.concat(all, ", ")} end
   addLoot(b, "roll", d.itemHyperlink, d.winner.playerName, not isSecret(roll) and type(roll) == "number" and roll or nil)
 end
@@ -359,13 +377,13 @@ local function addTrail(id, name, from, to, side)
   local x = {t = now(), i = id, n = name, f = from, w = to}; x[side] = true; rec.trail[#rec.trail + 1] = x; while #rec.trail > 200 do table.remove(rec.trail, 1) end; refresh()
 end
 local function tell(kind, id, name, other)
-  if not IsInRaid() then return end
+  local to = IsInRaid() and "RAID" or T.on() and "PARTY"; if not to then return end
   local text, tries = kind .. ";" .. id .. ";" .. (other or "") .. ";" .. name:sub(1, 60), 0
-  local function go() tries = tries + 1; if send("RAID", text) ~= "ok" and tries < 6 then C_Timer.After(20, go) end end
+  local function go() tries = tries + 1; if send(to, text) ~= "ok" and tries < 6 then C_Timer.After(20, go) end end
   go()
 end
 local function good(link) if isSecret(link) or type(link) ~= "string" then return end; local id, name = link:match("item:(%d+).-%[(.-)%]"); if not id then return end
-  local ok, q = pcall(C_Item.GetItemQualityByID, tonumber(id)); if ok and q and not isSecret(q) and q < 3 then return end; return tonumber(id), name end
+  local ok, q = pcall(C_Item.GetItemQualityByID, tonumber(id)); if ok and q and not isSecret(q) and q < (T.on() and 2 or 3) then return end; return tonumber(id), name end
 local trade
 local function onTrade(event, a, b)
   if event == "TRADE_SHOW" then local g = UnitIsInMyGuild("NPC"); trade = {guild = not isSecret(g) and g, who = short(UnitName("NPC")), mine = {}, theirs = {}}
@@ -387,7 +405,7 @@ local function droppedHere(id)
   if not rec then return false end; if has(rec.loot) then return true end; for _, b in ipairs(rec.bosses) do if has(b.loot) then return true end end; return false
 end
 local function onCast(event, unit, _, spell)
-  if not rec or dungeon or isSecret(spell) or spell ~= DE or unit ~= "player" then return end
+  if not rec or private() or isSecret(spell) or spell ~= DE or unit ~= "player" then return end
   if event == "UNIT_SPELLCAST_START" then bags = goodBags()
   elseif bags then local was = bags; bags = nil; C_Timer.After(3, function() local is = goodBags(); for id, x in pairs(was) do if x[1] > (is[id] and is[id][1] or 0) and droppedHere(id) then addTrail(id, x[2], whoami, nil, "de"); tell("D", id, x[2]) end end end) end
 end
@@ -403,6 +421,33 @@ function send(channel, text)
   local word; if type(result) == "number" and Enum and Enum.SendAddonMessageResult then for k, v in pairs(Enum.SendAddonMessageResult) do if v == result then word = k end end end
   return "blocked", word or tostring(result)
 end
+-- boss kills from your own Statistics page. Only dungeon and raid bosses
+local kills, killsAt = {}, -999
+function T.kills()
+  if GetTime() - killsAt < 300 or not GetStatisticsCategoryList then return kills end; killsAt = GetTime(); local o = {}
+  for _, cat in ipairs(GetStatisticsCategoryList()) do for i = 1, GetCategoryNumAchievements(cat) or 0 do
+    local id, name = GetAchievementInfo(cat, i)
+    if id and not isSecret(name) and type(name) == "string" then local low = name:lower()
+      if low:find("kills?%f[%A]") and not (low:find("honorable") or low:find("player") or low:find("arena") or low:find("battleg") or low:find("total") or low:find("creature") or low:find("duel")) then
+        local v = GetStatistic(id); local n = not isSecret(v) and tonumber((tostring(v or ""):gsub("%D", ""))); if n and n > 0 then o[#o + 1] = {id, name, n} end end end
+  end end
+  table.sort(o, function(a, b) if a[3] ~= b[3] then return a[3] > b[3] end; return a[1] < b[1] end); kills = o; return o
+end
+-- the weekly dungeon quest ("In Demand: ..."). Only this one quest is looked at. "2/3", "done", or nothing when it isn't picked up
+function T.reset() local s = C_DateAndTime and C_DateAndTime.GetSecondsUntilWeeklyReset and C_DateAndTime.GetSecondsUntilWeeklyReset(); if s and not isSecret(s) then return math.floor((now() + s) / 600 + 0.5) * 600 end end
+function T.weekly()
+  if (db.week[whoami] or 0) > now() then return "done" end
+  for i = 1, C_QuestLog.GetNumQuestLogEntries() or 0 do
+    local q = C_QuestLog.GetInfo(i); local title = q and q.title
+    if title and not isSecret(title) and not q.isHeader and title:find("^In Demand") then
+      db.weekids[q.questID] = title; local have, all3 = 0, 0; for _, x in ipairs(C_QuestLog.GetQuestObjectives(q.questID) or {}) do all3 = all3 + 1; if x.finished then have = have + 1 end end
+      return have .. "/" .. all3
+    end
+  end
+  for id in pairs(db.weekids) do local v = C_QuestLog.IsQuestFlaggedCompleted(id); if not isSecret(v) and v then return "done" end end
+end
+function T.turnedIn(id) if not isSecret(id) and db.weekids[id] then db.week[whoami] = T.reset() or now() + 86400 end end
+local function weekText(c) if not c or not c.w or (c.wu and tonumber(c.wu) and tonumber(c.wu) <= now()) then return end; return c.w end
 local ENCHANT = {5, 8, 9, 10, 15, 16}        -- chest, feet, wrist, hands, back, weapon
 local function myCard()
   local card = {"v=" .. VERSION}
@@ -415,6 +460,9 @@ local function myCard()
   add("du", function() local low = 100; for s = 1, 18 do local cur, max = GetInventoryItemDurability(s); if cur and max and max > 0 then low = math.min(low, cur / max * 100) end end; return math.floor(low / 10) * 10 end)
   add("lo", function() local o = {}; for i = 1, GetNumSavedInstances() do local n, id, reset, _, locked, _, _, isRaid, _, _, bosses, done = GetSavedInstanceInfo(i); if isRaid and locked and reset > 0 then o[#o + 1] = n:gsub("[;,=]", "") .. ":" .. (done or 0) .. "/" .. (bosses or 0) end end; return #o > 0 and table.concat(o, ",") or nil end)
   add("ge", function() local o = {}; for slot = 1, 18 do local link = GetInventoryItemLink("player", slot); if link then local id, ench = link:match("item:(%d+):(%d*)"); if id then o[#o + 1] = slot .. ":" .. id .. (ench ~= "" and ":" .. ench or "") end end end; return #o > 0 and table.concat(o, ",") or nil end)
+  add("ib", function() local il = select(2, GetAverageItemLevel()); if isSecret(il) or not il then return end; db.best[whoami] = math.max(db.best[whoami] or 0, math.floor(il * 10 + 0.5) / 10); return db.best[whoami] end)
+  add("w", T.weekly); add("wu", T.reset)
+  add("k", function() local o, size = {}, 0; for _, x in ipairs(T.kills()) do local t = x[1] .. ":" .. x[3]; size = size + #t + 1; if size > 800 then break end; o[#o + 1] = t end; return #o > 0 and table.concat(o, ",") or nil end)
   return table.concat(card, ";")
 end
 local function unpackCard(text) local o = {}; for k, v in text:gmatch("(%l+)=([^;]*)") do o[k] = v end; return o end
@@ -431,7 +479,8 @@ local function shareCard()
   step()
 end
 local function plan(min, max) if planned then return end; planned = true; C_Timer.After(math.random(min, max), function() planned = false; shareCard() end) end
-local function changed() if active() and GetTime() - sentAt > 120 and myCard() ~= sentText then plan(5, 20) end end
+local function core(t) return (t:gsub(";k=[^;]*", "")) end         -- a new boss kill alone is not worth a message
+local function changed() if active() and GetTime() - sentAt > 120 and core(myCard()) ~= core(sentText) then plan(5, 20) end end
 
 local pieces, newer = {}, nil
 local function verNum(v) local a, b, c = tostring(v):match("(%d+)%.(%d+)%.(%d+)"); return a and a * 10000 + b * 100 + c or 0 end
@@ -445,6 +494,7 @@ local function onMessage(text, channel, sender)
   save("Messages from other copies", "ok", channel)
   if kind == "Y" or kind == "Z" or kind == "X" then return onRaid(kind, who, rest) end
   if kind == "S" or kind == "Q" or kind == "L" then return onList(kind, who, rest) end
+  if kind == "V" then return T.heard(who, rest) end
   if kind == "H" then helloAt = GetTime(); offerRaids(20, 120); for _, l in pairs(db.lists) do if l.pull > now() - 43200 then C_Timer.After(math.random(5, 40), function() announce(l) end) end end; if GetTime() - sentAt > 60 then plan(5, 60) end
   elseif kind == "C" then
     local id, n, total, piece = rest:match("^(%d+);(%d+);(%d+);(.*)$"); n, total = tonumber(n), tonumber(total); if not n or not total or total > 8 or n < 1 or n > total then return end
@@ -562,10 +612,72 @@ function onRaid(kind, who, rest)
 end
 
 -- the list for the raid we are in, else the next one
+-- the practice list for the dungeon we are in: made on the Testing page, not older than a day
+function T.list()
+  local best; if not rec or not dungeon then return end
+  for _, l in pairs(db.lists) do if l.id:sub(1, 1) == "t" and raidKey(l.raid) == raidKey(rec.raid) and math.abs(l.pull - now()) < 86400 and (not best or l.made > best.made) then best = l end end; return best
+end
 local function currentList()
+  if T.list() then return T.list() end
   local best, gap; for _, l in pairs(db.lists) do if not (rec and not dungeon) or raidKey(rec.raid) == raidKey(l.raid) then local g = math.abs(l.pull - now()); if not gap or g < gap then best, gap = l, g end end end
   return best
 end
+---------------------------------------------------------------- the roll window (practice runs only)
+-- An officer clicks a drop, everybody gets a small window with Roll and Pass. Rolls are the game's own /roll, so nobody can make one up, and people without the addon can type it.
+-- Everybody's copy counts the same rolls by itself. SR goes first, then everybody else. The loot master hands the item over by hand.
+local METHOD = {[0] = "freeforall", "roundrobin", "master", "group", "needbeforegreed"}
+function T.method()
+  local ok, m = pcall(function() if GetLootMethod then return (GetLootMethod()) end; return (C_PartyInfo.GetLootMethod()) end)
+  if not ok or isSecret(m) then return ok and "hidden" or "unknown" end; return type(m) == "number" and (METHOD[m] or tostring(m)) or tostring(m)
+end
+function T.snap()                            -- what this copy knows about its own player and the group
+  if not rec or not rec.practice then return end
+  rec.me = myCard(); rec.kills = {}; for i, x in ipairs(T.kills()) do if i <= 80 then rec.kills[i] = {n = x[2], c = x[3]} end end
+  local have = 0; for i = 1, GetNumGroupMembers() - 1 do local n = short(UnitName("party" .. i)); if n and db.mates[n] then have = have + 1 end end; rec.cards = math.max(rec.cards or 0, have)
+end
+function T.loot()                            -- LOOT_OPENED: does the item wait in the window, and may the loot master hand it out from there?
+  if not T.on() then return end; T.window = {}; local cand
+  for i = 1, GetNumLootItems() do local link = GetLootSlotLink(i); local id = good(link); if id then T.window[#T.window + 1] = {i = link}; if GetMasterLootCandidate then local ok, c = pcall(GetMasterLootCandidate, i, 1); cand = cand or (ok and look(c) or "error") end end end
+  if #T.window > 0 then rec.window = rec.window or {}; if #rec.window < 60 then rec.window[#rec.window + 1] = {t = now(), m = T.method(), n = #T.window, c = cand or "no function"} end; refresh() end
+end
+function T.member(name)                      -- the name in a /roll line can be short
+  if not name or isSecret(name) then return end; name = short(name); local hit, many
+  for i = 0, GetNumGroupMembers() - 1 do local n = i == 0 and whoami or short(UnitName("party" .. i)); if n == name then return n end; if n and n:match("^%S+") == name then many = hit ~= nil; hit = n end end
+  return not many and hit or nil
+end
+local rollLine
+function T.rolled(text)
+  local v = T.open; if not v then return end; if isSecret(text) then v.hidden = (v.hidden or 0) + 1; return end
+  rollLine = rollLine or "^" .. (RANDOM_ROLL_RESULT or "%s rolls %d (%d-%d)"):gsub("[%^%$%(%)%.%[%]%*%+%-%?]", "%%%0"):gsub("%%s", "(.-)"):gsub("%%d", "(%%d+)") .. "$"
+  local who, n, low, high = text:match(rollLine); who = T.member(who); if not who or low ~= "1" or high ~= "100" or v.got[who] then return end      -- the first roll counts
+  v.got[who] = tonumber(n); T.paint()
+end
+function T.reserved(id) local l = T.list(); return l and l.sr[id] or {} end
+function T.order(v)
+  local sr, o = {}, {}; for _, n in ipairs(T.reserved(v.id)) do sr[n] = true end
+  for n, x in pairs(v.got) do o[#o + 1] = {n = n, r = x, sr = sr[n]} end
+  table.sort(o, function(a, b) if (a.sr or false) ~= (b.sr or false) then return a.sr and true or false end; if a.r ~= b.r then return a.r > b.r end; return a.n < b.n end); return o
+end
+function T.finish(v)
+  if T.open ~= v then return end; T.open = nil
+  local o = T.order(v); local tie = o[2] and o[1].r == o[2].r and o[1].sr == o[2].sr
+  v.res, v.won = o, not tie and o[1] and o[1].n or nil; if rec then rec.open = rec.open or {}; rec.open[#rec.open + 1] = {t = v.t, i = v.id, n = v.name, by = v.by, res = o, w = v.won, tie = tie or nil, hidden = v.hidden} end
+  T.note = tie and WARN .. "Tie: " .. o[1].n .. " and " .. o[2].n .. " (" .. o[1].r .. "). Roll again.|r" or v.won and GOOD .. v.won .. " wins|r " .. GRAY .. "with " .. o[1].r .. (o[1].sr and " (reserved it)" or "") .. "|r" or GRAY .. "Nobody rolled. It can be disenchanted.|r"
+  say(v.name .. ": " .. T.note); T.last = v; T.paint(); C_Timer.After(8, function() if T.pop and not T.open and T.last == v then T.pop:Hide() end end); refresh()
+end
+function T.begin(rid, id, secs, name, by)
+  if T.open or not T.on() then return end
+  local v = {rid = rid, id = id, name = name, by = by, t = now(), ends = GetTime() + secs, secs = secs, got = {}}; T.open, T.pass, T.note = v, nil, nil
+  T.paint(); C_Timer.After(secs + 2, function() T.finish(v) end); refresh()          -- 2 extra seconds for slow connections
+end
+function T.heard(who, rest) local rid, id, secs, name = rest:match("^(%d+);(%d+);(%d+);(.*)$"); secs = tonumber(secs); if rid and secs <= 120 and isOfficer(who) and T.member(who) then T.begin(rid, tonumber(id), secs, name, who) end end
+function T.ask(id, name)                     -- an officer clicked a drop
+  if T.open or not isOfficer(whoami) or not T.on() then return end
+  local rid = tostring(math.random(100000, 999999)); local state, note = send("PARTY", ("V;%s;%d;%d;%s"):format(rid, id, 20, name:sub(1, 60)))
+  save("Open a roll", state, note); if state ~= "ok" then say("the game blocks addon messages right now. Try again after the fight."); return end
+  T.begin(rid, id, 20, name, whoami)
+end
+
 usedList = currentList; afterRaid = function() offerRaids(5, 60) end
 local incoming = {}
 function onList(kind, who, rest)
@@ -622,9 +734,11 @@ function after.CHAT_MSG_LOOT(text)
   save("Which item someone looted", text:find("|Hitem:") and "ok" or "empty")
 end
 function after.CHAT_MSG_SYSTEM(text)
+  T.rolled(text)
   if isSecret(text) then save("/roll results", "hidden") elseif text:find("%(%d+%-%d+%)") then save("/roll results", "ok") end
 end
 function after.LOOT_OPENED()
+  T.loot()
   local n = GetNumLootItems(); if isSecret(n) then save("Items in the loot window", "hidden"); return end
   if n == 0 then return end
   local s = "empty"; for i = 1, n do local x = look(GetLootSlotLink(i)); if x == "hidden" then s = x break elseif x == "ok" then s = x end end
@@ -682,13 +796,11 @@ end
 ---------------------------------------------------------------- the window: dark, flat, one list
 local ICON = {Alchemy = "Trade_Alchemy", Blacksmithing = "Trade_BlackSmithing", Enchanting = "Trade_Engraving", Engineering = "Trade_Engineering", Herbalism = "Spell_Nature_NatureTouchGrow", Leatherworking = "INV_Misc_ArmorKit_17", Mining = "Trade_Mining", Skinning = "INV_Misc_Pelt_Wolf_01", Tailoring = "Trade_Tailoring"}
 local function jobIcon(name, rank) return ICON[name] and ("|TInterface\\Icons\\" .. ICON[name] .. ":14:14:0:0:64:64:5:59:5:59|t" .. (rank and " " .. rank or "")) or name end
-local GRAY, WHITE, GOOD, WARN, ACCENT = "|cff9c95b3", "|cffece8f5", "|cff9be7a8", "|cffff9a8a", "|cffd7b8ff"
-local GOLD = "|cfff0c75e"
 local function classed(name, class) local c = class and RAID_CLASS_COLORS and RAID_CLASS_COLORS[class]; return c and c.colorStr and ("|c" .. c.colorStr .. name .. "|r") or WHITE .. name .. "|r" end
 local win, tab, rows, top, list = nil, "raid", {}, 0, {}
 local ROWS, H = 17, 22
-local TABS = {{"raid", "Loot"}, {"sr", "SR"}, {"guild", "Guild"}, {"me", "Me"}, {"test", "Test"}}
-local COLS = {raid = {14, 330, 520}, sr = {14, 290, 520}, guild = {14, 210, 270, 420}, me = {14, 210}, test = {14}}
+local TABS = {{"raid", "Loot"}, {"sr", "SR"}, {"roll", "Rolls"}, {"guild", "Guild"}, {"me", "Me"}, {"test", "Test"}}
+local COLS = {raid = {14, 330, 520}, sr = {14, 290, 520}, roll = {14, 290, 520}, guild = {14, 210, 270, 420}, me = {14, 210}, test = {14}}
 
 -- where an item is now: the last person in the trail, and how we know
 local function whereNow(r, l, used)
@@ -735,11 +847,53 @@ function BUILD.sr()
   if not l then return {{GRAY .. "No soft reserve list yet. An officer copies it from uncapped.win and pastes it below.|r"}} end
   local have, other = 1, 0; for _, v in pairs(same[l.id] or {}) do if v == l.made .. ":" .. l.sum then have = have + 1 else other = other + 1 end end
   out[1] = {head = true, ACCENT .. l.raid .. "|r  " .. GRAY .. l.title .. "|r", GRAY .. date("%a %b %d, %H:%M", l.pull) .. "|r", GRAY .. "from " .. date("%a %H:%M", l.made) .. ", by " .. l.by .. "|r"}
-  out[2] = {GOLD .. have .. "|r" .. GRAY .. (have == 1 and " copy" or " copies") .. " match, check code |r" .. GOLD .. l.sum .. "|r" .. (other > 0 and "  " .. WARN .. other .. " different|r" or ""), "", l.made < l.pull - 3600 and WARN .. "made before the lock, load the final one|r" or GOOD .. "final list|r"}
+  out[2] = {GOLD .. have .. "|r" .. GRAY .. (have == 1 and " copy" or " copies") .. " match, check code |r" .. GOLD .. l.sum .. "|r" .. (other > 0 and "  " .. WARN .. other .. " different|r" or ""), "", l.id:sub(1, 1) ~= "t" and l.made < l.pull - 3600 and WARN .. "made before the lock, load the final one|r" or GOOD .. "final list|r"}
   local ids = {}; for i in pairs(l.sr) do ids[#ids + 1] = i end; table.sort(ids)
-  for _, i in ipairs(ids) do out[#out + 1] = {itemName(i), link = "item:" .. i, l.bis[i] and ACCENT .. "BiS first: |r" .. WHITE .. table.concat(l.bis[i], ", ") .. "|r" or GRAY .. "nobody's BiS|r", GOLD .. "SR: |r" .. GOOD .. table.concat(l.sr[i], ", ") .. "|r"} end
+  for _, i in ipairs(ids) do out[#out + 1] = {itemName(i), link = "item:" .. i, l.id:sub(1, 1) == "t" and "" or l.bis[i] and ACCENT .. "BiS first: |r" .. WHITE .. table.concat(l.bis[i], ", ") .. "|r" or GRAY .. "nobody's BiS|r", GOLD .. "SR: |r" .. GOOD .. table.concat(l.sr[i], ", ") .. "|r"} end
   if #ids == 0 then out[3] = {GRAY .. "Nobody reserved anything.|r"} end
   return out
+end
+function BUILD.roll()
+  local r = rec and rec.practice and rec; if not r then for i = #db.dungeons, 1, -1 do if db.dungeons[i].practice then r = db.dungeons[i]; break end end end
+  if not r then return {{GRAY .. "Only for practice runs right now. Make one on uncapped.win, Testing page.|r"}} end
+  local on, officer, out, done = T.on(), isOfficer(whoami), {}, {}
+  out[1] = {head = true, ACCENT .. r.raid .. "|r  " .. GRAY .. "practice run|r", GRAY .. "Soft reserves|r", GRAY .. (on and "loot: " .. T.method() or date("%a %b %d, %H:%M", r.start)) .. "|r"}
+  for _, v in ipairs(r.open or {}) do local d = done[v.i] or {}; done[v.i] = d; if d[#d] and d[#d].tie then d[#d] = v else d[#d + 1] = v end end      -- a new roll replaces a tie
+  local seen = {}
+  local function add(l, from)
+    local id, name = l.i:match("item:(%d+).-%[(.-)%]"); id = tonumber(id); if not id then return end; seen[id] = true
+    local sr, v = on and T.reserved(id) or {}, done[id] and table.remove(done[id], 1); local how = {}
+    if v then for i, x in ipairs(v.res) do if i <= 4 then how[#how + 1] = (x.n == v.w and GOOD or GRAY) .. x.n .. " " .. x.r .. "|r" end end end
+    local go = on and officer and (not v or v.tie) and not T.open
+    out[#out + 1] = {l.i, link = l.i, #sr > 0 and GOOD .. table.concat(sr, ", ") .. "|r" or GRAY .. "nobody|r", v and (#how > 0 and (v.tie and WARN .. (go and "tie, click to roll again: |r" or "tie: |r") or "") .. table.concat(how, "  ") or GRAY .. "nobody rolled|r") or go and GOLD .. "click to open the roll|r" or GRAY .. (from or l.w and "with " .. l.w or "") .. "|r", click = go and function() T.ask(id, name) end or nil}
+  end
+  for i = #r.bosses, 1, -1 do for _, l in ipairs(r.bosses[i].loot) do add(l) end end; for _, l in ipairs(r.loot) do add(l) end
+  for _, l in ipairs(on and T.window or {}) do local id = tonumber(l.i:match("item:(%d+)")); if not seen[id] then add(l, "still on the boss") end end
+  if #out == 1 then out[2] = {GRAY .. "No drops yet. Green items and better show up here.|r"} end
+  return out
+end
+-- the small window everybody gets when a roll is open
+function T.paint()
+  local v = T.open or T.last; if not v then return end; local p = T.pop
+  if not p then
+    p = CreateFrame("Frame", "UncappedAddonRoll", UIParent, "BackdropTemplate"); T.pop = p; p:SetSize(330, 104); p:SetPoint("TOP", 0, -140); p:SetFrameStrata("HIGH"); p:SetMovable(true); p:SetClampedToScreen(true); p:EnableMouse(true); p:RegisterForDrag("LeftButton"); p:SetScript("OnDragStart", p.StartMoving); p:SetScript("OnDragStop", p.StopMovingOrSizing); T.flat(p, 0.078, 0.071, 0.11, 0.98)
+    p.icon = p:CreateTexture(nil, "ARTWORK"); p.icon:SetSize(34, 34); p.icon:SetPoint("TOPLEFT", 10, -10)
+    p.name = p:CreateFontString(nil, "OVERLAY", "GameFontNormal"); p.name:SetPoint("TOPLEFT", 54, -11); p.name:SetWidth(264); p.name:SetJustifyH("LEFT"); p.name:SetWordWrap(false)
+    p.line = p:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall"); p.line:SetPoint("TOPLEFT", 54, -29); p.line:SetWidth(264); p.line:SetJustifyH("LEFT"); p.line:SetWordWrap(false)
+    p.bar = p:CreateTexture(nil, "ARTWORK"); p.bar:SetPoint("BOTTOMLEFT", 1, 1); p.bar:SetHeight(3); p.bar:SetColorTexture(0.639, 0.208, 0.933, 1)
+    local function button(label, x, fn) local b = CreateFrame("Button", nil, p, "BackdropTemplate"); b:SetSize(100, 26); b:SetPoint("BOTTOMLEFT", x, 12); T.flat(b, 0.169, 0.129, 0.251, 1); b.text = b:CreateFontString(nil, "OVERLAY", "GameFontNormal"); b.text:SetPoint("CENTER"); b.text:SetText(label); b:SetScript("OnClick", fn); return b end
+    p.roll = button(WHITE .. "Roll|r", 54, function() if T.open and not T.open.got[whoami] and not T.pressed then T.pressed = T.open; T.paint(); RandomRoll(1, 100) end end)
+    p.no = button(GRAY .. "Pass|r", 162, function() if T.open then T.pass = T.open; T.pop:Hide() end end)
+    p:SetScript("OnEnter", function(self) local id = (T.open or T.last or {}).id; if id then GameTooltip:SetOwner(self, "ANCHOR_CURSOR"); GameTooltip:SetHyperlink("item:" .. id); GameTooltip:Show() end end); p:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    p:SetScript("OnUpdate", function(self) local o = T.open; if o then self.bar:SetWidth(math.max(1, 328 * math.max(0, o.ends - GetTime()) / o.secs)) end end)
+  end
+  if T.pressed and T.pressed ~= v then T.pressed = nil end
+  local ok, icon = pcall(function() return C_Item.GetItemIconByID(v.id) end); p.icon:SetTexture(ok and icon or 134400)
+  p.name:SetText("|cff66aaff" .. v.name .. "|r")
+  local o, sr, mine = T.order(v), T.reserved(v.id), false; for _, n in ipairs(sr) do mine = mine or n == whoami end
+  p.line:SetText(T.open and (v.got[whoami] and GOLD .. "You rolled " .. v.got[whoami] .. "|r" .. GRAY .. ".  Best: " .. o[1].n .. " " .. o[1].r .. "|r" or mine and GOOD .. "You reserved this. You go first.|r" or #sr > 0 and WARN .. "Reserved by " .. table.concat(sr, ", ") .. ". They go first.|r" or GRAY .. "Nobody reserved this.|r") or T.note or "")
+  local can = T.open ~= nil and not v.got[whoami] and T.pressed ~= v; p.roll:SetShown(can); p.no:SetShown(can); p.bar:SetShown(T.open ~= nil)
+  if T.pass ~= v or not T.open then p:Show() end
 end
 function BUILD.guild()
   local g, names, out = guildList(), {}, {}; for n in pairs(g) do names[n] = true end; for n in pairs(db.mates) do names[n] = true end
@@ -753,10 +907,15 @@ function BUILD.guild()
     local c, m, jobs, ench = card(n), g[n] or {}, {}, false
     if c and c.j then for j, r in c.j:gmatch("([^:,]+):(%d+)") do jobs[#jobs + 1] = jobIcon(j, r); ench = ench or j == "Enchanting" end else for _, j in ipairs({m.a or false, m.b or false}) do if j then jobs[#jobs + 1] = jobIcon(j); ench = ench or j == "Enchanting" end end end
     local note = {}; if ench then note[#note + 1] = ACCENT .. "Enchanter|r" end
-    if c then if tonumber(c.me or 0) > 0 then note[#note + 1] = WARN .. c.me .. " enchants missing|r" end; if c.lo then note[#note + 1] = GRAY .. "saved: " .. c.lo:gsub(",", ", "):gsub(":", " ") .. "|r" end; if c.v ~= VERSION then note[#note + 1] = GRAY .. "v" .. tostring(c.v) .. "|r" end end
-    out[#out + 1] = {classed(n, c and c.c or m.c), c and GOLD .. (c.il or "") .. "|r" or "", table.concat(jobs, "  "), table.concat(note, "  ")}
+    if c then if tonumber(c.me or 0) > 0 then note[#note + 1] = WARN .. c.me .. " enchants missing|r" end; if c.lo then note[#note + 1] = GRAY .. "saved: " .. c.lo:gsub(",", ", "):gsub(":", " ") .. "|r" end; local w = weekText(c); if w then note[#note + 1] = w == "done" and GOOD .. "weekly done|r" or GOLD .. "weekly " .. w .. "|r" end; if c.v ~= VERSION then note[#note + 1] = GRAY .. "v" .. tostring(c.v) .. "|r" end end
+    out[#out + 1] = {classed(n, c and c.c or m.c), c and GOLD .. (c.il or "") .. "|r" or "", table.concat(jobs, "  "), table.concat(note, "  "), tip = c and T.tip(n, c) or nil}
   end
   return out
+end
+function T.tip(n, c)
+  local o = {ACCENT .. n .. "|r"}; if c.ib then o[2] = GRAY .. "Item level |r" .. GOLD .. (c.il or "?") .. "|r" .. GRAY .. ", highest |r" .. GOLD .. c.ib .. "|r" end
+  local k = 0; for id, x in (c.k or ""):gmatch("(%d+):(%d+)") do k = k + 1; if k <= 15 then local name = select(2, GetAchievementInfo(tonumber(id))); if name and not isSecret(name) then o[#o + 1] = GOLD .. x .. "|r  " .. WHITE .. name:gsub(" [kK]ills?", "") .. "|r" end end end
+  if k > 15 then o[#o + 1] = GRAY .. "and " .. k - 15 .. " more bosses|r" end; return o
 end
 function BUILD.me()
   local c, out = unpackCard(myCard()), {}
@@ -765,7 +924,9 @@ function BUILD.me()
   add("Item level", WHITE .. (c.il or "?") .. "|r"); add("Enchants missing", (tonumber(c.me or 0) > 0 and WARN or GOOD) .. (c.me or "?") .. "|r"); add("Lowest durability", WHITE .. (c.du or "?") .. "%|r")
   add("Raid lockouts", WHITE .. (c.lo and c.lo:gsub(",", ", "):gsub(":", " ") or "none") .. "|r")
   local jobs = {}; for j, r in (c.j or ""):gmatch("([^:,]+):(%d+)") do jobs[#jobs + 1] = jobIcon(j, r) end; add("Professions", table.concat(jobs, "   "))
-  add("", ""); add("The guild gets", WHITE .. "class, level, gear, enchants, professions, durability, lockouts, finished guild raids|r"); add("Saved on this PC", WHITE .. "bosses, pulls, loot, rolls, who was in the raid, damage and healing|r"); add("Only on this PC", WHITE .. "damage, healing and deaths. They are never sent|r"); add("Never", WHITE .. "whispers, gold, chat|r")
+  add("Weekly dungeon quest", weekText(c) == "done" and GOOD .. "done|r" or WHITE .. (weekText(c) or "not picked up") .. "|r")
+  local top3 = {}; for i, x in ipairs(T.kills()) do if i <= 4 then top3[i] = GOLD .. x[3] .. "|r " .. WHITE .. x[2]:gsub(" [kK]ills?", "") .. "|r" end end; add("Most killed bosses", #top3 > 0 and table.concat(top3, GRAY .. ", |r") or GRAY .. "none yet|r")
+  add("", ""); add("The guild gets", WHITE .. "class, level, gear, enchants, professions, durability, lockouts, boss kills, weekly quest, finished guild raids|r"); add("Saved on this PC", WHITE .. "bosses, pulls, loot, rolls, who was in the raid, damage and healing|r"); add("Only on this PC", WHITE .. "damage, healing and deaths. They are never sent|r"); add("Never", WHITE .. "whispers, gold, chat|r")
   if newer then add("Update", WARN .. "version " .. newer .. " is out|r") end
   return out
 end
@@ -781,18 +942,19 @@ local function draw()
   for i, row in ipairs(rows) do
     local d = tab ~= "test" and list[top + i]
     if d then
-      row.link = d.link; if d.head then row.bg:SetColorTexture(0.173, 0.114, 0.267, 1) else row.bg:SetColorTexture(0.118, 0.102, 0.169, i % 2 == 0 and 0.9 or 0.45) end
+      row.link, row.tip, row.click = d.link, d.tip, d.click; if d.head then row.bg:SetColorTexture(0.173, 0.114, 0.267, 1) else row.bg:SetColorTexture(0.118, 0.102, 0.169, i % 2 == 0 and 0.9 or 0.45) end
       for k = 1, 4 do local x, f = COLS[tab][k], row[k]; if x and d[k] then f:ClearAllPoints(); f:SetPoint("LEFT", x, 0); f:SetWidth((COLS[tab][k + 1] or 744) - x - 8); f:SetText(d[k]); f:Show() else f:Hide() end end
       row:Show()
     else row:Hide() end
   end
-  win.foot:SetText(GRAY .. (#list > ROWS and tab ~= "test" and "Scroll for more   " or "") .. (tab == "raid" and "Saved when you log out. Officers add it on uncapped.win" or tab == "sr" and "BiS goes first, then SR" or tab == "test" and "Test version. Click the text, Ctrl+A, Ctrl+C to copy" or "uncapped.win") .. "|r")
+  win.foot:SetText(GRAY .. (#list > ROWS and tab ~= "test" and "Scroll for more   " or "") .. (tab == "raid" and "Saved when you log out. Officers add it on uncapped.win" or tab == "roll" and "Practice: SR goes first, then everybody else. The loot master hands it over" or tab == "sr" and (T.list() and "Practice list: SR goes first" or "BiS goes first, then SR") or tab == "test" and "Test version. Click the text, Ctrl+A, Ctrl+C to copy" or "uncapped.win") .. "|r")
 end
 local function open(t) tab = t or tab; top = 0; local ok, l = pcall(BUILD[tab]); list = ok and l or {{WARN .. clean(l) .. "|r"}}; if not ok then save("Window: " .. tab, "error", clean(l)) end; draw() end
 local waiting
 refresh = function() if win and win:IsShown() and tab ~= "test" and not waiting then waiting = true; C_Timer.After(1, function() waiting = false; local t = top; open(); top = t; draw() end) end end
 
 local function flat(f, r, g, b, a) f:SetBackdrop({bgFile = "Interface\\Buttons\\WHITE8X8", edgeFile = "Interface\\Buttons\\WHITE8X8", edgeSize = 1}); f:SetBackdropColor(r, g, b, a); f:SetBackdropBorderColor(0.184, 0.161, 0.259, 1) end
+T.flat = flat
 local function show()
   if win then win:SetShown(not win:IsShown()); if win:IsShown() then open() end; return end
   win = CreateFrame("Frame", "UncappedAddonFrame", UIParent, "BackdropTemplate"); win:SetSize(760, 480); win:SetPoint("CENTER"); win:SetFrameStrata("HIGH"); win:SetMovable(true); win:SetClampedToScreen(true); win:EnableMouse(true); win:RegisterForDrag("LeftButton")
@@ -804,7 +966,7 @@ local function show()
   for i = 1, ROWS do
     local row = CreateFrame("Frame", nil, win); row:SetSize(744, H); row:SetPoint("TOPLEFT", 8, -46 - (i - 1) * H); row.bg = row:CreateTexture(nil, "BACKGROUND"); row.bg:SetAllPoints()
     for k = 1, 4 do local f = row:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall"); f:SetJustifyH("LEFT"); f:SetWordWrap(false); row[k] = f end
-    row:EnableMouse(true); row:SetScript("OnEnter", function(self) if self.link then GameTooltip:SetOwner(self, "ANCHOR_CURSOR"); GameTooltip:SetHyperlink(self.link); GameTooltip:Show() end end); row:SetScript("OnLeave", function() GameTooltip:Hide() end); rows[i] = row
+    row:EnableMouse(true); row:SetScript("OnMouseUp", function(self) if self.click then self.click() end end); row:SetScript("OnEnter", function(self) if self.tip then GameTooltip:SetOwner(self, "ANCHOR_CURSOR"); GameTooltip:ClearLines(); for _, t in ipairs(self.tip) do GameTooltip:AddLine(t) end; GameTooltip:Show() elseif self.link then GameTooltip:SetOwner(self, "ANCHOR_CURSOR"); GameTooltip:SetHyperlink(self.link); GameTooltip:Show() end end); row:SetScript("OnLeave", function() GameTooltip:Hide() end); rows[i] = row
   end
   win:EnableMouseWheel(true); win:SetScript("OnMouseWheel", function(_, d) top = top - d * 3; draw() end)
   win.foot = win:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall"); win.foot:SetPoint("BOTTOMLEFT", 14, 14)
@@ -847,7 +1009,7 @@ local function wake()
   if not hello then hello = true; C_Timer.After(math.random(8, 15), function() if send("GUILD", "H;" .. VERSION) == "ok" then plan(5, 25); for _, l in pairs(db.lists) do announce(l) end; offerRaids(20, 90) end end)
     local function again() plan(5, 60); C_Timer.After(1200, again) end; C_Timer.After(1200, again) end
 end
-local quiet = {UPDATE_INSTANCE_INFO = true, UI_INFO_MESSAGE = true, UNIT_SPELLCAST_START = true, UNIT_SPELLCAST_SUCCEEDED = true, PLAYER_GUILD_UPDATE = true, PLAYER_EQUIPMENT_CHANGED = true, SKILL_LINES_CHANGED = true}
+local quiet = {QUEST_TURNED_IN = true, UPDATE_INSTANCE_INFO = true, UI_INFO_MESSAGE = true, UNIT_SPELLCAST_START = true, UNIT_SPELLCAST_SUCCEEDED = true, PLAYER_GUILD_UPDATE = true, PLAYER_EQUIPMENT_CHANGED = true, SKILL_LINES_CHANGED = true}
 local f = CreateFrame("Frame")
 f:RegisterEvent("ADDON_LOADED"); f:RegisterEvent("PLAYER_ENTERING_WORLD"); f:RegisterEvent("PLAYER_REGEN_DISABLED"); f:RegisterEvent("PLAYER_REGEN_ENABLED")
 f:SetScript("OnEvent", function(_, event, ...)
@@ -855,7 +1017,7 @@ f:SetScript("OnEvent", function(_, event, ...)
     if ... ~= ADDON then return end
     UncappedAddonDB = type(UncappedAddonDB) == "table" and UncappedAddonDB or {}; db = UncappedAddonDB
     if db.version ~= VERSION then db.places = {}; db.runs = 0 end                                  -- new version, new test results. Raids are kept
-    for _, k in ipairs({"places", "raids", "dungeons", "mates", "on", "off", "lists", "shared"}) do db[k] = db[k] or {} end; db.cards, db.record, db.talk = nil, nil, nil
+    for _, k in ipairs({"places", "raids", "dungeons", "mates", "on", "off", "lists", "shared", "best", "week", "weekids"}) do db[k] = db[k] or {} end; db.cards, db.record, db.talk = nil, nil, nil
     whoami = short(UnitName("player")); db.missing = {}; db.version = VERSION
     for n, c in pairs(db.mates) do if now() - (c.at or 0) > 30 * 86400 then db.mates[n] = nil end end
     for i, l in pairs(db.lists) do if (l.pull or 0) < now() - 3 * 86400 then db.lists[i] = nil end end
@@ -877,6 +1039,7 @@ f:SetScript("OnEvent", function(_, event, ...)
     local ok, err = pcall(function(...)
       if event == "UPDATE_INSTANCE_INFO" then if rec then learnLockout() end; changed()
       elseif event == "UI_INFO_MESSAGE" then onTrade(event, ...)
+      elseif event == "QUEST_TURNED_IN" then T.turnedIn((...)); C_Timer.After(5, changed)
       elseif event == "PLAYER_GUILD_UPDATE" then wake()
       elseif event:find("^UNIT_") then onCast(event, ...)
       else changed() end

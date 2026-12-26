@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.7.0 (test version), Dec 26, 2026
+- Practice runs: load a practice list from uncapped.win and go into the dungeon with 5 guild members. Drops, rolls, trades and disenchants are recorded like in a raid.
+- Rolls tab (practice runs only): an officer clicks a drop, everyone gets a small window with Roll and Pass for 20 seconds. Reserved goes first. It uses the game's own /roll, so nobody can fake a number. The loot master hands the item over by hand.
+- Dungeon and raid boss kills from your Statistics page are on your guild card. Point at a name in the Guild tab.
+- Weekly dungeon quest: 1/3, 2/3 or done, next to every raider.
+- Highest item level seen, next to the current one.
+
 ## 0.6.0 (test version), Dec 26, 2026
 - Finished guild raids are shared inside the guild. You also see the raids you were not in, and one file on the website can hold everybody's raids. Without damage and healing.
 - Only items that dropped in the raid count as a raid disenchant. Your own gear doesn't.
