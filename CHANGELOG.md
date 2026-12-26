@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.6.0 (test version), Dec 26, 2026
+- Finished guild raids are shared inside the guild. You also see the raids you were not in, and one file on the website can hold everybody's raids. Without damage and healing.
+- Only items that dropped in the raid count as a raid disenchant. Your own gear doesn't.
+
 ## 0.5.0 (test version), Dec 26, 2026
 - New SR tab: soft reserves and who has the item as BiS.
 - Any officer can paste the list from uncapped.win, also when they are not in the raid. The newest one wins and goes to everyone by itself.

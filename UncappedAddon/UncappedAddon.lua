@@ -1,4 +1,4 @@
--- Uncapped Addon 0.5.0 (test version)
+-- Uncapped Addon 0.6.0 (test version)
 -- The guild addon of <Uncapped>. Works by itself, there is nothing to press.
 -- * In a raid it writes down bosses, pulls, who was there, drops, and who the loot was handed to. In a dungeon only bosses and loot.
 -- * Damage, healing and deaths per boss come from the game's own meter. They stay on this PC: nothing sends them and the website does not read them.
@@ -7,7 +7,7 @@
 -- A character stays silent until it is level 60 and enters its first dungeon or raid. Outside <Uncapped> the addon is closed.
 -- /uncapped = open the window
 
-local ADDON, VERSION, PREFIX, GUILD = "UncappedAddon", "0.5.0", "UNCAPPED3", "Uncapped"
+local ADDON, VERSION, PREFIX, GUILD = "UncappedAddon", "0.6.0", "UNCAPPED3", "Uncapped"
 local db, whoami
 local say = function(t) print("|cffd7b8ffUncapped Addon:|r " .. t) end
 
@@ -239,11 +239,12 @@ local function learnLockout()
   end
   rec.lockout = id
 end
+local afterRaid
 -- leaving: throw away empty records, and raids that were not with the guild
 local function leave()
   if rec and not dungeon and (#rec.bosses == 0 or (rec.guild or 0) < 5) then for k = #db.raids, 1, -1 do if db.raids[k] == rec then table.remove(db.raids, k) end end end
   if rec and dungeon and #rec.bosses == 0 then for k = #db.dungeons, 1, -1 do if db.dungeons[k] == rec then table.remove(db.dungeons, k) end end end
-  rec, pull = nil, nil
+  local done = rec and not dungeon and rec.lockout; rec, pull = nil, nil; if done and afterRaid then afterRaid() end
 end
 local function enterRaid()
   local inside, kind = IsInInstance(); if isSecret(kind) or isSecret(inside) then return end
@@ -380,10 +381,15 @@ end
 -- own disenchants: which good item left the bags right after the cast
 local DE, bags = 13262, nil
 local function goodBags() local o = {}; for bag = 0, 4 do for slot = 1, C_Container.GetContainerNumSlots(bag) do local id, n = good(C_Container.GetContainerItemLink(bag, slot)); if id then local x = o[id] or {0, n}; x[1] = x[1] + 1; o[id] = x end end end; return o end
+-- your own old gear is your business: only an item that dropped in this raid counts
+local function droppedHere(id)
+  local function has(list) for _, l in ipairs(list) do if tonumber((l.i:match("item:(%d+)"))) == id then return true end end end
+  if not rec then return false end; if has(rec.loot) then return true end; for _, b in ipairs(rec.bosses) do if has(b.loot) then return true end end; return false
+end
 local function onCast(event, unit, _, spell)
   if not rec or dungeon or isSecret(spell) or spell ~= DE or unit ~= "player" then return end
   if event == "UNIT_SPELLCAST_START" then bags = goodBags()
-  elseif bags then local was = bags; bags = nil; C_Timer.After(3, function() local is = goodBags(); for id, x in pairs(was) do if x[1] > (is[id] and is[id][1] or 0) then addTrail(id, x[2], whoami, nil, "de"); tell("D", id, x[2]) end end end) end
+  elseif bags then local was = bags; bags = nil; C_Timer.After(3, function() local is = goodBags(); for id, x in pairs(was) do if x[1] > (is[id] and is[id][1] or 0) and droppedHere(id) then addTrail(id, x[2], whoami, nil, "de"); tell("D", id, x[2]) end end end) end
 end
 
 ---------------------------------------------------------------- sharing with the guild
@@ -429,15 +435,17 @@ local function changed() if active() and GetTime() - sentAt > 120 and myCard() ~
 
 local pieces, newer = {}, nil
 local function verNum(v) local a, b, c = tostring(v):match("(%d+)%.(%d+)%.(%d+)"); return a and a * 10000 + b * 100 + c or 0 end
-local onList
+local onList, onRaid, offerRaids
+local helloAt = -999                           -- somebody logged in: everything is worth offering once more
 local function onMessage(text, channel, sender)
   if not active() then return end
   if isSecret(text) then save("Messages from other copies", "hidden"); return end
   local who = short(sender); if not who or who == whoami then return end
   local kind, rest = text:match("^(%u);(.*)$"); if not kind then return end
   save("Messages from other copies", "ok", channel)
+  if kind == "Y" or kind == "Z" or kind == "X" then return onRaid(kind, who, rest) end
   if kind == "S" or kind == "Q" or kind == "L" then return onList(kind, who, rest) end
-  if kind == "H" then for _, l in pairs(db.lists) do if l.pull > now() - 43200 then C_Timer.After(math.random(5, 40), function() announce(l) end) end end; if GetTime() - sentAt > 60 then plan(5, 60) end
+  if kind == "H" then helloAt = GetTime(); offerRaids(20, 120); for _, l in pairs(db.lists) do if l.pull > now() - 43200 then C_Timer.After(math.random(5, 40), function() announce(l) end) end end; if GetTime() - sentAt > 60 then plan(5, 60) end
   elseif kind == "C" then
     local id, n, total, piece = rest:match("^(%d+);(%d+);(%d+);(.*)$"); n, total = tonumber(n), tonumber(total); if not n or not total or total > 8 or n < 1 or n > total then return end
     local p = pieces[who]; if not p or p.id ~= id then p = {id = id, got = 0}; pieces[who] = p end
@@ -501,13 +509,64 @@ local function pasteList(text)
   local old = db.lists[l.id]; if old and old.made >= l.made then return "You already have this one or a newer one." end
   keepList(l, whoami); giveList(l); return "Loaded. Sending it to the guild."
 end
+local function raidKey(n) n = (n or ""):lower(); return n:find("hyjal") and "h" or n:find("barrow") and "b" or n:find("onyxia") and "o" or n:gsub("%W", "") end
+---------------------------------------------------------------- sharing finished raids
+-- A raid you were not in reaches you from someone who was, so one file on the website can hold everybody's raids. No damage, no healing.
+-- UNR1~raid~lockout~size~start~by~names~e^boss^killed^seconds^length^who.who;~boss^item^name^who^roll;~seconds^item^name^from^to^flags;~sr lists;~checksum
+local function plain(t) return (tostring(t or ""):gsub("[~;%^|\n]", " ")) end
+local function packRaid(d)
+  local names, at = {}, {}; local function n(x) if not x then return "" end; if not at[x] then names[#names + 1] = plain(x):gsub(",", " "); at[x] = #names end; return at[x] end
+  local B, L, T, S = {}, {}, {}, {}
+  local function loot(k, list) for _, l in ipairs(list) do local id, name = l.i:match("item:(%d+).-%[(.-)%]"); if id then L[#L + 1] = table.concat({k, id, plain(name), n(l.w), l.r or ""}, "^") end end end
+  for k, b in ipairs(d.bosses) do local here = {}; for _, p in ipairs(b.here or {}) do here[#here + 1] = n(p.n) end; B[#B + 1] = table.concat({b.e, plain(b.name), b.ok and 1 or 0, b.t - d.start, b.len, table.concat(here, ".")}, "^"); loot(k, b.loot) end
+  loot(0, d.loot)
+  for _, x in ipairs(d.trail or {}) do T[#T + 1] = table.concat({x.t - d.start, x.i, plain(x.n), n(x.f), n(x.w), (x.g and "g" or "") .. (x.r and "r" or "") .. (x.de and "d" or "")}, "^") end
+  for _, l in ipairs(d.lists or {}) do S[#S + 1] = table.concat({l.id, l.made, l.sum, plain(l.by)}, "^") end
+  local body = table.concat({"UNR1", plain(d.raid), d.lockout, d.size, d.start, plain(whoami), table.concat(names, ","), table.concat(B, ";"), table.concat(L, ";"), table.concat(T, ";"), table.concat(S, ";")}, "~")
+  return body .. "~" .. checksum(body)
+end
+local function raidSize(d) local n = #d.loot + #(d.trail or {}); for _, b in ipairs(d.bosses) do n = n + 1 + #b.loot end; return n end
+local offered, wanted, parts4, handing = {}, {}, {}, false          -- offered[key] = {biggest copy somebody announced, when}
+local function ownRaid(key) for _, d in ipairs(db.raids) do if d ~= rec and d.lockout and (d.guild or 0) >= 5 and raidKey(d.raid) .. d.lockout == key then return d, raidSize(d) end end end
+local function bestCopy(key) local d, n = ownRaid(key); local s = db.shared[key]; if d and (not s or n >= s.n) then return n, function() return packRaid(d) end, whoami end; if s then return s.n, function() return s.text end, s.from end end
+function offerRaids(min, max)
+  local keys = {}; for _, d in ipairs(db.raids) do if d.lockout then keys[raidKey(d.raid) .. d.lockout] = true end end; for k in pairs(db.shared) do keys[k] = true end
+  for key in pairs(keys) do C_Timer.After(math.random(min, max), function() local n, _, from = bestCopy(key); local o = offered[key]; if n and not (o and o[1] >= n and GetTime() - o[2] < 600 and o[2] > helloAt) then offered[key] = {n, GetTime()}; send("GUILD", "Y;" .. key .. ";" .. n .. ";" .. from) end end) end
+end
+local function handRaid(key)
+  local n, text, from = bestCopy(key); if not n or handing then return end; handing = true; text = text()
+  local out, i = {}, 0; for k = 1, #text, 200 do out[#out + 1] = text:sub(k, k + 199) end; if #out > 90 then handing = false; return end
+  local function step() i = i + 1; local state = send("GUILD", ("X;%s;%d;%s;%d;%d;%s"):format(key, n, from, i, #out, out[i])); if state ~= "ok" then handing = false; C_Timer.After(90, function() handRaid(key) end); return end
+    if i < #out then C_Timer.After(2, step) else handing = false end end
+  step()
+end
+function onRaid(kind, who, rest)
+  if kind == "Y" then
+    local key, n = rest:match("^(%w+);(%d+);"); n = tonumber(n); if not key then return end
+    local o = offered[key]; if not o or n >= o[1] then offered[key] = {n, GetTime()} end
+    local mine = bestCopy(key) or 0
+    if mine < n and (wanted[key] or -999) < GetTime() - 120 then wanted[key] = GetTime(); C_Timer.After(math.random(1, 15), function() local p = parts4[key]; if (bestCopy(key) or 0) < n and not (p and GetTime() - p.at < 15) then send("GUILD", "Z;" .. key .. ";" .. n) end end)
+    elseif mine > n then C_Timer.After(math.random(3, 30), function() local x = offered[key]; if x and x[1] < mine then offered[key] = nil; offerRaids(1, 3) end end) end
+  elseif kind == "Z" then
+    local key, n = rest:match("^(%w+);(%d+)"); if key and (bestCopy(key) or 0) >= tonumber(n) then C_Timer.After(math.random(1, 12), function() local p = parts4[key]; if not (p and GetTime() - p.at < 15) then handRaid(key) end end) end
+  elseif kind == "X" then
+    local key, n, from, i, total, piece = rest:match("^(%w+);(%d+);([^;]*);(%d+);(%d+);(.*)$"); n, i, total = tonumber(n), tonumber(i), tonumber(total); if not i or not total or total > 90 or i < 1 or i > total then return end
+    local p = parts4[key]; if not p or p.who ~= who or p.n ~= n then if p and GetTime() - p.at < 15 then return end; p = {who = who, n = n, got = 0}; parts4[key] = p end; p.at = GetTime()
+    if not p[i] then p[i] = piece; p.got = p.got + 1 end
+    if p.got == total then
+      parts4[key] = nil; local text = table.concat(p, "", 1, total); local body, sum = text:match("^(UNR1~.*)~(%d+)$"); if not body or checksum(body) ~= tonumber(sum) or (bestCopy(key) or 0) >= n then return end
+      local raid, start = body:match("^UNR1~([^~]*)~[^~]*~[^~]*~(%d+)~"); if not raid then return end
+      db.shared[key] = {text = text, n = n, from = from, via = who, raid = raid, start = tonumber(start), at = now()}; refresh()
+    end
+  end
+end
+
 -- the list for the raid we are in, else the next one
-local function raidKey(n) n = (n or ""):lower(); return n:find("hyjal") and "h" or n:find("barrow") and "b" or n:find("onyxia") and "o" or n end
 local function currentList()
   local best, gap; for _, l in pairs(db.lists) do if not (rec and not dungeon) or raidKey(rec.raid) == raidKey(l.raid) then local g = math.abs(l.pull - now()); if not gap or g < gap then best, gap = l, g end end end
   return best
 end
-usedList = currentList
+usedList = currentList; afterRaid = function() offerRaids(5, 60) end
 local incoming = {}
 function onList(kind, who, rest)
   if kind == "S" then
@@ -659,6 +718,14 @@ function BUILD.raid()
       loot(b.loot, b.name .. GRAY .. ("  %d:%02d"):format(math.floor(b.len / 60), b.len % 60), #note > 0 and GRAY .. "you: |r" .. table.concat(note, "  ") or nil) end end
     if #r.loot > 0 then loot(r.loot, "Trash") end
   end
+  local other = {}; for key, x in pairs(db.shared) do if not ownRaid(key) then other[#other + 1] = x end end; table.sort(other, function(a, b) return a.start > b.start end)
+  for _, x in ipairs(other) do
+    local f = {}; for v in (x.text .. "~"):gmatch("([^~]*)~") do f[#f + 1] = v end; local names, bosses, kills = {}, {}, 0; for v in (f[7] or ""):gmatch("[^,]+") do names[#names + 1] = v end
+    for v in (f[8] or ""):gmatch("[^;]+") do local _, name, ok = v:match("^([^%^]*)%^([^%^]*)%^(%d)"); bosses[#bosses + 1] = {name, ok == "1"}; if ok == "1" then kills = kills + 1 end end
+    out[#out + 1] = {head = true, ACCENT .. x.raid .. "|r  " .. GRAY .. date("%a %b %d, %H:%M", x.start) .. "|r", GOLD .. kills .. "|r" .. GRAY .. " down, |r" .. GOLD .. #bosses .. "|r" .. GRAY .. " pulls|r", GRAY .. "from " .. x.from .. (x.via ~= x.from and ", passed on by " .. x.via or "") .. "|r"}
+    local steps = {}; for v in (f[10] or ""):gmatch("[^;]+") do local id, a, b, how = v:match("^%d+%^(%d+)%^[^%^]*%^(%d*)%^(%d*)%^(%a*)"); if id then steps[#steps + 1] = {id, a, b, how} end end
+    for v in (f[9] or ""):gmatch("[^;]+") do local k, id, name, w, roll = v:match("^(%d+)%^(%d+)%^([^%^]*)%^(%d*)%^(%d*)"); local gone; for _, x in ipairs(steps) do if not x.used and not gone and x[1] == id and x[2] == w then x.used = true; if x[4]:find("d") then gone = true else w = x[3] end end end; if k then out[#out + 1] = {"   |cffa335ee" .. name .. "|r", link = "item:" .. id, gone and GRAY .. "disenchanted|r" or w ~= "" and GOOD .. (names[tonumber(w)] or "?") .. "|r" or GRAY .. "someone|r", GRAY .. (bosses[tonumber(k)] and bosses[tonumber(k)][1] or "Trash") .. (roll ~= "" and ", roll " .. roll or "") .. "|r"} end end
+  end
   if #out == 0 then out[1] = {GRAY .. "Nothing yet. Enter a dungeon or raid and it starts by itself.|r"} end
   return out
 end
@@ -698,7 +765,7 @@ function BUILD.me()
   add("Item level", WHITE .. (c.il or "?") .. "|r"); add("Enchants missing", (tonumber(c.me or 0) > 0 and WARN or GOOD) .. (c.me or "?") .. "|r"); add("Lowest durability", WHITE .. (c.du or "?") .. "%|r")
   add("Raid lockouts", WHITE .. (c.lo and c.lo:gsub(",", ", "):gsub(":", " ") or "none") .. "|r")
   local jobs = {}; for j, r in (c.j or ""):gmatch("([^:,]+):(%d+)") do jobs[#jobs + 1] = jobIcon(j, r) end; add("Professions", table.concat(jobs, "   "))
-  add("", ""); add("The guild gets", WHITE .. "class, level, gear, enchants, professions, durability, raid lockouts|r"); add("Saved on this PC", WHITE .. "bosses, pulls, loot, rolls, who was in the raid, damage and healing|r"); add("Only on this PC", WHITE .. "damage, healing and deaths. They are never sent|r"); add("Never", WHITE .. "whispers, gold, chat|r")
+  add("", ""); add("The guild gets", WHITE .. "class, level, gear, enchants, professions, durability, lockouts, finished guild raids|r"); add("Saved on this PC", WHITE .. "bosses, pulls, loot, rolls, who was in the raid, damage and healing|r"); add("Only on this PC", WHITE .. "damage, healing and deaths. They are never sent|r"); add("Never", WHITE .. "whispers, gold, chat|r")
   if newer then add("Update", WARN .. "version " .. newer .. " is out|r") end
   return out
 end
@@ -770,14 +837,14 @@ end
 local function wake()
   if not whoami then return end
   greet()
-  if member() == false and (next(db.mates) or next(db.lists)) then db.mates = {}; db.lists = {} end                 -- left the guild: forget what the others shared
+  if member() == false and (next(db.mates) or next(db.lists) or next(db.shared)) then db.mates = {}; db.lists = {}; db.shared = {} end                 -- left the guild: forget what the others shared
   if member() and not db.on[whoami] and not db.off[whoami] then
     local inside, kind = IsInInstance(); local level = UnitLevel("player")
     if not isSecret(kind) and not isSecret(level) and inside and (kind == "party" or kind == "raid") and level >= 60 then db.on[whoami] = true; say("is on for this character. It records raids and shares your gear and professions with the guild. Type |cffffff00/uncapped|r to see what it saves.") end
   end
   if not (active()) then return end
   enterRaid()
-  if not hello then hello = true; C_Timer.After(math.random(8, 15), function() if send("GUILD", "H;" .. VERSION) == "ok" then plan(5, 25); for _, l in pairs(db.lists) do announce(l) end end end)
+  if not hello then hello = true; C_Timer.After(math.random(8, 15), function() if send("GUILD", "H;" .. VERSION) == "ok" then plan(5, 25); for _, l in pairs(db.lists) do announce(l) end; offerRaids(20, 90) end end)
     local function again() plan(5, 60); C_Timer.After(1200, again) end; C_Timer.After(1200, again) end
 end
 local quiet = {UPDATE_INSTANCE_INFO = true, UI_INFO_MESSAGE = true, UNIT_SPELLCAST_START = true, UNIT_SPELLCAST_SUCCEEDED = true, PLAYER_GUILD_UPDATE = true, PLAYER_EQUIPMENT_CHANGED = true, SKILL_LINES_CHANGED = true}
@@ -788,10 +855,11 @@ f:SetScript("OnEvent", function(_, event, ...)
     if ... ~= ADDON then return end
     UncappedAddonDB = type(UncappedAddonDB) == "table" and UncappedAddonDB or {}; db = UncappedAddonDB
     if db.version ~= VERSION then db.places = {}; db.runs = 0 end                                  -- new version, new test results. Raids are kept
-    for _, k in ipairs({"places", "raids", "dungeons", "mates", "on", "off", "lists"}) do db[k] = db[k] or {} end; db.cards, db.record, db.talk = nil, nil, nil
+    for _, k in ipairs({"places", "raids", "dungeons", "mates", "on", "off", "lists", "shared"}) do db[k] = db[k] or {} end; db.cards, db.record, db.talk = nil, nil, nil
     whoami = short(UnitName("player")); db.missing = {}; db.version = VERSION
     for n, c in pairs(db.mates) do if now() - (c.at or 0) > 30 * 86400 then db.mates[n] = nil end end
     for i, l in pairs(db.lists) do if (l.pull or 0) < now() - 3 * 86400 then db.lists[i] = nil end end
+    for i, x in pairs(db.shared) do if (x.start or 0) < now() - 14 * 86400 then db.shared[i] = nil end end
     for e in pairs(EVENTS) do
       local valid = not (C_EventUtils and C_EventUtils.IsEventValid) or C_EventUtils.IsEventValid(e)
       if not valid or not pcall(f.RegisterEvent, f, e) then db.missing[e] = true end
