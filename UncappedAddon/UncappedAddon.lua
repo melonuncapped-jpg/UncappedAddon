@@ -1,4 +1,4 @@
--- Uncapped Addon 0.7.0 (test version)
+-- Uncapped Addon 0.8.0 (test version)
 -- The guild addon of <Uncapped>. Works by itself, there is nothing to press.
 -- * In a raid it writes down bosses, pulls, who was there, drops, and who the loot was handed to. In a dungeon only bosses and loot.
 -- * Damage, healing and deaths per boss come from the game's own meter. They stay on this PC: nothing sends them and the website does not read them.
@@ -8,7 +8,7 @@
 -- A character stays silent until it is level 60 and enters its first dungeon or raid. Outside <Uncapped> the addon is closed.
 -- /uncapped = open the window
 
-local ADDON, VERSION, PREFIX, GUILD = "UncappedAddon", "0.7.0", "UNCAPPED3", "Uncapped"
+local ADDON, VERSION, PREFIX, GUILD = "UncappedAddon", "0.8.0", "UNCAPPED3", "Uncapped"
 local db, whoami
 local say = function(t) print("|cffd7b8ffUncapped Addon:|r " .. t) end
 
@@ -529,6 +529,11 @@ local function readList(text)
   local l, names = {id = f[2], raid = f[3], title = f[4], pull = tonumber(f[5]) or 0, made = tonumber(f[6]) or 0, sum = sum, text = text, sr = {}, bis = {}}, {}
   for n in f[7]:gmatch("[^,]+") do names[#names + 1] = n end
   for who, items in f[8]:gmatch("(%d+):([%d%.]+)") do local n = names[who + 1]; for i in items:gmatch("%d+") do i = tonumber(i); l.sr[i] = l.sr[i] or {}; table.insert(l.sr[i], n) end end
+  if l.id:sub(1, 1) == "t" then            -- practice list: item:who.points instead of BiS. Item 0 = what a lost roll is worth
+    l.pts, l.step = {}, 3
+    for i, w, p in f[9]:gmatch("(%d+):(%d+)%.(%d+)") do i, w, p = tonumber(i), names[w + 1], tonumber(p); if i == 0 then l.step = p elseif w then l.pts[i] = l.pts[i] or {}; l.pts[i][w] = p end end
+    return l
+  end
   for i, who in f[9]:gmatch("(%d+):([%d%.]+)") do local o = {}; for w in who:gmatch("%d+") do o[#o + 1] = names[w + 1] end; l.bis[tonumber(i)] = o end
   return l
 end
@@ -653,21 +658,35 @@ function T.rolled(text)
   v.got[who] = tonumber(n); T.paint()
 end
 function T.reserved(id) local l = T.list(); return l and l.sr[id] or {} end
+-- points from earlier practice runs. They come with the list from uncapped.win and are added to the roll
+function T.points(id, name, l) l = l or T.list(); return l and l.pts and l.pts[id] and l.pts[id][name] or 0 end
+local function total(x) return x.r + (x.p or 0) end
+local function rollText(x) return x.r .. ((x.p or 0) > 0 and " +" .. x.p .. " = " .. total(x) or "") end
+T.rollText = rollText
+-- what everybody who reserved it starts the next run with: won = back to 0, rolled and lost = more, didn't drop or didn't roll = the same
+function T.after(r, id, name, l)
+  local p, seen = T.points(id, name, l), nil
+  for _, v in ipairs(r and r.open or {}) do if v.i == id and not v.tie then for _, x in ipairs(v.res) do if x.n == name and x.sr then
+    if v.w == name then p, seen = 0, "won" elseif not seen then p, seen = p + (l and l.step or 3), "lost" end end end end end
+  return p, seen
+end
 function T.order(v)
   local sr, o = {}, {}; for _, n in ipairs(T.reserved(v.id)) do sr[n] = true end
-  for n, x in pairs(v.got) do o[#o + 1] = {n = n, r = x, sr = sr[n]} end
-  table.sort(o, function(a, b) if (a.sr or false) ~= (b.sr or false) then return a.sr and true or false end; if a.r ~= b.r then return a.r > b.r end; return a.n < b.n end); return o
+  for n, x in pairs(v.got) do local p = sr[n] and T.points(v.id, n) or 0; o[#o + 1] = {n = n, r = x, sr = sr[n], p = p > 0 and p or nil} end
+  table.sort(o, function(a, b) if (a.sr or false) ~= (b.sr or false) then return a.sr and true or false end; if total(a) ~= total(b) then return total(a) > total(b) end; return a.n < b.n end); return o
 end
 function T.finish(v)
   if T.open ~= v then return end; T.open = nil
-  local o = T.order(v); local tie = o[2] and o[1].r == o[2].r and o[1].sr == o[2].sr
+  local o = T.order(v); local tie = o[2] and total(o[1]) == total(o[2]) and o[1].sr == o[2].sr
   v.res, v.won = o, not tie and o[1] and o[1].n or nil; if rec then rec.open = rec.open or {}; rec.open[#rec.open + 1] = {t = v.t, i = v.id, n = v.name, by = v.by, res = o, w = v.won, tie = tie or nil, hidden = v.hidden} end
-  T.note = tie and WARN .. "Tie: " .. o[1].n .. " and " .. o[2].n .. " (" .. o[1].r .. "). Roll again.|r" or v.won and GOOD .. v.won .. " wins|r " .. GRAY .. "with " .. o[1].r .. (o[1].sr and " (reserved it)" or "") .. "|r" or GRAY .. "Nobody rolled. It can be disenchanted.|r"
-  say(v.name .. ": " .. T.note); T.last = v; T.paint(); C_Timer.After(8, function() if T.pop and not T.open and T.last == v then T.pop:Hide() end end); refresh()
+  T.note = tie and WARN .. "Tie: " .. o[1].n .. " and " .. o[2].n .. " (" .. total(o[1]) .. "). Roll again.|r" or v.won and GOOD .. v.won .. " wins|r " .. GRAY .. "with " .. rollText(o[1]) .. (o[1].sr and " (reserved it)" or "") .. "|r" or GRAY .. "Nobody rolled. It can be disenchanted.|r"
+  say(v.name .. ": " .. T.note); T.last = v
+  if not tie then for _, x in ipairs(o) do if x.n == whoami and x.sr then local p, how = T.after(rec, v.id, whoami, T.list()); T.mine = how == "won" and GRAY .. "You got it, so your points on it go back to 0.|r" or GOLD .. "You have +" .. p .. " on it for the next run.|r"; say(v.name .. ": " .. T.mine) end end end
+  T.paint(); C_Timer.After(8, function() if T.pop and not T.open and T.last == v then T.pop:Hide() end end); refresh()
 end
 function T.begin(rid, id, secs, name, by)
   if T.open or not T.on() then return end
-  local v = {rid = rid, id = id, name = name, by = by, t = now(), ends = GetTime() + secs, secs = secs, got = {}}; T.open, T.pass, T.note = v, nil, nil
+  local v = {rid = rid, id = id, name = name, by = by, t = now(), ends = GetTime() + secs, secs = secs, got = {}}; T.open, T.pass, T.note, T.mine = v, nil, nil, nil
   T.paint(); C_Timer.After(secs + 2, function() T.finish(v) end); refresh()          -- 2 extra seconds for slow connections
 end
 function T.heard(who, rest) local rid, id, secs, name = rest:match("^(%d+);(%d+);(%d+);(.*)$"); secs = tonumber(secs); if rid and secs <= 120 and isOfficer(who) and T.member(who) then T.begin(rid, tonumber(id), secs, name, who) end end
@@ -849,6 +868,13 @@ function BUILD.sr()
   out[1] = {head = true, ACCENT .. l.raid .. "|r  " .. GRAY .. l.title .. "|r", GRAY .. date("%a %b %d, %H:%M", l.pull) .. "|r", GRAY .. "from " .. date("%a %H:%M", l.made) .. ", by " .. l.by .. "|r"}
   out[2] = {GOLD .. have .. "|r" .. GRAY .. (have == 1 and " copy" or " copies") .. " match, check code |r" .. GOLD .. l.sum .. "|r" .. (other > 0 and "  " .. WARN .. other .. " different|r" or ""), "", l.id:sub(1, 1) ~= "t" and l.made < l.pull - 3600 and WARN .. "made before the lock, load the final one|r" or GOOD .. "final list|r"}
   local ids = {}; for i in pairs(l.sr) do ids[#ids + 1] = i end; table.sort(ids)
+  if l.id:sub(1, 1) == "t" then              -- practice: everybody's reserves with their points, and what they have for the next run
+    local run = rec and rec.practice == l.id and rec; if not run then for i = #db.dungeons, 1, -1 do if db.dungeons[i].practice == l.id then run = db.dungeons[i]; break end end end
+    out[#out + 1] = {GRAY .. "Item|r", GRAY .. "Reserved by|r", GRAY .. "After this run|r"}
+    for _, i in ipairs(ids) do local a, b = {}, {}; for _, n in ipairs(l.sr[i]) do local p = T.points(i, n, l); a[#a + 1] = GOOD .. n .. "|r" .. (p > 0 and GOLD .. " +" .. p .. "|r" or ""); local x, how = T.after(run, i, n, l); if how then b[#b + 1] = WHITE .. n .. (how == "won" and "|r" .. GRAY .. " won, 0|r" or "|r" .. GOLD .. " +" .. x .. "|r") end end
+      out[#out + 1] = {itemName(i), link = "item:" .. i, table.concat(a, ", "), table.concat(b, ", ")} end
+    return out
+  end
   for _, i in ipairs(ids) do out[#out + 1] = {itemName(i), link = "item:" .. i, l.id:sub(1, 1) == "t" and "" or l.bis[i] and ACCENT .. "BiS first: |r" .. WHITE .. table.concat(l.bis[i], ", ") .. "|r" or GRAY .. "nobody's BiS|r", GOLD .. "SR: |r" .. GOOD .. table.concat(l.sr[i], ", ") .. "|r"} end
   if #ids == 0 then out[3] = {GRAY .. "Nobody reserved anything.|r"} end
   return out
@@ -862,8 +888,8 @@ function BUILD.roll()
   local seen = {}
   local function add(l, from)
     local id, name = l.i:match("item:(%d+).-%[(.-)%]"); id = tonumber(id); if not id then return end; seen[id] = true
-    local sr, v = on and T.reserved(id) or {}, done[id] and table.remove(done[id], 1); local how = {}
-    if v then for i, x in ipairs(v.res) do if i <= 4 then how[#how + 1] = (x.n == v.w and GOOD or GRAY) .. x.n .. " " .. x.r .. "|r" end end end
+    local sr, v = {}, done[id] and table.remove(done[id], 1); local how = {}; for _, n in ipairs(on and T.reserved(id) or {}) do local p = T.points(id, n); sr[#sr + 1] = n .. (p > 0 and " +" .. p or "") end
+    if v then for i, x in ipairs(v.res) do if i <= 4 then how[#how + 1] = (x.n == v.w and GOOD or GRAY) .. x.n .. " " .. T.rollText(x) .. "|r" end end end
     local go = on and officer and (not v or v.tie) and not T.open
     out[#out + 1] = {l.i, link = l.i, #sr > 0 and GOOD .. table.concat(sr, ", ") .. "|r" or GRAY .. "nobody|r", v and (#how > 0 and (v.tie and WARN .. (go and "tie, click to roll again: |r" or "tie: |r") or "") .. table.concat(how, "  ") or GRAY .. "nobody rolled|r") or go and GOLD .. "click to open the roll|r" or GRAY .. (from or l.w and "with " .. l.w or "") .. "|r", click = go and function() T.ask(id, name) end or nil}
   end
@@ -880,6 +906,7 @@ function T.paint()
     p.icon = p:CreateTexture(nil, "ARTWORK"); p.icon:SetSize(34, 34); p.icon:SetPoint("TOPLEFT", 10, -10)
     p.name = p:CreateFontString(nil, "OVERLAY", "GameFontNormal"); p.name:SetPoint("TOPLEFT", 54, -11); p.name:SetWidth(264); p.name:SetJustifyH("LEFT"); p.name:SetWordWrap(false)
     p.line = p:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall"); p.line:SetPoint("TOPLEFT", 54, -29); p.line:SetWidth(264); p.line:SetJustifyH("LEFT"); p.line:SetWordWrap(false)
+    p.more = p:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall"); p.more:SetPoint("TOPLEFT", 54, -47); p.more:SetWidth(264); p.more:SetJustifyH("LEFT"); p.more:SetWordWrap(false)
     p.bar = p:CreateTexture(nil, "ARTWORK"); p.bar:SetPoint("BOTTOMLEFT", 1, 1); p.bar:SetHeight(3); p.bar:SetColorTexture(0.639, 0.208, 0.933, 1)
     local function button(label, x, fn) local b = CreateFrame("Button", nil, p, "BackdropTemplate"); b:SetSize(100, 26); b:SetPoint("BOTTOMLEFT", x, 12); T.flat(b, 0.169, 0.129, 0.251, 1); b.text = b:CreateFontString(nil, "OVERLAY", "GameFontNormal"); b.text:SetPoint("CENTER"); b.text:SetText(label); b:SetScript("OnClick", fn); return b end
     p.roll = button(WHITE .. "Roll|r", 54, function() if T.open and not T.open.got[whoami] and not T.pressed then T.pressed = T.open; T.paint(); RandomRoll(1, 100) end end)
@@ -891,7 +918,7 @@ function T.paint()
   local ok, icon = pcall(function() return C_Item.GetItemIconByID(v.id) end); p.icon:SetTexture(ok and icon or 134400)
   p.name:SetText("|cff66aaff" .. v.name .. "|r")
   local o, sr, mine = T.order(v), T.reserved(v.id), false; for _, n in ipairs(sr) do mine = mine or n == whoami end
-  p.line:SetText(T.open and (v.got[whoami] and GOLD .. "You rolled " .. v.got[whoami] .. "|r" .. GRAY .. ".  Best: " .. o[1].n .. " " .. o[1].r .. "|r" or mine and GOOD .. "You reserved this. You go first.|r" or #sr > 0 and WARN .. "Reserved by " .. table.concat(sr, ", ") .. ". They go first.|r" or GRAY .. "Nobody reserved this.|r") or T.note or "")
+  p.line:SetText(T.open and (v.got[whoami] and GOLD .. "You rolled " .. T.rollText({r = v.got[whoami], p = mine and T.points(v.id, whoami) or 0}) .. "|r" .. GRAY .. ".  Best: " .. o[1].n .. " " .. T.rollText(o[1]) .. "|r" or mine and GOOD .. "You reserved this. You go first." .. (T.points(v.id, whoami) > 0 and " +" .. T.points(v.id, whoami) .. " on your roll." or "") .. "|r" or #sr > 0 and WARN .. "Reserved by " .. table.concat(sr, ", ") .. ". They go first.|r" or GRAY .. "Nobody reserved this.|r") or T.note or ""); p.more:SetText(not T.open and T.mine or "")
   local can = T.open ~= nil and not v.got[whoami] and T.pressed ~= v; p.roll:SetShown(can); p.no:SetShown(can); p.bar:SetShown(T.open ~= nil)
   if T.pass ~= v or not T.open then p:Show() end
 end
@@ -947,7 +974,7 @@ local function draw()
       row:Show()
     else row:Hide() end
   end
-  win.foot:SetText(GRAY .. (#list > ROWS and tab ~= "test" and "Scroll for more   " or "") .. (tab == "raid" and "Saved when you log out. Officers add it on uncapped.win" or tab == "roll" and "Practice: SR goes first, then everybody else. The loot master hands it over" or tab == "sr" and (T.list() and "Practice list: SR goes first" or "BiS goes first, then SR") or tab == "test" and "Test version. Click the text, Ctrl+A, Ctrl+C to copy" or "uncapped.win") .. "|r")
+  win.foot:SetText(GRAY .. (#list > ROWS and tab ~= "test" and "Scroll for more   " or "") .. (tab == "raid" and "Saved when you log out. Officers add it on uncapped.win" or tab == "roll" and "Practice: SR goes first, then everybody else. The loot master hands it over" or tab == "sr" and (T.list() and "Practice: SR goes first. Lose the roll = points for the next run, win it = back to 0" or "BiS goes first, then SR") or tab == "test" and "Test version. Click the text, Ctrl+A, Ctrl+C to copy" or "uncapped.win") .. "|r")
 end
 local function open(t) tab = t or tab; top = 0; local ok, l = pcall(BUILD[tab]); list = ok and l or {{WARN .. clean(l) .. "|r"}}; if not ok then save("Window: " .. tab, "error", clean(l)) end; draw() end
 local waiting

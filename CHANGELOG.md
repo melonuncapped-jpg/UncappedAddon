@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.8.0 (test version), Dec 26, 2026
+- Practice points: lose the roll on your reserve and you get +3 on that item for the next practice run. Win it and you are back to 0. If it doesn't drop, nothing changes.
+- The points come with the list from uncapped.win and are added to your roll. Every window shows it, like "53 +3 = 56".
+- SR tab in a practice run: everyone's reserves with their points, and what they have after this run.
+- Only for practice runs. Real raids are the same as before.
+
 ## 0.7.0 (test version), Dec 26, 2026
 - Practice runs: load a practice list from uncapped.win and go into the dungeon with 5 guild members. Drops, rolls, trades and disenchants are recorded like in a raid.
 - Rolls tab (practice runs only): an officer clicks a drop, everyone gets a small window with Roll and Pass for 20 seconds. Reserved goes first. It uses the game's own /roll, so nobody can fake a number. The loot master hands the item over by hand.
