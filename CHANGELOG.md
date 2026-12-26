@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.5.0 (test version), Dec 26, 2026
+- New SR tab: soft reserves and who has the item as BiS.
+- Any officer can paste the list from uncapped.win, also when they are not in the raid. The newest one wins and goes to everyone by itself.
+- Every list has a check code that has to match uncapped.win. Changes and wrong copies are called out in chat.
+
 ## 0.4.0 (test version), Dec 26, 2026
 - One line in your chat at login with the version, and one when it starts recording a dungeon or raid.
 - Damage, healing, interrupts, dispels and deaths per boss, from the game's own meter. They stay on your PC.

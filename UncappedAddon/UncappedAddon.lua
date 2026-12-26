@@ -1,4 +1,4 @@
--- Uncapped Addon 0.4.0 (test version)
+-- Uncapped Addon 0.5.0 (test version)
 -- The guild addon of <Uncapped>. Works by itself, there is nothing to press.
 -- * In a raid it writes down bosses, pulls, who was there, drops, and who the loot was handed to. In a dungeon only bosses and loot.
 -- * Damage, healing and deaths per boss come from the game's own meter. They stay on this PC: nothing sends them and the website does not read them.
@@ -7,7 +7,7 @@
 -- A character stays silent until it is level 60 and enters its first dungeon or raid. Outside <Uncapped> the addon is closed.
 -- /uncapped = open the window
 
-local ADDON, VERSION, PREFIX, GUILD = "UncappedAddon", "0.4.0", "UNCAPPED3", "Uncapped"
+local ADDON, VERSION, PREFIX, GUILD = "UncappedAddon", "0.5.0", "UNCAPPED3", "Uncapped"
 local db, whoami
 local say = function(t) print("|cffd7b8ffUncapped Addon:|r " .. t) end
 
@@ -232,7 +232,7 @@ local function learnLockout()
     local old = db.raids[i]
     if old ~= rec and old.lockout == id and old.raid == rec.raid then
       for _, b in ipairs(rec.bosses) do old.bosses[#old.bosses + 1] = b end; for _, l in ipairs(rec.loot) do old.loot[#old.loot + 1] = l end
-      old.trail = old.trail or {}; for _, l in ipairs(rec.trail or {}) do old.trail[#old.trail + 1] = l end
+      old.trail = old.trail or {}; for _, l in ipairs(rec.trail or {}) do old.trail[#old.trail + 1] = l end; old.lists = old.lists or {}; for _, l in ipairs(rec.lists or {}) do old.lists[#old.lists + 1] = l end
       for k = #db.raids, 1, -1 do if db.raids[k] == rec then table.remove(db.raids, k) end end
       rec = old; return
     end
@@ -318,10 +318,12 @@ local function chatLoot(text)
   end
 end
 local drops = {}
+local usedList
 local record = {}
 function record.PLAYER_DEAD() rec.deaths = (rec.deaths or 0) + 1 end
 function record.ENCOUNTER_START(id, name) if all(id, name) == "ok" then pull = {e = id, at = now()} end end
 function record.ENCOUNTER_END(id, name, _, size, success)
+  if not dungeon and usedList then local l = usedList(); if l then rec.lists = rec.lists or {}; local have; for _, x in ipairs(rec.lists) do if x.made == l.made and x.sum == tonumber(l.sum) then have = true end end; if not have then rec.lists[#rec.lists + 1] = {id = l.id, made = l.made, sum = tonumber(l.sum), by = l.by} end end end
   if all(id, name, success) ~= "ok" then rec.hidden = (rec.hidden or 0) + 1; return end
   local b = {e = id, name = name, ok = success == 1, t = now(), len = pull and pull.e == id and now() - pull.at or 0, here = {}, loot = {}}; pull = nil; if dungeon then rec.last = now() end
   if not isSecret(size) and size and size > 0 then rec.size = size end
@@ -427,13 +429,15 @@ local function changed() if active() and GetTime() - sentAt > 120 and myCard() ~
 
 local pieces, newer = {}, nil
 local function verNum(v) local a, b, c = tostring(v):match("(%d+)%.(%d+)%.(%d+)"); return a and a * 10000 + b * 100 + c or 0 end
+local onList
 local function onMessage(text, channel, sender)
   if not active() then return end
   if isSecret(text) then save("Messages from other copies", "hidden"); return end
   local who = short(sender); if not who or who == whoami then return end
   local kind, rest = text:match("^(%u);(.*)$"); if not kind then return end
   save("Messages from other copies", "ok", channel)
-  if kind == "H" then if GetTime() - sentAt > 60 then plan(5, 60) end
+  if kind == "S" or kind == "Q" or kind == "L" then return onList(kind, who, rest) end
+  if kind == "H" then for _, l in pairs(db.lists) do if l.pull > now() - 43200 then C_Timer.After(math.random(5, 40), function() announce(l) end) end end; if GetTime() - sentAt > 60 then plan(5, 60) end
   elseif kind == "C" then
     local id, n, total, piece = rest:match("^(%d+);(%d+);(%d+);(.*)$"); n, total = tonumber(n), tonumber(total); if not n or not total or total > 8 or n < 1 or n > total then return end
     local p = pieces[who]; if not p or p.id ~= id then p = {id = id, got = 0}; pieces[who] = p end
@@ -446,6 +450,82 @@ local function onMessage(text, channel, sender)
   elseif kind == "G" or kind == "R" or kind == "D" then
     local id, other, name = rest:match("^(%d+);([^;]*);(.*)$"); id = tonumber(id); if not id then return end
     if kind == "G" then addTrail(id, name, who, other, "g") elseif kind == "R" then addTrail(id, name, other, who, "r") else addTrail(id, name, who, nil, "de") end
+  end
+end
+
+---------------------------------------------------------------- the soft reserve list
+-- An officer pastes the text from uncapped.win (or Discord). The newest one for a raid wins. Officers' copies pass it on, and everybody announces which one they have.
+-- UNC1~raid id~raid~title~pull~made~names~who:item.item;~item:who.who (BiS);~checksum
+local OFFICER = 2                            -- guild ranks 0 to 2
+local ranks, ranksAt = {}, -999
+local function isOfficer(name)
+  if name == whoami then local _, _, i = GetGuildInfo("player"); return not isSecret(i) and i ~= nil and i <= OFFICER end
+  if GetTime() - ranksAt > 300 then ranksAt = GetTime(); ranks = {}; for i = 1, GetNumGuildMembers() or 0 do local n, _, rank = GetGuildRosterInfo(i); n = short(n); if n and not isSecret(rank) then ranks[n] = rank end end end
+  return (ranks[name] or 99) <= OFFICER
+end
+local function checksum(t) local x = 7; for i = 1, #t do x = (x * 31 + t:byte(i)) % 1000003 end; return x end
+local function readList(text)
+  text = text:gsub("[\r\n`]", ""):match("UNC1~.*%d") ; if not text then return nil, "That is not a list from uncapped.win." end
+  local body, sum = text:match("^(.*)~(%d+)$"); if not body or checksum(body) ~= tonumber(sum) then return nil, "Part of the list is missing. Copy it again." end
+  local f = {}; for x in (body .. "~"):gmatch("([^~]*)~") do f[#f + 1] = x end; if #f ~= 9 then return nil, "This list is from another version." end
+  local l, names = {id = f[2], raid = f[3], title = f[4], pull = tonumber(f[5]) or 0, made = tonumber(f[6]) or 0, sum = sum, text = text, sr = {}, bis = {}}, {}
+  for n in f[7]:gmatch("[^,]+") do names[#names + 1] = n end
+  for who, items in f[8]:gmatch("(%d+):([%d%.]+)") do local n = names[who + 1]; for i in items:gmatch("%d+") do i = tonumber(i); l.sr[i] = l.sr[i] or {}; table.insert(l.sr[i], n) end end
+  for i, who in f[9]:gmatch("(%d+):([%d%.]+)") do local o = {}; for w in who:gmatch("%d+") do o[#o + 1] = names[w + 1] end; l.bis[tonumber(i)] = o end
+  return l
+end
+local same, asked, warned = {}, {}, {}                   -- same[raid id][name] = which list that person has
+local function announce(l) if l then send("GUILD", "S;" .. l.id .. ";" .. l.made .. ";" .. l.sum) end end
+local function keepList(l, by)
+  local old = db.lists[l.id]; if old and old.made >= l.made then return false end
+  l.by, l.got = by, now(); db.lists[l.id] = l; refresh()
+  if old then                                     -- everybody sees what is different, so nothing changes quietly
+    local diff, seen = {}, {}
+    local function walk(a, b, sign) for i, who in pairs(a) do for _, n in ipairs(who) do local found = false; for _, m in ipairs(b[i] or {}) do if m == n then found = true end end; if not found then diff[#diff + 1] = sign .. n .. " (" .. (C_Item.GetItemNameByID and C_Item.GetItemNameByID(i) or "item " .. i) .. ")" end end end end
+    walk(l.sr, old.sr, "+"); walk(old.sr, l.sr, "-"); if #diff > 0 then say("changed soft reserves: " .. table.concat(diff, ", ", 1, math.min(#diff, 8)) .. (#diff > 8 and " and " .. #diff - 8 .. " more" or "")) end
+  end
+  say("soft reserves for " .. l.raid .. (l.title ~= "" and " (" .. l.title .. ")" or "") .. " loaded by " .. by .. ", from " .. date("%a %H:%M", l.made) .. ". Check code " .. l.sum .. ".")
+  C_Timer.After(math.random(2, 20), function() announce(db.lists[l.id]) end); return true
+end
+local giving = false
+local function giveList(l)
+  if giving or not l or not isOfficer(whoami) then return end; giving = true
+  local parts, i = {}, 0; for k = 1, #l.text, 215 do parts[#parts + 1] = l.text:sub(k, k + 214) end
+  local function step() i = i + 1; local state = send("GUILD", ("L;%s;%d;%d;%d;%s"):format(l.id, l.made, i, #parts, parts[i])); if state ~= "ok" then giving = false; C_Timer.After(60, function() giveList(l) end); return end
+    if i < #parts then C_Timer.After(1.5, step) else giving = false end end
+  step()
+end
+local function pasteList(text)
+  if not isOfficer(whoami) then return "Only officers can load a list." end
+  local l, why = readList(text); if not l then return why end
+  local old = db.lists[l.id]; if old and old.made >= l.made then return "You already have this one or a newer one." end
+  keepList(l, whoami); giveList(l); return "Loaded. Sending it to the guild."
+end
+-- the list for the raid we are in, else the next one
+local function raidKey(n) n = (n or ""):lower(); return n:find("hyjal") and "h" or n:find("barrow") and "b" or n:find("onyxia") and "o" or n end
+local function currentList()
+  local best, gap; for _, l in pairs(db.lists) do if not (rec and not dungeon) or raidKey(rec.raid) == raidKey(l.raid) then local g = math.abs(l.pull - now()); if not gap or g < gap then best, gap = l, g end end end
+  return best
+end
+usedList = currentList
+local incoming = {}
+function onList(kind, who, rest)
+  if kind == "S" then
+    local id, made, sum = rest:match("^(%w+);(%d+);(%d+)$"); made = tonumber(made); if not id then return end
+    same[id] = same[id] or {}; same[id][who] = made .. ":" .. sum; refresh()
+    local mine = db.lists[id]
+    if mine and mine.made == made and mine.sum ~= sum and not warned[who .. id] then warned[who .. id] = true; say("|cffff4040WARNING:|r " .. who .. " has a soft reserve list that was changed. Theirs: " .. sum .. ", yours: " .. mine.sum .. ". Compare with uncapped.win.") end
+    if (not mine or mine.made < made) and (asked[id] or 0) < GetTime() - 60 then
+      asked[id] = GetTime(); C_Timer.After(math.random(1, 8), function() local m, p = db.lists[id], incoming[id]; if (not m or m.made < made) and not (p and GetTime() - p.at < 10) then send("GUILD", "Q;" .. id .. ";" .. made) end end)
+    elseif mine and mine.made > made then C_Timer.After(math.random(2, 15), function() announce(db.lists[id]) end) end
+  elseif kind == "Q" then
+    local id = rest:match("^(%w+);"); local l = db.lists[id or ""]
+    if l and isOfficer(whoami) then C_Timer.After(math.random(1, 8), function() local p = incoming[id]; if not (p and GetTime() - p.at < 10) then giveList(l) end end) end
+  elseif kind == "L" then
+    local id, made, n, total, piece = rest:match("^(%w+);(%d+);(%d+);(%d+);(.*)$"); n, total = tonumber(n), tonumber(total); if not n or not total or total > 60 or n < 1 or n > total or not isOfficer(who) then return end      -- only officers can hand out a list
+    local p = incoming[id]; if not p or p.made ~= made then p = {made = made, got = 0}; incoming[id] = p end; p.at = GetTime()
+    if not p[n] then p[n] = piece; p.got = p.got + 1 end
+    if p.got == total then incoming[id] = nil; local l = readList(table.concat(p, "", 1, total)); if l and l.id == id then keepList(l, who) end end
   end
 end
 
@@ -548,8 +628,8 @@ local GOLD = "|cfff0c75e"
 local function classed(name, class) local c = class and RAID_CLASS_COLORS and RAID_CLASS_COLORS[class]; return c and c.colorStr and ("|c" .. c.colorStr .. name .. "|r") or WHITE .. name .. "|r" end
 local win, tab, rows, top, list = nil, "raid", {}, 0, {}
 local ROWS, H = 17, 22
-local TABS = {{"raid", "Loot"}, {"guild", "Guild"}, {"me", "Me"}, {"test", "Test"}}
-local COLS = {raid = {14, 330, 520}, guild = {14, 210, 270, 420}, me = {14, 210}, test = {14}}
+local TABS = {{"raid", "Loot"}, {"sr", "SR"}, {"guild", "Guild"}, {"me", "Me"}, {"test", "Test"}}
+local COLS = {raid = {14, 330, 520}, sr = {14, 290, 520}, guild = {14, 210, 270, 420}, me = {14, 210}, test = {14}}
 
 -- where an item is now: the last person in the trail, and how we know
 local function whereNow(r, l, used)
@@ -580,6 +660,18 @@ function BUILD.raid()
     if #r.loot > 0 then loot(r.loot, "Trash") end
   end
   if #out == 0 then out[1] = {GRAY .. "Nothing yet. Enter a dungeon or raid and it starts by itself.|r"} end
+  return out
+end
+local function itemName(id) local n = C_Item.GetItemNameByID and C_Item.GetItemNameByID(id); if not n then if C_Item.RequestLoadItemDataByID then C_Item.RequestLoadItemDataByID(id) end; refresh() end; return n and "|cffa335ee" .. n .. "|r" or GRAY .. "item " .. id .. "|r" end
+function BUILD.sr()
+  local l, out = currentList(), {}
+  if not l then return {{GRAY .. "No soft reserve list yet. An officer copies it from uncapped.win and pastes it below.|r"}} end
+  local have, other = 1, 0; for _, v in pairs(same[l.id] or {}) do if v == l.made .. ":" .. l.sum then have = have + 1 else other = other + 1 end end
+  out[1] = {head = true, ACCENT .. l.raid .. "|r  " .. GRAY .. l.title .. "|r", GRAY .. date("%a %b %d, %H:%M", l.pull) .. "|r", GRAY .. "from " .. date("%a %H:%M", l.made) .. ", by " .. l.by .. "|r"}
+  out[2] = {GOLD .. have .. "|r" .. GRAY .. (have == 1 and " copy" or " copies") .. " match, check code |r" .. GOLD .. l.sum .. "|r" .. (other > 0 and "  " .. WARN .. other .. " different|r" or ""), "", l.made < l.pull - 3600 and WARN .. "made before the lock, load the final one|r" or GOOD .. "final list|r"}
+  local ids = {}; for i in pairs(l.sr) do ids[#ids + 1] = i end; table.sort(ids)
+  for _, i in ipairs(ids) do out[#out + 1] = {itemName(i), link = "item:" .. i, l.bis[i] and ACCENT .. "BiS first: |r" .. WHITE .. table.concat(l.bis[i], ", ") .. "|r" or GRAY .. "nobody's BiS|r", GOLD .. "SR: |r" .. GOOD .. table.concat(l.sr[i], ", ") .. "|r"} end
+  if #ids == 0 then out[3] = {GRAY .. "Nobody reserved anything.|r"} end
   return out
 end
 function BUILD.guild()
@@ -616,6 +708,7 @@ local function draw()
   if not win or not win:IsShown() then return end
   if tab == "test" then win.scroll:Show(); win.box:SetText(report()) else win.scroll:Hide() end
   for _, b in ipairs(win.tabs) do local on = b.key == tab; b.text:SetText((on and "|cffffffff" or WHITE) .. b.label .. "|r"); if on then b:SetBackdropColor(0.639, 0.208, 0.933, 1) else b:SetBackdropColor(0.118, 0.102, 0.169, 1) end end
+  win.paste:SetShown(tab == "sr" and isOfficer(whoami))
   for _, b in ipairs(win.buttons) do b:SetShown(tab == "test" or (tab == "me" and b.me)) end
   top = math.max(0, math.min(top, #list - ROWS))
   for i, row in ipairs(rows) do
@@ -626,7 +719,7 @@ local function draw()
       row:Show()
     else row:Hide() end
   end
-  win.foot:SetText(GRAY .. (#list > ROWS and tab ~= "test" and "Scroll for more   " or "") .. (tab == "raid" and "Saved when you log out. Officers add it on uncapped.win" or tab == "test" and "Test version. Click the text, Ctrl+A, Ctrl+C to copy" or "uncapped.win") .. "|r")
+  win.foot:SetText(GRAY .. (#list > ROWS and tab ~= "test" and "Scroll for more   " or "") .. (tab == "raid" and "Saved when you log out. Officers add it on uncapped.win" or tab == "sr" and "BiS goes first, then SR" or tab == "test" and "Test version. Click the text, Ctrl+A, Ctrl+C to copy" or "uncapped.win") .. "|r")
 end
 local function open(t) tab = t or tab; top = 0; local ok, l = pcall(BUILD[tab]); list = ok and l or {{WARN .. clean(l) .. "|r"}}; if not ok then save("Window: " .. tab, "error", clean(l)) end; draw() end
 local waiting
@@ -650,6 +743,10 @@ local function show()
   win.foot = win:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall"); win.foot:SetPoint("BOTTOMLEFT", 14, 14)
   win.scroll = CreateFrame("ScrollFrame", "UncappedAddonScroll", win, "UIPanelScrollFrameTemplate"); win.scroll:SetPoint("TOPLEFT", 14, -46); win.scroll:SetPoint("BOTTOMRIGHT", -34, 48)
   local box = CreateFrame("EditBox", nil, win.scroll); box:SetMultiLine(true); box:SetAutoFocus(false); box:SetFontObject("ChatFontNormal"); box:SetWidth(700); box:SetScript("OnEscapePressed", function() win:Hide() end); win.scroll:SetScrollChild(box); win.box = box
+  local e = CreateFrame("EditBox", nil, win, "BackdropTemplate"); e:SetSize(420, 24); e:SetPoint("BOTTOMRIGHT", -12, 10); flat(e, 0.169, 0.129, 0.251, 1); e:SetAutoFocus(false); e:SetFontObject("GameFontHighlightSmall"); e:SetTextInsets(8, 8, 0, 0); e:SetMaxLetters(0); win.paste = e
+  local hint = e:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall"); hint:SetPoint("LEFT", 8, 0); hint:SetText(GRAY .. "Officers: click here and press Ctrl+V|r")
+  e:SetScript("OnEditFocusGained", function() hint:Hide() end); e:SetScript("OnEditFocusLost", function(self) if self:GetText() == "" then hint:Show() end end); e:SetScript("OnEscapePressed", function(self) self:SetText(""); self:ClearFocus() end)
+  e:SetScript("OnTextChanged", function(self, typed) local t = self:GetText(); if not typed or #t < 20 or self.busy then return end; self.busy = true; C_Timer.After(0.3, function() self.busy = false; local ok, m = pcall(pasteList, self:GetText()); say(ok and m or "that didn't work: " .. clean(m)); self:SetText(""); self:ClearFocus(); open() end) end)
   win.buttons = {}
   local function button(label, i, me, fn) local b = CreateFrame("Button", nil, win, "BackdropTemplate"); b:SetSize(104, 24); b:SetPoint("BOTTOMRIGHT", -12 - (i - 1) * 110, 10); flat(b, 0.169, 0.129, 0.251, 1); b.text = b:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall"); b.text:SetPoint("CENTER"); b.text:SetText(label); b.me = me; b:SetScript("OnClick", fn); win.buttons[#win.buttons + 1] = b; return b end
   button("Save (reload)", 1, false, function() ReloadUI() end)
@@ -673,14 +770,14 @@ end
 local function wake()
   if not whoami then return end
   greet()
-  if member() == false and next(db.mates) then db.mates = {} end                 -- left the guild: forget what the others shared
+  if member() == false and (next(db.mates) or next(db.lists)) then db.mates = {}; db.lists = {} end                 -- left the guild: forget what the others shared
   if member() and not db.on[whoami] and not db.off[whoami] then
     local inside, kind = IsInInstance(); local level = UnitLevel("player")
     if not isSecret(kind) and not isSecret(level) and inside and (kind == "party" or kind == "raid") and level >= 60 then db.on[whoami] = true; say("is on for this character. It records raids and shares your gear and professions with the guild. Type |cffffff00/uncapped|r to see what it saves.") end
   end
   if not (active()) then return end
   enterRaid()
-  if not hello then hello = true; C_Timer.After(math.random(8, 15), function() if send("GUILD", "H;" .. VERSION) == "ok" then plan(5, 25) end end)
+  if not hello then hello = true; C_Timer.After(math.random(8, 15), function() if send("GUILD", "H;" .. VERSION) == "ok" then plan(5, 25); for _, l in pairs(db.lists) do announce(l) end end end)
     local function again() plan(5, 60); C_Timer.After(1200, again) end; C_Timer.After(1200, again) end
 end
 local quiet = {UPDATE_INSTANCE_INFO = true, UI_INFO_MESSAGE = true, UNIT_SPELLCAST_START = true, UNIT_SPELLCAST_SUCCEEDED = true, PLAYER_GUILD_UPDATE = true, PLAYER_EQUIPMENT_CHANGED = true, SKILL_LINES_CHANGED = true}
@@ -691,9 +788,10 @@ f:SetScript("OnEvent", function(_, event, ...)
     if ... ~= ADDON then return end
     UncappedAddonDB = type(UncappedAddonDB) == "table" and UncappedAddonDB or {}; db = UncappedAddonDB
     if db.version ~= VERSION then db.places = {}; db.runs = 0 end                                  -- new version, new test results. Raids are kept
-    for _, k in ipairs({"places", "raids", "dungeons", "mates", "on", "off"}) do db[k] = db[k] or {} end; db.cards, db.record, db.talk = nil, nil, nil
+    for _, k in ipairs({"places", "raids", "dungeons", "mates", "on", "off", "lists"}) do db[k] = db[k] or {} end; db.cards, db.record, db.talk = nil, nil, nil
     whoami = short(UnitName("player")); db.missing = {}; db.version = VERSION
     for n, c in pairs(db.mates) do if now() - (c.at or 0) > 30 * 86400 then db.mates[n] = nil end end
+    for i, l in pairs(db.lists) do if (l.pull or 0) < now() - 3 * 86400 then db.lists[i] = nil end end
     for e in pairs(EVENTS) do
       local valid = not (C_EventUtils and C_EventUtils.IsEventValid) or C_EventUtils.IsEventValid(e)
       if not valid or not pcall(f.RegisterEvent, f, e) then db.missing[e] = true end

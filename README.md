@@ -19,6 +19,7 @@ The guild addon of **Uncapped** (World of Warcraft: Forever).
 - **Dungeons:** saves bosses, loot and rolls, without the names of strangers.
 - **Your numbers:** damage, healing and deaths per boss from the game's own meter. They stay on your PC.
 - **Sharing:** your class, level, gear, enchants, professions, durability and raid lockouts go to guild members who have this addon. In a raid it also shares trades and disenchants of rare and better items.
+- **SR tab:** the soft reserve list from uncapped.win. An officer pastes it once, everyone gets it.
 - **Guild tab:** shows everyone's professions and marks enchanters.
 - It starts on a character at level 60, in its first dungeon or raid. It tells you in chat when it does.
 - It is closed for anyone who is not in the guild.
