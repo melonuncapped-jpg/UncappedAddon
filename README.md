@@ -16,6 +16,7 @@ The guild addon of **Uncapped** (World of Warcraft: Forever).
 ## What it does
 
 - **Raids:** saves bosses, pulls, who was in the raid, drops, and who each item was handed to (trades and disenchants).
+  Your file also keeps /roll results, greens and blues, and the loot method. Those are not shared in game.
 - **Dungeons:** saves bosses, loot and rolls, without the names of strangers.
 - **Your numbers:** damage, healing and deaths per boss from the game's own meter. They stay on your PC.
 - **Sharing:** your class, level, gear, enchants, professions, durability, raid lockouts, dungeon and raid boss kills, and the weekly dungeon quest go to guild members who have this addon. In a raid it also shares trades and disenchants of rare and better items.

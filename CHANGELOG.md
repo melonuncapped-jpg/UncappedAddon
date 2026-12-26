@@ -4,7 +4,8 @@
 - Practice points: lose the roll on your reserve and you get +3 on that item for the next practice run. Win it and you are back to 0. If it doesn't drop, nothing changes.
 - The points come with the list from uncapped.win and are added to your roll. Every window shows it, like "53 +3 = 56".
 - SR tab in a practice run: everyone's reserves with their points, and what they have after this run.
-- Only for practice runs. Real raids are the same as before.
+- The points are only for practice runs. Real raids don't use them.
+- Raids: your file also keeps every /roll with the time, greens and blues, and the loot method. These stay in your file and are not shared in game.
 
 ## 0.7.0 (test version), Dec 26, 2026
 - Practice runs: load a practice list from uncapped.win and go into the dungeon with 5 guild members. Drops, rolls, trades and disenchants are recorded like in a raid.

@@ -10,6 +10,7 @@
 
 local ADDON, VERSION, PREFIX, GUILD = "UncappedAddon", "0.8.0", "UNCAPPED3", "Uncapped"
 local db, whoami
+local T = {}                    -- practice runs, rolls, kill counters, weekly quest. T.on() = we are in a practice run right now
 local say = function(t) print("|cffd7b8ffUncapped Addon:|r " .. t) end
 
 ---------------------------------------------------------------- helpers
@@ -222,7 +223,6 @@ local refresh = function() end
 local GRAY, WHITE, GOOD, WARN, ACCENT, GOLD = "|cff9c95b3", "|cffece8f5", "|cff9be7a8", "|cffff9a8a", "|cffd7b8ff", "|cfff0c75e"
 local rec, pull = nil, nil      -- the raid we are in, and the pull we are on
 local dungeon = false
-local T = {}                    -- the practice run. T.on() = we are in one right now
 function T.on()
   if not rec or not dungeon or not T.list then return false end
   local l = T.list(); if not l then return false end
@@ -246,7 +246,7 @@ local function learnLockout()
     local old = db.raids[i]
     if old ~= rec and old.lockout == id and old.raid == rec.raid then
       for _, b in ipairs(rec.bosses) do old.bosses[#old.bosses + 1] = b end; for _, l in ipairs(rec.loot) do old.loot[#old.loot + 1] = l end
-      old.trail = old.trail or {}; for _, l in ipairs(rec.trail or {}) do old.trail[#old.trail + 1] = l end; old.lists = old.lists or {}; for _, l in ipairs(rec.lists or {}) do old.lists[#old.lists + 1] = l end
+      for _, k in ipairs({"small", "typed", "window"}) do for _, x in ipairs(rec[k] or {}) do old[k] = old[k] or {}; table.insert(old[k], x) end end; old.trail = old.trail or {}; for _, l in ipairs(rec.trail or {}) do old.trail[#old.trail + 1] = l end; old.lists = old.lists or {}; for _, l in ipairs(rec.lists or {}) do old.lists[#old.lists + 1] = l end
       for k = #db.raids, 1, -1 do if db.raids[k] == rec then table.remove(db.raids, k) end end
       rec = old; return
     end
@@ -294,7 +294,9 @@ local counts = setmetatable({}, {__mode = "k"})
 local function addLoot(place, source, link, who, roll)
   if isSecret(link) then rec.hidden = (rec.hidden or 0) + 1; return end
   local id = type(link) == "string" and link:match("item:(%d+)"); if not id then return end
-  local ok, quality = pcall(C_Item and C_Item.GetItemQualityByID or function() end, tonumber(id)); if ok and not isSecret(quality) and quality and quality < (T.on() and 2 or (source == "chat" and not dungeon) and 4 or 3) then return end
+  local ok, quality = pcall(C_Item and C_Item.GetItemQualityByID or function() end, tonumber(id))
+  if ok and source == "chat" and not dungeon and not isSecret(quality) and (quality == 2 or quality == 3) then rec.small = rec.small or {}; if #rec.small < 500 then rec.small[#rec.small + 1] = {i = link, w = short(who), q = quality, t = now()} end end      -- raids: greens and blues, in your file only
+  if ok and not isSecret(quality) and quality and quality < (T.on() and 2 or (source == "chat" and not dungeon) and 4 or 3) then return end
   who = short(who); if private() and who ~= whoami and not db.mates[who or ""] then who = nil end   -- dungeons: names of strangers are not kept
   local c = counts[place]; if not c then c = {}; counts[place] = c end
   local key = id .. "|" .. (who or "?"); local k = c[key]; if not k then k = {rows = 0}; c[key] = k end
@@ -344,7 +346,7 @@ function record.ENCOUNTER_START(id, name) if all(id, name) == "ok" then pull = {
 function record.ENCOUNTER_END(id, name, _, size, success)
   if not private() and usedList then local l = usedList(); if l then rec.lists = rec.lists or {}; local have; for _, x in ipairs(rec.lists) do if x.made == l.made and x.sum == tonumber(l.sum) then have = true end end; if not have then rec.lists[#rec.lists + 1] = {id = l.id, made = l.made, sum = tonumber(l.sum), by = l.by} end end end
   if all(id, name, success) ~= "ok" then rec.hidden = (rec.hidden or 0) + 1; return end
-  local b = {e = id, name = name, ok = success == 1, t = now(), len = pull and pull.e == id and now() - pull.at or 0, here = {}, loot = {}}; pull = nil; if dungeon then rec.last = now(); if T.on() then b.m = T.method(); C_Timer.After(10, T.snap) end end
+  local b = {e = id, name = name, ok = success == 1, t = now(), len = pull and pull.e == id and now() - pull.at or 0, here = {}, loot = {}}; pull = nil; if dungeon then rec.last = now(); if T.on() then b.m = T.method(); C_Timer.After(10, T.snap) end else b.m = T.method(); rec.who, rec.v = whoami, VERSION; C_Timer.After(10, T.snap) end
   if not isSecret(size) and size and size > 0 then rec.size = size end
   rec.bosses[#rec.bosses + 1] = b
   C_Timer.After(4, function() pcall(meter, b, 0) end)
@@ -636,25 +638,29 @@ function T.method()
   if not ok or isSecret(m) then return ok and "hidden" or "unknown" end; return type(m) == "number" and (METHOD[m] or tostring(m)) or tostring(m)
 end
 function T.snap()                            -- what this copy knows about its own player and the group
-  if not rec or not rec.practice then return end
+  if not rec or (dungeon and not rec.practice) then return end
   rec.me = myCard(); rec.kills = {}; for i, x in ipairs(T.kills()) do if i <= 80 then rec.kills[i] = {n = x[2], c = x[3]} end end
   local have = 0; for i = 1, GetNumGroupMembers() - 1 do local n = short(UnitName("party" .. i)); if n and db.mates[n] then have = have + 1 end end; rec.cards = math.max(rec.cards or 0, have)
 end
 function T.loot()                            -- LOOT_OPENED: does the item wait in the window, and may the loot master hand it out from there?
-  if not T.on() then return end; T.window = {}; local cand
+  if not rec or private() then return end; T.window = {}; local cand
   for i = 1, GetNumLootItems() do local link = GetLootSlotLink(i); local id = good(link); if id then T.window[#T.window + 1] = {i = link}; if GetMasterLootCandidate then local ok, c = pcall(GetMasterLootCandidate, i, 1); cand = cand or (ok and look(c) or "error") end end end
   if #T.window > 0 then rec.window = rec.window or {}; if #rec.window < 60 then rec.window[#rec.window + 1] = {t = now(), m = T.method(), n = #T.window, c = cand or "no function"} end; refresh() end
 end
 function T.member(name)                      -- the name in a /roll line can be short
   if not name or isSecret(name) then return end; name = short(name); local hit, many
+  if IsInRaid() then for i = 1, GetNumGroupMembers() do local n = short((GetRaidRosterInfo(i))); if n == name then return n end; if n and n:match("^%S+") == name then many = hit ~= nil; hit = n end end; return not many and hit or nil end
   for i = 0, GetNumGroupMembers() - 1 do local n = i == 0 and whoami or short(UnitName("party" .. i)); if n == name then return n end; if n and n:match("^%S+") == name then many = hit ~= nil; hit = n end end
   return not many and hit or nil
 end
 local rollLine
 function T.rolled(text)
-  local v = T.open; if not v then return end; if isSecret(text) then v.hidden = (v.hidden or 0) + 1; return end
+  local v = T.open; if isSecret(text) then if v then v.hidden = (v.hidden or 0) + 1 elseif rec and not dungeon then rec.hiddenRolls = (rec.hiddenRolls or 0) + 1 end; return end; if not v and (not rec or dungeon) then return end
   rollLine = rollLine or "^" .. (RANDOM_ROLL_RESULT or "%s rolls %d (%d-%d)"):gsub("[%^%$%(%)%.%[%]%*%+%-%?]", "%%%0"):gsub("%%s", "(.-)"):gsub("%%d", "(%%d+)") .. "$"
-  local who, n, low, high = text:match(rollLine); who = T.member(who); if not who or low ~= "1" or high ~= "100" or v.got[who] then return end      -- the first roll counts
+  local who, n, low, high = text:match(rollLine); who = T.member(who)
+  if who and rec and not dungeon then rec.typed = rec.typed or {}; if #rec.typed < 600 then rec.typed[#rec.typed + 1] = {t = now(), n = who, r = tonumber(n), a = tonumber(low), b = tonumber(high)} end end      -- raids: every /roll, in your file only
+  if not v then return end
+  if not who or low ~= "1" or high ~= "100" or v.got[who] then return end      -- the first roll counts
   v.got[who] = tonumber(n); T.paint()
 end
 function T.reserved(id) local l = T.list(); return l and l.sr[id] or {} end
