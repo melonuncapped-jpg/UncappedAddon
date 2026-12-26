@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.3.1 (test version), Dec 26, 2026
+- Fix: characters are always saved with first name and surname.
+
 ## 0.3.0 (test version), Dec 26, 2026
 - Works by itself. No more buttons to press.
 - Shares gear, enchants, professions and raid lockouts inside the guild.

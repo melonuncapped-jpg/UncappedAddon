@@ -1,4 +1,4 @@
--- Uncapped Addon 0.3.0 (test version)
+-- Uncapped Addon 0.3.1 (test version)
 -- The guild addon of <Uncapped>. Works by itself, there is nothing to press.
 -- * In a raid it writes down bosses, pulls, who was there, drops, and who the loot was handed to. In a dungeon only bosses and loot.
 -- * It shares your card (class, level, gear, enchants, professions, raid lockouts) with guild members who have this addon.
@@ -6,7 +6,7 @@
 -- A character stays silent until it is level 60 and enters its first dungeon or raid. Outside <Uncapped> the addon is closed.
 -- /uncapped = open the window
 
-local ADDON, VERSION, PREFIX, GUILD = "UncappedAddon", "0.3.0", "UNCAPPED3", "Uncapped"
+local ADDON, VERSION, PREFIX, GUILD = "UncappedAddon", "0.3.1", "UNCAPPED3", "Uncapped"
 local db, whoami
 local say = function(t) print("|cffd7b8ffUncapped Addon:|r " .. t) end
 
@@ -48,7 +48,13 @@ local function all(...)
 end
 
 local now = function() return GetServerTime and GetServerTime() or time() end
-local function short(name) return not isSecret(name) and type(name) == "string" and name ~= "" and name:match("^[^%-]+") or nil end
+-- One spelling for every name: "First Surname". Forever hands the surname back as a second value, or joined with a space or a hyphen, sometimes with the realm behind it.
+local function short(name, second)
+  if isSecret(name) or isSecret(second) or type(name) ~= "string" or name == "" then return nil end
+  local words = {}; for w in (name .. " " .. (type(second) == "string" and second or "")):gmatch("[^%s%-]+") do words[#words + 1] = w end
+  if words[2] and GetRealmName and words[2] == (GetRealmName() or ""):gsub("[%s%-]", "") then return words[1] end
+  return words[2] and words[1] .. " " .. words[2] or words[1]
+end
 ---------------------------------------------------------------- when may it work?
 -- true = in the guild, false = not, nil = the game hasn't told us yet
 local function member()
@@ -258,7 +264,7 @@ local function whoIsHere(boss, tries)
   for i = 1, GetNumGroupMembers() do
     local n, _, _, _, _, class, _, _, _, _, _, role = GetRaidRosterInfo(i)
     local g = UnitIsInMyGuild("raid" .. i); if not isSecret(g) and g then guild = guild + 1 end
-    if isSecret(n) then hid = true elseif n then here[#here + 1] = {n = n, c = not isSecret(class) and class or nil, r = not isSecret(role) and role or nil} end
+    if isSecret(n) then hid = true elseif n then here[#here + 1] = {n = short(n), c = not isSecret(class) and class or nil, r = not isSecret(role) and role or nil} end
   end
   boss.here = here; if rec then rec.guild = math.max(rec.guild or 0, guild) end; if (hid or #here == 0) and tries < 5 then C_Timer.After(3, function() pcall(whoIsHere, boss, tries + 1) end) end
 end
@@ -423,7 +429,7 @@ local function guildList()
   local out = {}; if not (C_Club and C_Club.GetGuildClubId) then return out end
   local club = C_Club.GetGuildClubId(); if look(club) ~= "ok" then return out end
   for _, id in ipairs(C_Club.GetClubMembers(club) or {}) do
-    local m = C_Club.GetMemberInfo(club, id); local n = m and not isSecret(m) and short(m.name)
+    local m = C_Club.GetMemberInfo(club, id); local n = m and not isSecret(m) and short(m.name, m.surname)
     if n and not isSecret(m.level) and (m.level or 0) == 60 then
       local class = m.classID and not isSecret(m.classID) and select(2, GetClassInfo(m.classID)) or nil
       out[n] = {c = class, a = not isSecret(m.profession1ID) and JOB[m.profession1ID] or nil, b = not isSecret(m.profession2ID) and JOB[m.profession2ID] or nil}
@@ -645,9 +651,9 @@ f:SetScript("OnEvent", function(_, event, ...)
   if event == "ADDON_LOADED" then
     if ... ~= ADDON then return end
     UncappedAddonDB = type(UncappedAddonDB) == "table" and UncappedAddonDB or {}; db = UncappedAddonDB
-    if db.version ~= VERSION then db.places = {}; db.runs = 0 end                                  -- new version, new test results. Raids are kept
+    if db.version ~= VERSION then db.places = {}; db.runs = 0; db.on = {}; db.mates = {} end                                  -- new version, new test results. Raids are kept
     for _, k in ipairs({"places", "raids", "dungeons", "mates", "on", "off"}) do db[k] = db[k] or {} end; db.cards, db.record, db.talk = nil, nil, nil
-    whoami = UnitName("player"); if isSecret(whoami) then whoami = nil end; whoami = short(whoami); db.missing = {}; db.version = VERSION
+    whoami = short(UnitName("player")); db.missing = {}; db.version = VERSION
     for n, c in pairs(db.mates) do if now() - (c.at or 0) > 30 * 86400 then db.mates[n] = nil end end
     for e in pairs(EVENTS) do
       local valid = not (C_EventUtils and C_EventUtils.IsEventValid) or C_EventUtils.IsEventValid(e)
