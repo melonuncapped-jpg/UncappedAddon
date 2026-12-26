@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.4.0 (test version), Dec 26, 2026
+- One line in your chat at login with the version, and one when it starts recording a dungeon or raid.
+- Damage, healing, interrupts, dispels and deaths per boss, from the game's own meter. They stay on your PC.
+- Every roll on an item, how long a run took, and how often you died.
+- The window uses the colors of uncapped.win.
+- Lighter: the readability test only runs by itself in raids.
+
 ## 0.3.1 (test version), Dec 26, 2026
 - Fix: characters are always saved with first name and surname.
 
