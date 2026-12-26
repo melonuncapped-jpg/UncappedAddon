@@ -2,7 +2,7 @@
 
 The guild addon of **Uncapped** (World of Warcraft: Forever).
 
-**This is a test version.** It checks what an addon is allowed to read in Forever, and it can record a raid night for [uncapped.win](https://uncapped.win).
+**This is a test version.** It works by itself, there is nothing to press. Type `/uncapped` to see everything it knows.
 
 ## Install
 
@@ -15,12 +15,15 @@ The guild addon of **Uncapped** (World of Warcraft: Forever).
 
 ## What it does
 
-- Tests which game info an addon can read, and saves "readable" or "hidden".
-- **Record raids** is off until you press it, and it is per character. It saves bosses, pulls, who was in the raid and who looted what, on your PC only.
-- **Share my card** sends your class, level, item level, professions and gear to other testers in your guild. It only happens when you press it, and you see the card first.
+- **Raids:** saves bosses, pulls, who was in the raid, drops, and who each item was handed to (trades and disenchants).
+- **Dungeons:** saves bosses and loot, without other people's names.
+- **Sharing:** your class, level, gear, enchants, professions, durability and raid lockouts go to guild members who have this addon. In a raid it also shares trades and disenchants of rare and better items.
+- **Guild tab:** shows everyone's professions and marks enchanters.
+- It starts on a character at level 60, in its first dungeon or raid. It tells you in chat when it does.
+- It is closed for anyone who is not in the guild.
 
 ## What it never does
 
 - It never reads whispers or gold, and it never saves chat.
 - It never clicks, rolls, trades or writes in chat for you.
-- It can't reach the internet. Nothing leaves your PC unless you pick the file on the site yourself.
+- It can't reach the internet. Nothing gets to the website unless someone picks the file there.

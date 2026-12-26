@@ -1,8 +1,8 @@
 ## Interface: 16001
 ## Title: Uncapped Addon
-## Notes: Tests what an addon is allowed to read in WoW Forever. Can also record raid nights (bosses, who was there, loot) on your PC for uncapped.win. Never reads whispers or gold, never saves chat.
+## Notes: The guild addon of Uncapped. Records raids and shares gear and professions inside the guild. Never reads whispers or gold, never saves chat.
 ## Author: Uncapped
-## Version: 0.2.1
+## Version: 0.3.0
 ## SavedVariables: UncappedAddonDB
 
 UncappedAddon.lua
