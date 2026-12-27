@@ -13,7 +13,7 @@
 local ADDON, VERSION, PREFIX, GUILD = "UncappedAddon", "0.16.0", "UNCAPPED3", "Uncapped"
 local db, whoami
 local _, T = ...; T = T or {}   -- shared with Book.lua and Window.lua: practice runs, rolls, kill counters, weekly quest. T.on() = we are in a practice run right now
-local say = function(t) print("|cffd7b8ffUncapped Addon:|r " .. t) end
+local say = function(t) print("|cffd7b8ff[Uncapped Addon]|r " .. t) end
 
 ---------------------------------------------------------------- helpers
 local isSecret = issecretvalue or function() return false end

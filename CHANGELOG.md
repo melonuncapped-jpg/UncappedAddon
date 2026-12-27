@@ -1,5 +1,8 @@
 # Changelog
 
+## Next version
+- Chat lines start with [Uncapped Addon], like other addons do.
+
 ## 0.16.0 (test version), Dec 27, 2026
 - New window with three tabs: Runs, Guild, Me. One search box on top finds items, enchants, recipes, people, bosses and specs.
 - Two looks: Simple and Terminal. Click the logo to switch, or use Settings in the Me tab. Same size, same pages.
