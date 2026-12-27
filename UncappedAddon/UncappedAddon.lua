@@ -1,4 +1,4 @@
--- Uncapped Addon 0.18.3 (test version)
+-- Uncapped Addon 0.19.0 (test version)
 -- The guild addon of <Uncapped>. Works by itself, there is nothing to press.
 -- * In a raid it writes down bosses, pulls, who was there, drops, and who the loot was handed to. Dungeons are saved the same way, but only on this PC: they are never shared or sent.
 -- * Damage, healing and deaths per boss come from the game's own meter. They stay on this PC: nothing sends them and the website does not read them.
@@ -10,7 +10,7 @@
 -- Always on for every character in <Uncapped>, unless it is turned off in the Me tab. Outside <Uncapped> the addon is closed.
 -- /uncapped = open the window. The new window is in Window.lua, recipes and the BiS list are in Book.lua. /uncapped old = the window from 0.15
 
-local ADDON, VERSION, PREFIX, GUILD = "UncappedAddon", "0.18.3", "UNCAPPED3", "Uncapped"
+local ADDON, VERSION, PREFIX, GUILD = "UncappedAddon", "0.19.0", "UNCAPPED3", "Uncapped"
 local db, whoami
 local _, T = ...; T = T or {}   -- shared with Book.lua and Window.lua: practice runs, rolls, kill counters, weekly quest. T.on() = we are in a practice run right now
 local say = function(t) print("|cffd7b8ff[Uncapped Addon]|r " .. t) end
@@ -225,11 +225,15 @@ local refresh = function() end
 local GRAY, WHITE, GOOD, WARN, ACCENT, GOLD = "|cff9c95b3", "|cffece8f5", "|cff9be7a8", "|cffff9a8a", "|cffd7b8ff", "|cfff0c75e"
 local rec, pull = nil, nil      -- the raid we are in, and the pull we are on
 local dungeon = false
+-- everybody in the group but you, also in a raid group (Upper Blackrock Spire has 10 people)
+function T.others() local o, n = {}, GetNumGroupMembers(); if isSecret(n) then return o end; if IsInRaid() then for i = 1, n do local ok, me = pcall(UnitIsUnit, "raid" .. i, "player"); if not (ok and not isSecret(me) and me) then o[#o + 1] = "raid" .. i end end else for i = 1, n - 1 do o[i] = "party" .. i end end; return o end
+-- where a message for this run goes. A dungeon that is not a practice run is never shared
+function T.runChannel() if not rec or (dungeon and not T.on()) then return end; return IsInRaid() and "RAID" or dungeon and "PARTY" or nil end
 function T.on()
   if not rec or not dungeon or not T.list then return false end
   local l = T.list(); if not l then return false end
-  local n = GetNumGroupMembers(); if isSecret(n) or n < 2 or n > 5 then return false end
-  for i = 1, n - 1 do local g = UnitIsInMyGuild("party" .. i); if isSecret(g) or not g then return false end end     -- somebody from outside: record it like any other dungeon
+  local n = GetNumGroupMembers(); if isSecret(n) or n < 2 or n > 10 then return false end
+  for _, u in ipairs(T.others()) do local g = UnitIsInMyGuild(u); if isSecret(g) or not g then return false end end     -- somebody from outside: record it like any other dungeon
   if not rec.practice then rec.practice = l.id; rec.v = VERSION; rec.who = whoami; say("practice run. This dungeon is recorded like a raid: drops, rolls, trades and who was there. Everybody in the group is in the guild.") end
   return true
 end
@@ -274,7 +278,7 @@ local function enterRaid()
   if not inside or (kind ~= "raid" and kind ~= "party") or not active() then leave(); return end
   local name, _, diff, _, size = GetInstanceInfo(); if all(name, diff, size) ~= "ok" then return end
   if rec and rec.raid == name and rec.diff == diff then return end
-  leave(); dungeon = kind == "party"
+  leave(); dungeon = kind == "party" or name:lower():find("blackrock spire", 1, true) ~= nil
   if dungeon then
     local last = db.dungeons[#db.dungeons]; if last and last.raid == name and now() - last.last < 1800 then rec = last else rec = {raid = name, diff = diff, size = size, start = now(), bosses = {}, loot = {}, trail = {}, me = whoami}; db.dungeons[#db.dungeons + 1] = rec; say("is recording " .. name .. (T.on() and "." or " for you. Dungeons stay on your PC.")); while #db.dungeons > 40 do T.keepShort(table.remove(db.dungeons, 1)) end end
     rec.last = now(); return
@@ -288,7 +292,7 @@ local function whoIsHere(boss, tries)
   boss.x = private() or nil
   local here, hid, guild = {}, false, 0
   if dungeon then
-    for i = 0, GetNumGroupMembers() - 1 do local u = i == 0 and "player" or "party" .. i; local n, c, role = short(UnitName(u)), select(2, UnitClass(u)), UnitGroupRolesAssigned and UnitGroupRolesAssigned(u); if n then here[#here + 1] = {n = n, c = not isSecret(c) and c or nil, r = not isSecret(role) and role or nil} end end
+    local all = T.others(); table.insert(all, 1, "player"); for _, u in ipairs(all) do local n, c, role = short(UnitName(u)), select(2, UnitClass(u)), UnitGroupRolesAssigned and UnitGroupRolesAssigned(u); if n then here[#here + 1] = {n = n, c = not isSecret(c) and c or nil, r = not isSecret(role) and role or nil} end end
     boss.here = here; return
   end
   for i = 1, GetNumGroupMembers() do
@@ -398,7 +402,7 @@ local function addTrail(id, name, from, to, side)
   local x = {t = now(), i = id, n = name, f = from, w = to}; x[side] = true; rec.trail[#rec.trail + 1] = x; while #rec.trail > 200 do table.remove(rec.trail, 1) end; refresh()
 end
 local function tell(kind, id, name, other)
-  local to = IsInRaid() and "RAID" or T.on() and "PARTY"; if not to then return end
+  local to = T.runChannel(); if not to then return end
   local text, tries = kind .. ";" .. id .. ";" .. (other or "") .. ";" .. name:sub(1, 60), 0
   local function go() tries = tries + 1; if send(to, text) ~= "ok" and tries < 6 then C_Timer.After(20, go) end end
   go()
@@ -688,7 +692,7 @@ local function pasteList(text)
   keepList(l, whoami); giveList(l); return "Loaded. Sending it to the guild."
 end
 T.pasteList = pasteList
-local function raidKey(n) n = (n or ""):lower(); return n:find("hyjal") and "h" or n:find("barrow") and "b" or n:find("onyxia") and "o" or n:gsub("%W", "") end
+local function raidKey(n) n = (n or ""):lower(); return n:find("hyjal") and "h" or n:find("barrow") and "b" or n:find("onyxia") and "o" or n:find("blackrock spire") and "spire" or n:gsub("%W", "") end
 ---------------------------------------------------------------- sharing finished raids
 -- A raid you were not in reaches you from someone who was, so one file on the website can hold everybody's raids. No damage, no healing.
 -- UNR1~raid~lockout~size~start~by~names~e^boss^killed^seconds^length^who.who;~boss^item^name^who^roll;~seconds^item^name^from^to^flags;~sr lists;~checksum
@@ -832,7 +836,7 @@ end
 function T.snap()                            -- what this copy knows about its own player and the group
   if not rec or (dungeon and not rec.practice) then return end
   rec.me = myCard(); rec.kills = {}; for i, x in ipairs(T.kills()) do if i <= 80 then rec.kills[i] = {n = x[2], c = x[3]} end end
-  local have = 0; for i = 1, GetNumGroupMembers() - 1 do local n = short(UnitName("party" .. i)); if n and db.mates[n] then have = have + 1 end end; rec.cards = math.max(rec.cards or 0, have)
+  local have = 0; for _, u in ipairs(T.others()) do local n = short(UnitName(u)); if n and db.mates[n] then have = have + 1 end end; rec.cards = math.max(rec.cards or 0, have)
 end
 function T.loot()                            -- LOOT_OPENED: does the item wait in the window, and may the loot master hand it out from there?
   if not rec or private() then return end; T.window = {}; local cand
@@ -904,7 +908,7 @@ function T.pullEnd(b)
     local ok, is = pcall(usables); if not had or not ok then return end
     local used = {}; for name, n in pairs(had) do local gone = n - (is[name] or 0); if gone > 0 and gone < 20 then used[#used + 1] = name .. ":" .. gone end end; table.sort(used)
     local text, me = table.concat(used, ","):sub(1, 200), b.con[whoami] or {n = 0, no = true}; b.con[whoami] = me; me.p = text; refresh()
-    local function go() tries = tries + 1; local to = IsInRaid() and "RAID" or T.on() and "PARTY"; if to and send(to, "E;" .. b.e .. ";" .. (me.w and 1 or 0) .. ";" .. text) ~= "ok" and tries < 6 then C_Timer.After(20, go) end end
+    local function go() tries = tries + 1; local to = T.runChannel(); if to and send(to, "E;" .. b.e .. ";" .. (me.w and 1 or 0) .. ";" .. text) ~= "ok" and tries < 6 then C_Timer.After(20, go) end end
     C_Timer.After(math.random(1, 6), go)
   end)
 end
@@ -982,7 +986,7 @@ end
 function T.heard(who, rest) local rid, id, secs, name = rest:match("^(%d+);(%d+);(%d+);(.*)$"); secs = tonumber(secs); if rid and secs <= 120 and isOfficer(who) and T.member(who) then T.begin(rid, tonumber(id), secs, name, who) end end
 function T.ask(id, name, all)                -- an officer clicked a drop. all = everybody may roll, also without a reserve
   if T.open or not isOfficer(whoami) or not T.on() then return end
-  local rid = tostring(math.random(100000, 999999)); local state, note = send("PARTY", ("V;%s;%d;%d;%s"):format(rid, id, all and 25 or 20, name:sub(1, 60)))
+  local rid = tostring(math.random(100000, 999999)); local state, note = send(T.runChannel() or "PARTY", ("V;%s;%d;%d;%s"):format(rid, id, all and 25 or 20, name:sub(1, 60)))
   save("Open a roll", state, note); if state ~= "ok" then say("the game blocks addon messages right now. Try again after the fight."); return end
   T.begin(rid, id, all and 25 or 20, name, whoami)
 end
@@ -1012,7 +1016,7 @@ function onList(kind, who, rest)
     local id = rest:match("^(%w+);"); local l = db.lists[id or ""]
     if l and isOfficer(whoami) then C_Timer.After(math.random(1, 8), function() local p = incoming[id]; if not (p and GetTime() - p.at < 10) then giveList(l) end end) end
   elseif kind == "L" then
-    local id, made, n, total, piece = rest:match("^(%w+);(%d+);(%d+);(%d+);(.*)$"); n, total = tonumber(n), tonumber(total); if not n or not total or total > 60 or n < 1 or n > total or not isOfficer(who) then return end      -- only officers can hand out a list
+    local id, made, n, total, piece = rest:match("^(%w+);(%d+);(%d+);(%d+);(.*)$"); n, total = tonumber(n), tonumber(total); if not n or not total or total > 90 or n < 1 or n > total or not isOfficer(who) then return end      -- only officers can hand out a list
     local p = incoming[id]; if not p or p.made ~= made then p = {made = made, got = 0}; incoming[id] = p end; p.at = GetTime()
     if not p[n] then p[n] = piece; p.got = p.got + 1 end
     if p.got == total then incoming[id] = nil; local l = readList(table.concat(p, "", 1, total)); if l and l.id == id then keepList(l, who) end end

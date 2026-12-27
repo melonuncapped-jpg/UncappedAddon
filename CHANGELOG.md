@@ -1,6 +1,8 @@
 # Changelog
 
-## 0.18.3 (test version), Dec 27, 2026
+## 0.19.0 (test version), Dec 27, 2026
+- Practice runs work in Upper Blackrock Spire with up to 10 guild members, also in a raid group.
+- Dungeons done in a raid group are recorded as dungeons and stay on your PC.
 - The update message says that we are still testing, so updates come often.
 
 ## 0.18.2 (test version), Dec 27, 2026

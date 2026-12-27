@@ -51,7 +51,7 @@ local function look()
     if n then
       here[n] = true; local m = met[n]
       if m and (m.mark or m.note) and not told[n] then told[n] = true; C.say(n .. ": " .. (m.mark and T.metWord(m) or "your note") .. (m.note and (m.mark and ", " or " ") .. "\"" .. m.note .. "\"" or "") .. GRAY .. " (last run: " .. (m.w or "?") .. ", " .. date("%b %d", m.at) .. ". Only you see this.)|r") end
-      if run and dungeon and not call(IsInRaid) then
+      if run and dungeon then
         if not m then m = {k = 0}; met[n] = m end; local _, c = UnitClass(u); if c and not isSecret(c) then m.c = c end; local g = call(UnitIsInMyGuild, u); m.g = g and true or nil
         if m.run ~= run.start then m.run = run.start; m.k = m.k + 1 end; m.at, m.w = now(), run.raid
       end
