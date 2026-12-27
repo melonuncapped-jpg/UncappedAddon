@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.12.0 (test version), Dec 26, 2026
+- The "Grats" window is gone. Nobody gets announced for winning an item.
+- Boss news now has a small pop-up too: which boss died and what dropped. No names of winners. One switch in the Me tab turns off the pop-up and the chat line.
+
 ## 0.11.0 (test version), Dec 26, 2026
 - Grats: when an epic from a guild raid is with its winner (rolled, traded or handed out), everyone sees a small "Grats, name! won item" for a few seconds. Waits until you are out of combat. Turn it off in the Me tab. In a practice run it also shows for blue items, only to your group.
 - An item that is disenchanted right after the trade gets no grats.
