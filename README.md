@@ -4,6 +4,8 @@ The guild addon of **Uncapped** (World of Warcraft: Forever).
 
 **This is a test version.** It works by itself, there is nothing to press. Type `/uncapped` to see everything it knows.
 
+> **Still in testing.** We are building this right now, so updates come very often, sometimes several a day. You don't have to get every single one, but the newest one has the latest fixes.
+
 ## Install
 
 **Windows**

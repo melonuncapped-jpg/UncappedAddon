@@ -524,7 +524,7 @@ local function verNum(v) local a, b, c = tostring(v):match("(%d+)%.(%d+)%.(%d+)"
 local URL = "github.com/melonuncapped-jpg/UncappedAddon/releases"
 function T.oldVersion(who)
   pcall(T.mini)
-  say(WARN .. "version " .. newer .. " is out, you have " .. VERSION .. ".|r Get it at " .. ACCENT .. URL .. "|r" .. (who and ". Asked by " .. who or ""))
+  say(WARN .. "version " .. newer .. " is out, you have " .. VERSION .. ".|r Get it at " .. ACCENT .. URL .. "|r" .. (who and ". Asked by " .. who or "") .. ". " .. GRAY .. "We are still building and testing, so updates come often.|r")
   table.insert(toasts, 1, {title = WARN .. "Uncapped Addon " .. newer .. " is out|r", text = GRAY .. "You have " .. VERSION .. ". Click for the link|r", time = 12, click = T.link}); T.toast()
 end
 function T.askedToUpdate(who, v) if not v:find("^%d+%.%d+%.%d+$") or not T.officer(who) then return end
