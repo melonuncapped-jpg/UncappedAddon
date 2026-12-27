@@ -256,6 +256,10 @@ function P.search(t)
   for n, c in pairs(C.db().mates) do for id in (c.ge or ""):gmatch("%d+:(%d+)") do local item = T.name(tonumber(id)); if item and item:lower():find(low, 1, true) then worn[#worn + 1] = {n = n, icon = T.itemIcon(tonumber(id)), name = EPIC .. item .. "|r", r = C.classed(n, c.c), rsub = "worn now", link = "item:" .. id, cells = {EPIC .. item .. "|r", C.classed(n, c.c), GRAY .. "worn now|r"}} end end end
   table.sort(worn, function(a, c) return a.n < c.n end); while #worn > 10 do table.remove(worn) end; if #worn > 0 then parts[#parts + 1] = {t = "list", title = "Who wears it", rows = worn} end
   local f = P.found(t, 15); if f then parts[#parts + 1] = f end
+  if #parts > 0 and not top then
+    local many, n2 = {}, 0; for key in pairs(C.db().recipes) do local n = key:match("^(.*)/"); if not many[n] then many[n] = true; n2 = n2 + 1 end end
+    parts[#parts + 1] = {t = "note", h = 60, note = "Nobody is known to make \"" .. t .. "\". " .. (n2 == 0 and "Nobody has shared recipes yet" or n2 == 1 and "1 person has shared recipes so far" or n2 .. " people have shared recipes so far") .. ". It happens by itself when they open their profession window once with version 0.16 or newer." .. (b and "" or "\nNo BiS list yet. An officer copies it from uncapped.win and pastes it in this search box.")}
+  end
   if #parts == 0 then parts[1] = {t = "note", h = 80, note = "Nothing found for \"" .. t .. "\"." .. (next(C.db().recipes) and "" or "\nRecipes show up once people with the addon open their profession window.") .. (b and "" or "\nNo BiS list yet. An officer copies it from uncapped.win and pastes it in this search box.")} end
   return parts
 end

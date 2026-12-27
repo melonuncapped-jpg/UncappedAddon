@@ -163,7 +163,7 @@ local function pump() if going then return end; local x = table.remove(queue, 1)
   if state ~= "ok" then x.n = (x.n or 0) + 1; if x.n < 5 then table.insert(queue, 1, x) else queue = {} end; C_Timer.After(state == "off" and 600 or 90, function() going = false; pump() end); return end
   C_Timer.After(1.5, function() going = false; pump() end) end
 local function put(t) if #queue < 400 then queue[#queue + 1] = {t}; pump() end end
-function T.bookHello() put("K;" .. digest()) end
+function T.bookHello() put("K;" .. digest()); C_Timer.After(5, function() pcall(T.nudge) end) end
 function T.givePage(key)
   local db, text, t = C.db(), nil, nil; if key == "=bis" then if not db.bis or not C.isOfficer(C.me()) then return end; text, t = db.bis.text, math.floor(db.bis.made / 60) else local x = db.recipes[key]; if not x then return end; text, t = x.r .. "_" .. x.ids, x.t end
   local n = math.ceil(#text / 190); if n > 120 then return end; for i = 1, n do put(("P;%s;%d;%d;%d;%s"):format(key, t, i, n, text:sub((i - 1) * 190 + 1, i * 190))) end
@@ -203,6 +203,12 @@ function T.onBook(kind, who, rest)
   end
 end
 T.digest = digest
+-- once per login: remind crafters whose recipes are still missing
+function T.nudge()
+  if T.nudged or not C.active() or InCombatLockdown() then return end; T.nudged = true; local o = {}
+  for _, j in ipairs(T.jobsOf(C.me())) do local p = BYNAME[j[1]]; if p and p ~= "M" and not C.db().recipes[C.me() .. "/" .. p] then o[#o + 1] = j[1] end end
+  if #o > 0 then C.say("open your " .. table.concat(o, " and ") .. " window once, so the guild can find what you make.") end
+end
 
 ---------------------------------------------------------------- your runs, all of them, and this week's numbers
 function T.runs(raids)                       -- newest first: {r = full record or nil, raid, start, size, down, wipes, drops, deaths, len, from}
