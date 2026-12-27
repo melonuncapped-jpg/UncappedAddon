@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.9.0 (test version), Dec 26, 2026
+- New Runs tab: every raid and dungeon in one list with result, time, deaths, group and date. Buttons for all, raids or dungeons.
+- Click a run and it opens in its own window. Names are in class colors, items have icons and tooltips, shift-click links them in chat.
+- Click a boss to open it: every roll, who looted the item and who has it now, who died, interrupts and dispels.
+- The group with item level and boss kills, greens and blues per person, damage and healing on bosses. Point at a name to see their card.
+- Raids that others shared open in the same window.
+- Dungeons now save the names of the group, on your PC only.
+
 ## 0.8.0 (test version), Dec 26, 2026
 - Practice points: lose the roll on your reserve and you get +3 on that item for the next practice run. Win it and you are back to 0. If it doesn't drop, nothing changes.
 - The points come with the list from uncapped.win and are added to your roll. Every window shows it, like "53 +3 = 56".
