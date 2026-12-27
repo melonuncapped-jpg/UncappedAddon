@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.19.1 (test version), Dec 27, 2026
+- Practice rolls start by themselves when the loot master (an officer) opens the loot. First only people who reserved the item, then everybody if none of them rolled. One item after the other. Can be switched off on the Testing page.
+- Practice rolls: a tie is rolled again only by the people who tied. When everybody who reserved it has rolled, it ends right away.
+- Practice rolls: people far away in the dungeon get the roll window too.
+- Practice rolls: if the window can't open for you, a chat line says why.
+- Practice rolls: if they don't start by themselves, a small pop-up leads the officer to the page where they start.
+- Reserved items show in their real color, and the card says how many more you reserved.
+- The chat line about a new soft reserve list only shows for people on the list or in the group. Everybody still gets the list.
+
 ## 0.19.0 (test version), Dec 27, 2026
 - Practice runs work in Upper Blackrock Spire with up to 10 guild members, also in a raid group.
 - Dungeons done in a raid group are recorded as dungeons and stay on your PC.

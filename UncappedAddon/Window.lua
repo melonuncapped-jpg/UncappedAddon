@@ -85,10 +85,11 @@ function make.back(f) f.a = text(f, "SemiBold", 12.5); f.light = function(on) f.
 function paint.back(f, d, w) f.a:SetText(ACCENT .. "‹  Back|r"); put(f.a, f, 4, 8, 120, 16) end
 function make.nums(f) f.v, f.l = {}, {}; for i = 1, 4 do f.v[i], f.l[i] = text(f, "Bold", 24), text(f, "Regular", 11.5) end end
 function paint.nums(f, d, w) for i = 1, 4 do local x = d.nums[i]; f.v[i]:SetShown(x ~= nil); f.l[i]:SetShown(x ~= nil); if x then f.v[i]:SetText(x[1]); f.l[i]:SetText(GRAY .. x[2] .. "|r"); put(f.v[i], f, 4 + (i - 1) * 145, 4, 140, 28); put(f.l[i], f, 4 + (i - 1) * 145, 34, 140, 14) end end end
-function make.night(f) f.bg = rounded(f); f.s, f.a, f.b, f.m = text(f, "SemiBold", 11.5), text(f, "Bold", 24), text(f, "Regular", 12.5), text(f, "Regular", 11); f.x = {}; for i = 1, 3 do f.x[i] = text(f, "SemiBold", 13) end; f.btn = button(f) end
+function make.night(f) f.bg = rounded(f); f.more = text(f, "Regular", 11.5); f.s, f.a, f.b, f.m = text(f, "SemiBold", 11.5), text(f, "Bold", 24), text(f, "Regular", 12.5), text(f, "Regular", 11); f.x = {}; for i = 1, 3 do f.x[i] = text(f, "SemiBold", 13) end; f.btn = button(f) end
 function paint.night(f, d, w, h)
   f.bg.set(0, 0, w, h, 13); f.bg.color({0.227, 0.145, 0.376}, {0.141, 0.106, 0.227}); f.s:SetText("|cffd5bcff" .. d.small .. "|r"); f.a:SetText(d.title); f.b:SetText("|cffc5bbdb" .. d.sub .. "|r"); put(f.s, f, 18, 14, w - 36, 14); put(f.a, f, 18, 30, w - 36, 29); put(f.b, f, 18, 61, w - 36, 16)
   f.m:SetText("|cffb5a8d0" .. d.mineTitle .. "|r"); put(f.m, f, 18, 86, 300, 14); for i = 1, 3 do local x = d.mine[i]; f.x[i]:SetShown(x ~= nil); if x then f.x[i]:SetText(x[1]); put(f.x[i], f, 18, 84 + i * 18, w - 190, 17) end end
+  f.more:SetShown(#d.mine > 3); if #d.mine > 3 then f.more:SetText("|cffb5a8d0and " .. #d.mine - 3 .. " more|r"); put(f.more, f, 18, 157, 200, 14) end
   f.btn:SetShown(d.btn ~= nil); if d.btn then f.btn.fn = d.btn[2]; f.btn.label(d.btn[1], 104, {0.925, 0.89, 0.984}, {0.153, 0.102, 0.251}); f.btn:ClearAllPoints(); f.btn:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -18, 16) end
 end
 -- a row of small buttons to pick from
@@ -124,7 +125,7 @@ local function drawSimple(parts)
     elseif p.t == "nums" then add("nums", X, y, w, 54, p); y = y + 58
     elseif p.t == "pills" then local h = layPills(p, w); add("pills", X, y, w, h, p); y = y + h
     elseif p.t == "note" then add("note", X, y, w, p.h or 40, p); y = y + (p.h or 40)
-    elseif p.t == "night" then local h = p.btn and #p.mine < 2 and 134 or 98 + math.max(1, math.min(3, #p.mine)) * 18 + 14; add("night", X, y + 6, w, h, p); y = y + h + 12
+    elseif p.t == "night" then local h = p.btn and #p.mine < 2 and 134 or 98 + math.max(1, math.min(3, #p.mine)) * 18 + (#p.mine > 3 and 28 or 14); add("night", X, y + 6, w, h, p); y = y + h + 12
     elseif p.t == "list" and not p.term then
       if p.title then add("h2", X, y, w, 30, p); y = y + 30 end; local n = p.few and math.min(p.few, #p.rows) or #p.rows
       for i = 1, n do local r = p.rows[i]; r.first, r.last = i == 1, i == n; local h = (r.sub and r.sub ~= "" or r.rsub and r.rsub ~= "" or r.btn) and 43 or 35; add("row", X, y, w, h, r); y = y + h end; y = y + 4
@@ -313,7 +314,7 @@ function P.runs()
   if l and not live and l.pull < C.now() - 6 * 3600 then l = nil end
   if l or live then
     local mine, ids, have, others = {}, {}, {}, {}; for id, who in pairs(l and l.sr or {}) do for _, n in ipairs(who) do have[n] = true; if n == me then ids[#ids + 1] = id; others[id] = #who - 1 end end end; table.sort(ids); local picked = 0; for _ in pairs(have) do picked = picked + 1 end
-    for i, id in ipairs(ids) do mine[i] = {EPIC .. (T.name(id) or "item " .. id) .. "|r" .. (T.have(id) and GRAY .. "  you have it|r" or ""), others[id], id}; if not T.name(id) then pcall(C_Item.RequestLoadItemDataByID, id) end end
+    for i, id in ipairs(ids) do mine[i] = {item(id, T.name(id) or "item " .. id) .. (T.have(id) and GRAY .. "  you have it|r" or ""), others[id], id}; if not T.name(id) then pcall(C_Item.RequestLoadItemDataByID, id) end end
     local when = l and (date("%Y%m%d", l.pull) == date("%Y%m%d", C.now()) and "Tonight" or date2(l.pull)) .. ", " .. date("%I:%M %p", l.pull):gsub("^0", "") or ""
     local left = {"Your reserves", "Others on it", rows = {}}; for _, m in ipairs(mine) do left.rows[#left.rows + 1] = {cells = {m[1], m[2] == 0 and GOOD .. "only you|r" or WHITE .. m[2] .. "|r"}, link = "item:" .. m[3]} end; if #mine == 0 then left.rows[1] = {cells = {GRAY .. (l and "nothing reserved|r" or "no list loaded|r")}} end; left.rows[#left.rows + 1] = {cells = {ACCENT .. "see everyone|r"}, click = function() U.open(srPage) end}
     local ready = {"Ready check", "", rows = {}}; local function add2(a, b, fn, tip) ready.rows[#ready.rows + 1] = {cells = {WHITE .. a .. "|r", b}, click = fn, tip = tip} end
@@ -339,7 +340,7 @@ function P.testing()
   local rows = {}; local function check(ok, name, sub, tip) local t = ok == nil and GRAY .. "later|r" or ok and GOOD .. "ready|r" or WARN .. "not yet|r"; rows[#rows + 1] = {dot = ok == true, name = name, sub = sub, r = t, tip = tip, plain = true, cells = {"", WHITE .. name .. "|r", GRAY .. sub .. "|r", t}} end
   local n, items, picks = GetNumGroupMembers(), 0, 0; if C.isSecret(n) then n = 0 end; for _, who in pairs(l and l.sr or {}) do items = items + 1; picks = picks + #who end
   check(l ~= nil, "1. SR list pasted", l and (l.title ~= "" and l.title or l.raid) .. ", " .. picks .. " reserves on " .. items .. " items, check code " .. l.sum or "Lock the run on uncapped.win (Testing), copy the list, paste it in the search box")
-  local group, inGuild, addon, code = {}, 0, 0, 0; local units = n > 0 and T.others() or {}; if n > 0 then units[#units + 1] = "player" end; for _, u in ipairs(units) do local name = u == "player" and C.me() or C.short(UnitName(u)); if name then group[#group + 1] = name; local g = u == "player" or UnitIsInMyGuild(u); if not C.isSecret(g) and g then inGuild = inGuild + 1 end; local m = db.mates[name]; if u == "player" or m then addon = addon + 1 end; if l and (u == "player" or T.sameList(l.id)[name] == l.made .. ":" .. l.sum) then code = code + 1 end end end
+  local group, inGuild, addon, code = {}, 0, 0, 0; local units = n > 0 and T.others() or {}; if n > 0 then units[#units + 1] = "player" end; for _, u in ipairs(units) do local name = u == "player" and C.me() or C.short(UnitName(u)); if name then group[#group + 1] = name; if u == "player" or T.inGuild(u) then inGuild = inGuild + 1 end; local m = db.mates[name]; if u == "player" or m then addon = addon + 1 end; if l and (u == "player" or T.sameList(l.id)[name] == l.made .. ":" .. l.sum) then code = code + 1 end end end
   check(n >= 2 and n <= 10 and inGuild == n, "2. Group from the guild", n < 2 and "2 to 10 guild members" or inGuild .. " of " .. n .. " are in the guild, " .. addon .. " have the addon")
   check(l ~= nil and n >= 2 and code == n, "3. Everybody has the same list", n < 2 and "shows when you are in a group" or code .. " of " .. n .. " have it")
   local m = T.method(); check(m == "master" or m == "masterlooter", "4. Master loot", "Now: " .. m)
@@ -355,7 +356,7 @@ function P.testing()
     parts[#parts + 1] = {t = "list", title = "Report", right = good .. " of " .. #rep .. " went to the winner", cols = {{"Item", w = 230}, {"Result", w = 190}, {"Who has it", w = 238}, {"", w = 100, right = true}}, rows = rep}
   end
   parts[#parts + 1] = {t = "note", h = 44, note = "Reserved items: only the people who reserved them can roll. A /roll by hand is written down but doesn't count. Afterwards /reload and add your file on uncapped.win, Testing."}
-  parts[#parts + 1] = {t = "list", title = "More", rows = {{name = "Technical test page", sub = "What the game lets the addon read", click = function() win:Hide(); T.oldTest() end, cells = {WHITE .. "Technical test page|r", GRAY .. "what the game lets the addon read|r", ACCENT .. "open|r"}}, {name = "Old window", sub = "The one from 0.15", click = function() win:Hide(); T.oldWindow() end, cells = {WHITE .. "Old window|r", GRAY .. "the one from 0.15|r", ACCENT .. "open|r"}}}}
+  parts[#parts + 1] = {t = "list", title = "More", rows = {{name = "Rolls start by themselves", sub = "When you are the loot master and open the loot", r = ACCENT .. (db.map.noauto and "off" or "on") .. "|r", plain = true, click = function() db.map.noauto = not db.map.noauto or nil; U.draw() end, cells = {WHITE .. "Rolls start by themselves|r", GRAY .. "when you are the loot master and open the loot|r", ACCENT .. (db.map.noauto and "off" or "on") .. "|r"}}, {name = "Technical test page", sub = "What the game lets the addon read", click = function() win:Hide(); T.oldTest() end, cells = {WHITE .. "Technical test page|r", GRAY .. "what the game lets the addon read|r", ACCENT .. "open|r"}}, {name = "Old window", sub = "The one from 0.15", click = function() win:Hide(); T.oldWindow() end, cells = {WHITE .. "Old window|r", GRAY .. "the one from 0.15|r", ACCENT .. "open|r"}}}}
   return parts
 end
 local function settings()
@@ -472,6 +473,7 @@ local function build()
   local ver = CreateFrame("Button", nil, win); win.ver = ver; ver:SetFrameLevel(win:GetFrameLevel() + 9); ver:SetSize(160, 20); ver.t = text(ver, "Regular", 11.5); ver:SetScript("OnClick", function() if C.newer() then T.link() end end)
   ver:SetScript("OnEnter", function() GameTooltip:SetOwner(ver, "ANCHOR_LEFT"); GameTooltip:ClearLines(); GameTooltip:AddLine(ACCENT .. "You have version " .. C.VERSION .. "|r"); GameTooltip:AddLine(C.newer() and WARN .. C.newer() .. " is out. Click for the link|r" or GRAY .. "Nobody in the guild has shown a newer one|r"); GameTooltip:AddLine(GRAY .. "Still in testing, so updates come often|r"); GameTooltip:Show() end); ver:SetScript("OnLeave", function() GameTooltip:Hide() end)
   local function testing() if #stack > 0 and stack[#stack].test then return end; q, stack = nil, {}; box:SetText(""); box:ClearFocus(); U.open(P.testing); stack[#stack].test = true end
+  function T.openTesting() if not win:IsShown() then T.toggle() end; if win:IsShown() then testing() end end
   local ts = button(in2, 11.5, testing); ts.fn = testing; ts:SetFrameLevel(win:GetFrameLevel() + 9); ts.label("Testing", 74); ts:SetPoint("TOPRIGHT", win, "TOPRIGHT", -44, -15); win.testS = ts
   local tt = CreateFrame("Button", nil, z); tt:SetFrameLevel(win:GetFrameLevel() + 9); put(tt, z, W - 80, H - 24, 72, 20); local tx = text(tt, "term", 13, "RIGHT"); tx:SetPoint("RIGHT"); tx:SetText(ACCENT .. "testing|r"); tt:SetScript("OnClick", testing); win.testT = tt
   local x = CreateFrame("Button", nil, win); x:SetFrameLevel(win:GetFrameLevel() + 9); x:SetSize(28, 28); x:SetPoint("TOPRIGHT", win, "TOPRIGHT", -8, -7); local xt = text(x, "Regular", 18, "CENTER"); xt:SetPoint("CENTER"); xt:SetText(GRAY .. "×|r"); x:SetScript("OnClick", function() win:Hide() end)
