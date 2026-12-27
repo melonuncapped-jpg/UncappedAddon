@@ -1,10 +1,12 @@
 # Changelog
 
-## 0.14.0 (test version), Dec 27, 2026
+## 0.15.0 (test version), Dec 27, 2026
 - See what happened in every guild raid, also the ones you were not in. An officer copies the raids from uncapped.win, and the addon passes them on to everybody.
 - Search in the Runs tab: type an item, a boss, a raid or a raider. Click a line to open that run at that boss.
 - If you were in the raid yourself, your run has a line that opens the version the officers checked.
 - Raids from the website are only accepted from officers.
+
+## 0.14.0 (test version), Dec 27, 2026
 - New round button at the minimap: click it to open the window, drag it anywhere around the map. Point at it to see if a run is being recorded. A small ! shows when a newer version is out.
 - You can hide it with "Map icon" in the Me tab. Only members of the guild see it.
 
