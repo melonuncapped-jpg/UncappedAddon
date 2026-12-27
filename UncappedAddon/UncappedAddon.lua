@@ -1,4 +1,4 @@
--- Uncapped Addon 0.15.0 (test version)
+-- Uncapped Addon 0.15.1 (test version)
 -- The guild addon of <Uncapped>. Works by itself, there is nothing to press.
 -- * In a raid it writes down bosses, pulls, who was there, drops, and who the loot was handed to. Dungeons are saved the same way, but only on this PC: they are never shared or sent.
 -- * Damage, healing and deaths per boss come from the game's own meter. They stay on this PC: nothing sends them and the website does not read them.
@@ -9,7 +9,7 @@
 -- A character stays silent until it is level 60 and enters its first dungeon or raid. Outside <Uncapped> the addon is closed.
 -- /uncapped = open the window
 
-local ADDON, VERSION, PREFIX, GUILD = "UncappedAddon", "0.15.0", "UNCAPPED3", "Uncapped"
+local ADDON, VERSION, PREFIX, GUILD = "UncappedAddon", "0.15.1", "UNCAPPED3", "Uncapped"
 local db, whoami
 local T = {}                    -- practice runs, rolls, kill counters, weekly quest. T.on() = we are in a practice run right now
 local say = function(t) print("|cffd7b8ffUncapped Addon:|r " .. t) end
@@ -1345,7 +1345,7 @@ end
 function BUILD.me()
   local c, out = unpackCard(myCard()), {}
   local function add(a, b) out[#out + 1] = {GRAY .. a .. "|r", b} end
-  add("Status", active() and GOOD .. "On. Nothing to press.|r" or member() == false and WARN .. "Closed. This addon is for members of <" .. GUILD .. ">.|r" or db.off[whoami] and WARN .. "Off for this character|r" or GRAY .. "Sleeping until you enter a dungeon or raid at 60|r")
+  add("Status", active() and GOOD .. "On. Nothing to press.|r" or member() == false and WARN .. "Closed. This addon is for members of <" .. GUILD .. ">.|r" or db.off[whoami] and WARN .. "Off for this character|r" or GRAY .. "Sleeping. Starts at level 60|r")
   add("Item level", WHITE .. (c.il or "?") .. "|r"); add("Enchants missing", (tonumber(c.me or 0) > 0 and WARN or GOOD) .. (c.me or "?") .. "|r"); add("Lowest durability", WHITE .. (c.du or "?") .. "%|r")
   add("Raid lockouts", WHITE .. (c.lo and c.lo:gsub(",", ", "):gsub(":", " ") or "none") .. "|r")
   local jobs = {}; for j, r in (c.j or ""):gmatch("([^:,]+):(%d+)") do jobs[#jobs + 1] = jobIcon(j, r) end; add("Professions", table.concat(jobs, "   "))
@@ -1382,7 +1382,13 @@ refresh = function() if pane and pane:IsShown() and view == rec and not T.later 
 
 local function flat(f, r, g, b, a) f:SetBackdrop({bgFile = "Interface\\Buttons\\WHITE8X8", edgeFile = "Interface\\Buttons\\WHITE8X8", edgeSize = 1}); f:SetBackdropColor(r, g, b, a); f:SetBackdropBorderColor(0.184, 0.161, 0.259, 1) end
 T.flat = flat
+-- opening the window at 60 wakes the addon up, no dungeon needed. A character that was turned off stays off
+function T.opened()
+  if not whoami or db.on[whoami] or db.off[whoami] or not member() then return end; local level = UnitLevel("player"); if isSecret(level) or level < 60 then return end
+  db.on[whoami] = true; say("is on for this character. It records raids and shares your gear and professions with the guild. Raids from the others show up in the Runs tab in a few minutes."); pcall(T.wake)
+end
 local function show()
+  pcall(T.opened)
   if win then win:SetShown(not win:IsShown()); if win:IsShown() then open() end; return end
   win = CreateFrame("Frame", "UncappedAddonFrame", UIParent, "BackdropTemplate"); win:SetSize(760, 480); win:SetPoint("CENTER"); win:SetFrameStrata("HIGH"); win:SetMovable(true); win:SetClampedToScreen(true); win:EnableMouse(true); win:RegisterForDrag("LeftButton")
   win:SetScript("OnDragStart", win.StartMoving); win:SetScript("OnDragStop", win.StopMovingOrSizing); tinsert(UISpecialFrames, "UncappedAddonFrame"); flat(win, 0.078, 0.071, 0.11, 0.98)
@@ -1419,7 +1425,7 @@ local function show()
   button("Test again", 2, false, function() run(); C_Timer.After(2, draw) end)
   local news; news = button(db.quiet and "Boss news: off" or "Boss news: on", 2, true, function() db.quiet = not db.quiet or nil; news.text:SetText(db.quiet and "Boss news: off" or "Boss news: on") end); news.news = true
   local mapb; mapb = button(db.map.off and "Map icon: off" or "Map icon: on", 1, true, function() db.map.off = not db.map.off or nil; mapb.text:SetText(db.map.off and "Map icon: off" or "Map icon: on"); T.mini() end); mapb.news = true
-  local off; off = button(whoami and db.off[whoami] and "Turn on" or "Turn off", 3, true, function() if db.off[whoami] then db.off[whoami] = nil; db.on[whoami] = true; off.text:SetText("Turn off") else db.off[whoami] = true; db.on[whoami] = nil; off.text:SetText("Turn on") end; pcall(enterRaid); open() end)
+  local off; off = button(whoami and db.on[whoami] and "Turn off" or "Turn on", 3, true, function() if db.on[whoami] then db.off[whoami] = true; db.on[whoami] = nil; off.text:SetText("Turn on") else db.off[whoami] = nil; db.on[whoami] = true; off.text:SetText("Turn off"); pcall(T.wake) end; pcall(enterRaid); open() end)
   win:Show(); open()
 end
 SLASH_UNCAPPEDADDON1 = "/uncapped"
@@ -1457,7 +1463,7 @@ local function greet()                       -- one line in your own chat at log
   if not m then say(VERSION .. " is closed. It only works in <" .. GUILD .. ">.")
   elseif db.off[whoami] then say(VERSION .. " is turned off for this character.")
   elseif db.on[whoami] then say(VERSION .. " is running. Type |cffffff00/uncapped|r to open it.")
-  else say(VERSION .. " is loaded. It starts by itself at level 60 in your first dungeon or raid.") end
+  else say(VERSION .. " is loaded. Type |cffffff00/uncapped|r at level 60 to turn it on, or enter a dungeon or raid.") end
 end
 local function wake()
   if not whoami then return end
@@ -1472,6 +1478,7 @@ local function wake()
   if not hello then hello = true; C_Timer.After(math.random(8, 15), function() if send("GUILD", "H;" .. VERSION) == "ok" then plan(5, 25); for _, l in pairs(db.lists) do announce(l) end; offerRaids(20, 90); C_Timer.After(math.random(5, 40), function() send("GUILD", "N;" .. (db.siteMade or 0)); T.askSite() end) end end)
     local function again() plan(5, 60); C_Timer.After(1200, again) end; C_Timer.After(1200, again) end
 end
+T.wake = wake
 local quiet = {READY_CHECK_FINISHED = true, QUEST_TURNED_IN = true, UPDATE_INSTANCE_INFO = true, UI_INFO_MESSAGE = true, UNIT_SPELLCAST_START = true, UNIT_SPELLCAST_SUCCEEDED = true, PLAYER_GUILD_UPDATE = true, PLAYER_EQUIPMENT_CHANGED = true, SKILL_LINES_CHANGED = true}
 local f = CreateFrame("Frame")
 f:RegisterEvent("ADDON_LOADED"); f:RegisterEvent("PLAYER_ENTERING_WORLD"); f:RegisterEvent("PLAYER_REGEN_DISABLED"); f:RegisterEvent("PLAYER_REGEN_ENABLED")

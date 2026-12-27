@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.15.1 (test version), Dec 27, 2026
+- Fix: after installing, the addon stayed asleep until your first dungeon or raid, so nobody's raids showed up. Now opening the window at level 60 turns it on.
+- Fix: the "Turn off" button in the Me tab now says "Turn on" while the addon is asleep.
+
 ## 0.15.0 (test version), Dec 27, 2026
 - See what happened in every guild raid, also the ones you were not in. An officer copies the raids from uncapped.win, and the addon passes them on to everybody.
 - Search in the Runs tab: type an item, a boss, a raid or a raider. Click a line to open that run at that boss.
