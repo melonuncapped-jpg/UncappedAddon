@@ -1,5 +1,8 @@
 # Changelog
 
+## Next version
+- Fix: an item won with a Disenchant roll says "disenchanted", not that the person has it.
+
 ## 0.18.1 (test version), Dec 27, 2026
 - The version you have is always in the window: next to the logo (Simple) or at the bottom (Terminal). It turns red when a newer one is out, click it for the link.
 - A person's page shows which version they have.

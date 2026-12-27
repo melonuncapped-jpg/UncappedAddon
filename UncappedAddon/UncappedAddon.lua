@@ -684,7 +684,7 @@ local function plain(t) return (tostring(t or ""):gsub("[~;%^|\n]", " ")) end
 local function packRaid(d)
   local names, at = {}, {}; local function n(x) if not x then return "" end; if not at[x] then names[#names + 1] = plain(x):gsub(",", " "); at[x] = #names end; return at[x] end
   local B, L, T, S = {}, {}, {}, {}
-  local function loot(k, list) for _, l in ipairs(list) do local id, name = l.i:match("item:(%d+).-%[(.-)%]"); if id then L[#L + 1] = table.concat({k, id, plain(name), n(l.w), l.r or ""}, "^") end end end
+  local function loot(k, list) for _, l in ipairs(list) do local id, name = l.i:match("item:(%d+).-%[(.-)%]"); if id then L[#L + 1] = table.concat({k, id, plain(name), n(l.w), l.r or "", l.k == "DE" and "d" or nil}, "^") end end end
   for k, b in ipairs(d.bosses) do local here = {}; for _, p in ipairs(b.here or {}) do here[#here + 1] = n(p.n) end; B[#B + 1] = table.concat({b.e, plain(b.name), b.ok and 1 or 0, b.t - d.start, b.len, table.concat(here, ".")}, "^"); loot(k, b.loot) end
   loot(0, d.loot)
   for _, x in ipairs(d.trail or {}) do T[#T + 1] = table.concat({x.t - d.start, x.i, plain(x.n), n(x.f), n(x.w), (x.g and "g" or "") .. (x.r and "r" or "") .. (x.de and "d" or "")}, "^") end
@@ -1111,7 +1111,7 @@ local COLS = {raid = {14, 128, 342, 388, 456, 508, 652}, sr = {14, 290, 520}, ro
 
 -- where an item is now: the last person in the trail, and how we know
 local function whereNow(r, l, used)
-  if l.gone then return nil, "disenchanted", true end
+  if l.gone then return nil, "disenchanted", true end; if l.k == "DE" then return l.w, WARN .. "disenchanted, won with a Disenchant roll|r", true end
   local who, how = l.w, l.r and "won the roll (" .. l.r .. ")" or "looted it"; local id = tonumber((l.i:match("item:(%d+)"))); local moved = true
   while moved do moved = false
     for k, x in ipairs(r.trail or {}) do if not used[k] and x.i == id and x.f == who then used[k] = true; moved = true
