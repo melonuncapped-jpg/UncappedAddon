@@ -4,6 +4,8 @@
 - Chat lines start with [Uncapped Addon], like other addons do.
 - Search says it when nobody is known to make something, and how many people have shared their recipes.
 - Crafters get one chat line at login until they have opened their profession window once.
+- Fix: "Who wears it" shows you too.
+- Fix: blue and green items have their real color in the search and in the gear list.
 
 ## 0.16.0 (test version), Dec 27, 2026
 - New window with three tabs: Runs, Guild, Me. One search box on top finds items, enchants, recipes, people, bosses and specs.

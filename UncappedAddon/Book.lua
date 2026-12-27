@@ -20,6 +20,7 @@ function T.preload()
   if T.loaded then return end; T.loaded = true; local want, seen = {}, {}
   local function add(id) id = tonumber(id); if id and not seen[id] and not T.name(id) then seen[id] = true; want[#want + 1] = id end end
   for id in pairs((T.bis() or {}).items or {}) do add(id) end; for _, c in pairs(C.db().mates) do for id in (c.ge or ""):gmatch("%d+:(%d+)") do add(id) end end
+  if C.me() then for id in (C.unpackCard(C.myCard()).ge or ""):gmatch("%d+:(%d+)") do add(id) end end
   local i = 0; local function step() for _ = 1, 40 do i = i + 1; if not want[i] then C.refresh(); return end; call(C_Item.RequestLoadItemDataByID, want[i]) end; C_Timer.After(0.5, step) end; step()
 end
 
