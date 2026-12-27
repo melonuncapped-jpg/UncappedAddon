@@ -6,10 +6,28 @@ The guild addon of **Uncapped** (World of Warcraft: Forever).
 
 ## Install
 
+**Windows**
+
 1. Close the game.
 2. Download the newest `UncappedAddon-...-forever.zip` from [Releases](https://github.com/melonuncapped-jpg/UncappedAddon/releases).
-3. Unzip it and put the `UncappedAddon` folder in `World of Warcraft\_forever_\Interface\AddOns`. On a Mac: Applications → World of Warcraft → `_forever_` → Interface → AddOns.
-4. Start the game and type `/uncapped`.
+3. Unzip it. You get a folder named `UncappedAddon`.
+4. Put that folder in `C:\Program Files (x86)\World of Warcraft\_forever_\Interface\AddOns`.
+5. Start the game and type `/uncapped`.
+
+**Mac**
+
+1. Close the game.
+2. Download the newest `UncappedAddon-...-forever.zip` from [Releases](https://github.com/melonuncapped-jpg/UncappedAddon/releases). It is the same file as for Windows.
+3. Unzip it (Safari may do that by itself). You get a folder named `UncappedAddon`.
+4. In Finder, open **Applications → World of Warcraft → `_forever_` → Interface → AddOns** and put the folder in there.
+5. Start the game and type `/uncapped`.
+
+**Doesn't show up in the game?**
+
+- The folder has to be named exactly `UncappedAddon`, not `UncappedAddon 2` or `UncappedAddon-0.18.2-forever`.
+- `UncappedAddon.toc` has to be directly inside it, not in a second folder.
+- It has to be in `_forever_`, not `_retail_` or `_classic_`.
+- No `AddOns` folder? Make one inside `Interface`.
 
 **With WowUp:** choose WoW Forever → Get Addons → Install from URL, and paste `https://github.com/melonuncapped-jpg/UncappedAddon`. While this is a test version, set the addon's channel to Beta.
 

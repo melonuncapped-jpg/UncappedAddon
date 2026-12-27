@@ -199,8 +199,8 @@ T.tellIndex = function() tellIndex() end
 local wants, asking = {}, false
 function ask()
   if asking then return end; asking = true
-  local function step() local key; for k, t in pairs(wants) do local p = parts[k]; if (pages()[k] or 0) >= t then wants[k] = nil elseif not (p and GetTime() - p.at < 20) and GetTime() - (asked[k] or -999) > 300 and (tries[k] or 0) < 4 then key = k; break end end
-    if not key then asking = false; return end; asked[key] = GetTime(); tries[key] = (tries[key] or 0) + 1; put("A;" .. key .. ";" .. wants[key]); C_Timer.After(math.random(4, 9), step) end
+  local function step() local key; for k, t in pairs(wants) do local p = parts[k]; if (pages()[k] or 0) >= t then wants[k] = nil elseif not (p and GetTime() - p.at < 20) and GetTime() - (asked[k] or -999) > (parts[k] and 60 or 300) and (tries[k] or 0) < 4 then key = k; break end end
+    if not key then asking = false; for k in pairs(wants) do if (tries[k] or 0) >= 4 then wants[k] = nil; tries[k] = nil end end; if next(wants) then C_Timer.After(30, ask) end; return end; asked[key] = GetTime(); tries[key] = (tries[key] or 0) + 1; put("A;" .. key .. ";" .. wants[key]); C_Timer.After(math.random(4, 9), step) end
   C_Timer.After(math.random(2, 12), step)
 end
 local heard = {}
