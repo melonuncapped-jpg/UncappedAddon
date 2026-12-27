@@ -465,10 +465,12 @@ end
 function T.turnedIn(id) if not isSecret(id) and db.weekids[id] then db.week[whoami] = T.reset() or now() + 86400 end end
 local function weekText(c) if not c or not c.w or (c.wu and tonumber(c.wu) and tonumber(c.wu) <= now()) then return end; return c.w end
 local ENCHANT = {5, 8, 9, 10, 15, 16}        -- chest, feet, wrist, hands, back, weapon
--- A new version stays quiet until an officer pushes it. Until then the card says the last pushed version (v), and the real one in tv.
+-- AUTO = true: everybody hears about a new version as soon as somebody has it.
+-- false: it stays quiet until an officer sends it out in the settings. Until then the card says the last version that went out (v), and the real one in tv.
+local AUTO = true
 local BASE = "0.17.0"                         -- the last version everybody was told about before this existed
 function T.verNum(v) local a, b, c = tostring(v):match("(%d+)%.(%d+)%.(%d+)"); return a and a * 10000 + b * 100 + c or 0 end
-function T.pushed() local p = BASE; if db.pushed and T.verNum(db.pushed) > T.verNum(p) then p = db.pushed end; return T.verNum(p) < T.verNum(VERSION) and p or VERSION end
+function T.pushed() if AUTO then return VERSION end; local p = BASE; if db.pushed and T.verNum(db.pushed) > T.verNum(p) then p = db.pushed end; return T.verNum(p) < T.verNum(VERSION) and p or VERSION end
 function T.quiet() return T.pushed() ~= VERSION end
 local function myCard()
   local card = {"v=" .. T.pushed(), T.quiet() and "tv=" .. VERSION or nil}
