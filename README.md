@@ -16,6 +16,8 @@ The guild addon of **Uncapped** (World of Warcraft: Forever).
 ## What it does
 
 - **All guild raids in game:** officers copy the published raids from uncapped.win into the Runs tab, the addon passes them on. Search them by item, boss, raid or raider.
+- **Search:** who can make an item or do an enchant, the BiS list, people, bosses and loot.
+- **Two looks:** Simple and Terminal. The logo switches.
 - **Minimap button:** click to open the window, drag to move it. Hide it in the Me tab.
 - **Raids:** saves bosses, pulls, who was in the raid, drops, and who each item was handed to (trades and disenchants).
   Your file also keeps /roll results, greens and blues, and the loot method. Those are not shared in game.

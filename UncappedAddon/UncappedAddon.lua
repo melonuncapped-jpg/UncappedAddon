@@ -1,17 +1,18 @@
--- Uncapped Addon 0.15.1 (test version)
+-- Uncapped Addon 0.16.0 (test version)
 -- The guild addon of <Uncapped>. Works by itself, there is nothing to press.
 -- * In a raid it writes down bosses, pulls, who was there, drops, and who the loot was handed to. Dungeons are saved the same way, but only on this PC: they are never shared or sent.
 -- * Damage, healing and deaths per boss come from the game's own meter. They stay on this PC: nothing sends them and the website does not read them.
 -- * It shares your card (class, level, gear, enchants, professions, raid lockouts, dungeon and raid boss kills, the weekly dungeon quest) with guild members who have this addon.
 -- * In a raid it looks between fights who has a flask, elixirs and food. Officers see everybody, others see themselves. It stays on this PC.
 -- * Practice run: a dungeon with a practice list from uncapped.win and only guild members in the group. It is recorded like a raid, and officers can open rolls.
+-- * It shares which recipes you know (read when you open a profession window), so the guild can search who makes what. Crafting cooldowns stay on this PC.
 -- * It never reads whispers or gold, never saves chat, and never clicks, trades or writes in chat for you. It rolls only when you press the Roll button.
 -- Always on for every character in <Uncapped>, unless it is turned off in the Me tab. Outside <Uncapped> the addon is closed.
--- /uncapped = open the window
+-- /uncapped = open the window. The new window is in Window.lua, recipes and the BiS list are in Book.lua. /uncapped old = the window from 0.15
 
-local ADDON, VERSION, PREFIX, GUILD = "UncappedAddon", "0.15.1", "UNCAPPED3", "Uncapped"
+local ADDON, VERSION, PREFIX, GUILD = "UncappedAddon", "0.16.0", "UNCAPPED3", "Uncapped"
 local db, whoami
-local T = {}                    -- practice runs, rolls, kill counters, weekly quest. T.on() = we are in a practice run right now
+local _, T = ...; T = T or {}   -- shared with Book.lua and Window.lua: practice runs, rolls, kill counters, weekly quest. T.on() = we are in a practice run right now
 local say = function(t) print("|cffd7b8ffUncapped Addon:|r " .. t) end
 
 ---------------------------------------------------------------- helpers
@@ -218,8 +219,8 @@ local function tryInspect()
 end
 
 ---------------------------------------------------------------- recording raids and dungeons
--- db.raids = { {raid, lockout, size, start, bosses = { {e, name, ok, t, len, here = { {n, c, r} }, loot = { {i, w, r} } } }, loot = {}, trail = {} } }. Newest last, 12 kept.
--- db.dungeons = the same without names of other people, 15 kept. trail = who handed an item to whom, or disenchanted it.
+-- db.raids = { {raid, lockout, size, start, bosses = { {e, name, ok, t, len, here = { {n, c, r} }, loot = { {i, w, r} } } }, loot = {}, trail = {} } }. Newest last, 20 kept.
+-- db.dungeons = the same without names of other people, 40 kept, older ones as one short line in db.hist. trail = who handed an item to whom, or disenchanted it.
 local refresh = function() end
 local GRAY, WHITE, GOOD, WARN, ACCENT, GOLD = "|cff9c95b3", "|cffece8f5", "|cff9be7a8", "|cffff9a8a", "|cffd7b8ff", "|cfff0c75e"
 local rec, pull = nil, nil      -- the raid we are in, and the pull we are on
@@ -255,6 +256,12 @@ local function learnLockout()
   rec.lockout = id
 end
 local afterRaid
+-- the short version of a run, kept for good when the full one makes room for a new one
+function T.keepShort(r, raid)
+  if #r.bosses == 0 then return end; local s = {raid = r.raid, start = r.start, size = r.size, down = 0, wipes = 0, drops = #r.loot, deaths = r.deaths, me = r.me, isRaid = raid or nil}; local seen = {}
+  for _, b in ipairs(r.bosses) do s.drops = s.drops + #b.loot; if not b.ok then s.wipes = s.wipes + 1 elseif not seen[b.e] then seen[b.e] = true; s.down = s.down + 1 end end
+  s.len = r.bosses[#r.bosses].t - r.start; db.hist[#db.hist + 1] = s; while #db.hist > 2000 do table.remove(db.hist, 1) end
+end
 -- leaving: throw away empty records, and raids that were not with the guild
 local function leave()
   if rec and not dungeon and (#rec.bosses == 0 or (rec.guild or 0) < 5) then for k = #db.raids, 1, -1 do if db.raids[k] == rec then table.remove(db.raids, k) end end end
@@ -269,12 +276,12 @@ local function enterRaid()
   if rec and rec.raid == name and rec.diff == diff then return end
   leave(); dungeon = kind == "party"
   if dungeon then
-    local last = db.dungeons[#db.dungeons]; if last and last.raid == name and now() - last.last < 1800 then rec = last else rec = {raid = name, diff = diff, size = size, start = now(), bosses = {}, loot = {}, trail = {}}; db.dungeons[#db.dungeons + 1] = rec; say("is recording " .. name .. "."); while #db.dungeons > 15 do table.remove(db.dungeons, 1) end end
+    local last = db.dungeons[#db.dungeons]; if last and last.raid == name and now() - last.last < 1800 then rec = last else rec = {raid = name, diff = diff, size = size, start = now(), bosses = {}, loot = {}, trail = {}, me = whoami}; db.dungeons[#db.dungeons + 1] = rec; say("is recording " .. name .. (T.on() and "." or " for you. Dungeons stay on your PC.")); while #db.dungeons > 40 do T.keepShort(table.remove(db.dungeons, 1)) end end
     rec.last = now(); return
   end
   local last = db.raids[#db.raids]   -- after a /reload before the first kill
   if last and last.raid == name and last.diff == diff and not last.lockout and now() - last.start < 6 * 3600 then rec = last end
-  if not rec then rec = {raid = name, diff = diff, size = size, start = now(), bosses = {}, loot = {}, trail = {}}; db.raids[#db.raids + 1] = rec; say("is recording " .. name .. "."); while #db.raids > 12 do table.remove(db.raids, 1) end end
+  if not rec then rec = {raid = name, diff = diff, size = size, start = now(), bosses = {}, loot = {}, trail = {}, me = whoami}; db.raids[#db.raids + 1] = rec; say("is recording " .. name .. "."); while #db.raids > 20 do T.keepShort(table.remove(db.raids, 1), true) end end
   learnLockout(); if RequestRaidInfo then pcall(RequestRaidInfo) end
 end
 local function whoIsHere(boss, tries)
@@ -465,6 +472,7 @@ local function myCard()
   add("l", function() return UnitLevel("player") end)
   add("il", function() return ("%.1f"):format((select(2, GetAverageItemLevel()))) end)
   add("j", function() local o = {}; for i = 1, 2 do local x = select(i, GetProfessions()); if x then local n, _, r = GetProfessionInfo(x); o[#o + 1] = n .. ":" .. r end end; return #o > 0 and table.concat(o, ",") or nil end)
+  add("sp", function() local i = GetSpecialization and GetSpecialization(); if not i or isSecret(i) or not GetSpecializationInfo then return end; local n = select(2, GetSpecializationInfo(i)); return type(n) == "string" and n ~= "" and n:gsub("[;=]", "") or nil end)
   add("me", function() local n = 0; for _, s in ipairs(ENCHANT) do local link = GetInventoryItemLink("player", s); if link and not link:match("item:%d+:%d") then n = n + 1 end end; return n end)
   add("du", function() local low = 100; for s = 1, 18 do local cur, max = GetInventoryItemDurability(s); if cur and max and max > 0 then low = math.min(low, cur / max * 100) end end; return math.floor(low / 10) * 10 end)
   add("lo", function() local o = {}; for i = 1, GetNumSavedInstances() do local n, id, reset, _, locked, _, _, isRaid, _, _, bosses, done = GetSavedInstanceInfo(i); if isRaid and locked and reset > 0 then o[#o + 1] = n:gsub("[;,=]", "") .. ":" .. (done or 0) .. "/" .. (bosses or 0) end end; return #o > 0 and table.concat(o, ",") or nil end)
@@ -510,6 +518,16 @@ function T.link()                            -- a box to copy the address from, 
     local e = CreateFrame("EditBox", nil, f, "BackdropTemplate"); e:SetSize(406, 26); e:SetPoint("BOTTOM", 0, 12); T.flat(e, 0.169, 0.129, 0.251, 1); e:SetFontObject("GameFontHighlightSmall"); e:SetTextInsets(8, 8, 0, 0); e:SetAutoFocus(false); e:SetScript("OnEscapePressed", function() f:Hide() end); f.e = e
   end
   f.e:SetText("https://" .. URL); f:Show(); f.e:SetFocus(); f.e:HighlightText()
+end
+-- one text from uncapped.win can hold the raids, the BiS list and soft reserve lists
+function T.paste(text)
+  local out = {}; text = text:gsub("[\r\n`]", "")
+  for part in (text .. "@@@"):gmatch("(.-)@@@") do
+    local ok, m
+    if part:find("UNW1@", 1, true) then ok, m = pcall(T.pasteSite, part) elseif part:find("UNB1~", 1, true) then ok, m = pcall(T.pasteBis, part) elseif part:find("UNC1~", 1, true) then ok, m = pcall(T.pasteList, part) end
+    if ok ~= nil then m = ok and m or "that didn't work: " .. clean(m); if m and not (m:find("^You already") and #out > 0) then out[#out + 1] = m end end
+  end
+  return #out > 0 and table.concat(out, " ") or "That is not a text from uncapped.win."
 end
 ---------------------------------------------------------------- the small pop-up: boss kills with their drops, and a newer version. It never says who won something
 -- one at a time, never during a fight
@@ -572,6 +590,7 @@ local function onMessage(text, channel, sender)
   if kind == "B" then return T.news(who, rest) end
   if kind == "E" then return T.heardUse(who, rest) end
   if kind == "W" or kind == "N" or kind == "J" or kind == "M" then return T.onSite(kind, who, rest) end
+  if kind == "K" or kind == "I" or kind == "A" or kind == "P" then if T.onBook then T.onBook(kind, who, rest) end; return end
   if kind == "U" then return T.askedToUpdate(who, rest) end
   if kind == "H" then helloAt = GetTime(); offerRaids(20, 120); for _, l in pairs(db.lists) do if l.pull > now() - 43200 then C_Timer.After(math.random(5, 40), function() T.announce(l) end) end end; if GetTime() - sentAt > 60 then plan(5, 60) end
   elseif kind == "C" then
@@ -628,7 +647,7 @@ local function keepList(l, by)
     walk(l.sr, old.sr, "+"); walk(old.sr, l.sr, "-"); if #diff > 0 then say("changed soft reserves: " .. table.concat(diff, ", ", 1, math.min(#diff, 8)) .. (#diff > 8 and " and " .. #diff - 8 .. " more" or "")) end
   end
   say("soft reserves for " .. l.raid .. (l.title ~= "" and " (" .. l.title .. ")" or "") .. " loaded by " .. by .. ", from " .. date("%a %H:%M", l.made) .. ". Check code " .. l.sum .. ".")
-  C_Timer.After(math.random(2, 20), function() announce(db.lists[l.id]) end); return true
+  C_Timer.After(5, function() pcall(T.noteReserve) end); C_Timer.After(math.random(2, 20), function() announce(db.lists[l.id]) end); return true
 end
 local giving = false
 local function giveList(l)
@@ -644,6 +663,7 @@ local function pasteList(text)
   local old = db.lists[l.id]; if old and old.made >= l.made then return "You already have this one or a newer one." end
   keepList(l, whoami); giveList(l); return "Loaded. Sending it to the guild."
 end
+T.pasteList = pasteList
 local function raidKey(n) n = (n or ""):lower(); return n:find("hyjal") and "h" or n:find("barrow") and "b" or n:find("onyxia") and "o" or n:gsub("%W", "") end
 ---------------------------------------------------------------- sharing finished raids
 -- A raid you were not in reaches you from someone who was, so one file on the website can hold everybody's raids. No damage, no healing.
@@ -898,9 +918,11 @@ function T.rolled(text)
   if who and rec and not dungeon then rec.typed = rec.typed or {}; if #rec.typed < 600 then rec.typed[#rec.typed + 1] = {t = now(), n = who, r = tonumber(n), a = tonumber(low), b = tonumber(high)} end end      -- raids: every /roll, in your file only
   if not v then return end
   if not who or low ~= "1" or high ~= "100" or v.got[who] then return end      -- the first roll counts
+  if not T.may(v, who) then v.out = v.out or {}; v.out[who] = v.out[who] or tonumber(n); return end      -- not on the list: written down, doesn't count
   v.got[who] = tonumber(n); T.paint()
 end
 function T.reserved(id) local l = T.list(); return l and l.sr[id] or {} end
+function T.may(v, who) if v.all then return true end; local sr = T.reserved(v.id); if #sr == 0 then return true end; for _, n in ipairs(sr) do if n == who then return true end end; return false end
 -- points from earlier practice runs. They come with the list from uncapped.win and are added to the roll
 function T.points(id, name, l) l = l or T.list(); return l and l.pts and l.pts[id] and l.pts[id][name] or 0 end
 local function total(x) return x.r + (x.p or 0) end
@@ -922,26 +944,36 @@ end
 function T.finish(v)
   if T.open ~= v then return end; T.open = nil
   local o = T.order(v); local tie = o[2] and total(o[1]) == total(o[2]) and o[1].sr == o[2].sr
-  v.res, v.won = o, not tie and o[1] and o[1].n or nil; if rec then rec.open = rec.open or {}; rec.open[#rec.open + 1] = {t = v.t, i = v.id, n = v.name, by = v.by, res = o, w = v.won, tie = tie or nil, hidden = v.hidden} end
-  T.note = tie and WARN .. "Tie: " .. o[1].n .. " and " .. o[2].n .. " (" .. total(o[1]) .. "). Roll again.|r" or v.won and GOOD .. v.won .. " wins|r " .. GRAY .. "with " .. rollText(o[1]) .. (o[1].sr and " (reserved it)" or "") .. "|r" or GRAY .. "Nobody rolled. It can be disenchanted.|r"
+  v.res, v.won = o, not tie and o[1] and o[1].n or nil; if rec then rec.open = rec.open or {}; rec.open[#rec.open + 1] = {t = v.t, i = v.id, n = v.name, by = v.by, res = o, w = v.won, tie = tie or nil, hidden = v.hidden, all = v.all, out = v.out} end
+  T.note = tie and WARN .. "Tie: " .. o[1].n .. " and " .. o[2].n .. " (" .. total(o[1]) .. "). Roll again.|r" or v.won and GOOD .. v.won .. " wins|r " .. GRAY .. "with " .. rollText(o[1]) .. (o[1].sr and " (reserved it)" or "") .. "|r" or GRAY .. (not v.all and #T.reserved(v.id) > 0 and "Nobody who reserved it rolled. Open it again for everybody." or "Nobody rolled. It can be disenchanted.") .. "|r"
   say(v.name .. ": " .. T.note); T.last = v
   if not tie then for _, x in ipairs(o) do if x.n == whoami and x.sr then local p, how = T.after(rec, v.id, whoami, T.list()); T.mine = how == "won" and GRAY .. "You got it, so your points on it go back to 0.|r" or GOLD .. "You have +" .. p .. " on it for the next run.|r"; say(v.name .. ": " .. T.mine) end end end
   T.paint(); C_Timer.After(8, function() if T.pop and not T.open and T.last == v then T.pop:Hide() end end); refresh()
 end
 function T.begin(rid, id, secs, name, by)
   if T.open or not T.on() then return end
-  local v = {rid = rid, id = id, name = name, by = by, t = now(), ends = GetTime() + secs, secs = secs, got = {}}; T.open, T.pass, T.note, T.mine = v, nil, nil, nil
+  local v = {rid = rid, id = id, name = name, by = by, t = now(), ends = GetTime() + secs, secs = secs, got = {}, all = secs == 25 or nil}; T.open, T.pass, T.note, T.mine = v, nil, nil, nil
   T.paint(); C_Timer.After(secs + 2, function() T.finish(v) end); refresh()          -- 2 extra seconds for slow connections
 end
 function T.heard(who, rest) local rid, id, secs, name = rest:match("^(%d+);(%d+);(%d+);(.*)$"); secs = tonumber(secs); if rid and secs <= 120 and isOfficer(who) and T.member(who) then T.begin(rid, tonumber(id), secs, name, who) end end
-function T.ask(id, name)                     -- an officer clicked a drop
+function T.ask(id, name, all)                -- an officer clicked a drop. all = everybody may roll, also without a reserve
   if T.open or not isOfficer(whoami) or not T.on() then return end
-  local rid = tostring(math.random(100000, 999999)); local state, note = send("PARTY", ("V;%s;%d;%d;%s"):format(rid, id, 20, name:sub(1, 60)))
+  local rid = tostring(math.random(100000, 999999)); local state, note = send("PARTY", ("V;%s;%d;%d;%s"):format(rid, id, all and 25 or 20, name:sub(1, 60)))
   save("Open a roll", state, note); if state ~= "ok" then say("the game blocks addon messages right now. Try again after the fight."); return end
-  T.begin(rid, id, 20, name, whoami)
+  T.begin(rid, id, all and 25 or 20, name, whoami)
 end
 
-usedList = currentList; afterRaid = function() offerRaids(5, 60) end
+T.current = currentList
+-- the list is locked and you are not on it
+function T.locked(l) return l.id:sub(1, 1) == "t" or l.made >= l.pull - 3600 or now() >= l.pull - 3600 end
+function T.noReserve(l) if not l then return end; for _, who in pairs(l.sr) do for _, n in ipairs(who) do if n == whoami then return end end end
+  return T.locked(l) and "Soft reserves are locked. You have no SR for this run, so rolls may not be available to you." or "You have no SR yet. Pick yours on uncapped.win before they lock." end
+local noted = {}
+function T.noteReserve()
+  local l = currentList(); if not l or not rec or raidKey(rec.raid) ~= raidKey(l.raid) or math.abs(l.pull - now()) > 43200 or noted[l.id] or not T.locked(l) then return end; local t = T.noReserve(l); if not t then return end
+  noted[l.id] = true; say(WARN .. t .. "|r"); toasts[#toasts + 1] = {title = WARN .. "No soft reserve|r", text = GRAY .. "They are locked for " .. l.raid .. ". Rolls\nmay not be available to you.|r", lines = 2, time = 12, click = T.toggle}; T.toast()
+end
+ usedList = currentList; afterRaid = function() offerRaids(5, 60) end
 local incoming = {}
 function onList(kind, who, rest)
   if kind == "S" then
@@ -1084,6 +1116,7 @@ local classes, classesAt = {}, -999
 local function classOf(n, r)
   for _, b in ipairs(r and r.bosses or {}) do for _, p in ipairs(b.here or {}) do if p.n == n and p.c then return p.c end end end
   if n == whoami then return (select(2, UnitClass("player"))) end; if db.mates[n] and db.mates[n].c then return db.mates[n].c end
+  if T.roster and T.roster()[n] and T.roster()[n].c then return T.roster()[n].c end
   if GetTime() - classesAt > 300 then classesAt = GetTime(); local ok, g = pcall(guildList); classes = ok and g or {} end; return classes[n] and classes[n].c
 end
 local function named(n, r) return n and classed(n, classOf(n, r)) or GRAY .. "someone|r" end
@@ -1204,7 +1237,7 @@ function T.eatRow(s, r)
   return {named(s.n, r), part(s.f, s.any < s.k), part(s.d, true), avg .. GRAY .. "   " .. (s.own == 0 and "no addon, potions unknown" or #items > 0 and table.concat(items, ", ") or "nothing used") .. "|r", avg = avg, used = s.own == 0 and GRAY .. "?|r" or WHITE .. s.p .. "|r"}
 end
 function T.draw()
-  if not pane or not view then return end
+  if T.ui and T.ui.redraw then T.ui.redraw() end; if not pane or not view then return end
   local ok, l = pcall(detail, view); plist = ok and l or {{WARN .. clean(l) .. "|r"}}; if not ok then save("Window: one run", "error", clean(l)) end
   pane.title:SetText(ACCENT .. view.raid .. "|r"); pane.sub:SetText(GRAY .. date("%b %d, %H:%M", view.start) .. (view.from and "  from " .. view.from or view.who and "  " .. view.who or "") .. "|r"); T.paneRows()
 end
@@ -1222,7 +1255,10 @@ function T.paneRows()
   end
   pane.foot:SetText(GRAY .. (#plist > PROWS and "Scroll for more.  " or "") .. "Click a boss to open it. Shift-click an item to link it.|r")
 end
+function T.setView(r, boss) if view ~= r or boss then folds, ptop = boss and {[boss] = true} or {}, 0 end; view = r end
+function T.lines() return view and detail(view) or {} end
 function T.show(r, boss)
+  if T.ui and T.ui.run and T.ui.run(r, boss) then return end
   if not pane then
     pane = CreateFrame("Frame", "UncappedAddonRun", UIParent, "BackdropTemplate"); pane:SetSize(504, 74 + PROWS * 22); pane:SetFrameStrata("DIALOG"); pane:SetMovable(true); pane:SetClampedToScreen(true); pane:EnableMouse(true); pane:RegisterForDrag("LeftButton"); pane:SetScript("OnDragStart", pane.StartMoving); pane:SetScript("OnDragStop", pane.StopMovingOrSizing); tinsert(UISpecialFrames, "UncappedAddonRun"); T.flat(pane, 0.078, 0.071, 0.11, 0.98); pane:SetPoint("CENTER", 90, 0)
     pane.title = pane:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge"); pane.title:SetPoint("TOPLEFT", 14, -13); pane.sub = pane:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall"); pane.sub:SetPoint("TOPRIGHT", -40, -16)
@@ -1265,14 +1301,14 @@ function BUILD.roll()
   if not r then return {{GRAY .. "Only for practice runs right now. Make one on uncapped.win, Testing page.|r"}} end
   local on, officer, out, done = T.on(), isOfficer(whoami), {}, {}
   out[1] = {head = true, ACCENT .. r.raid .. "|r  " .. GRAY .. "practice run|r", GRAY .. "Soft reserves|r", GRAY .. (on and "loot: " .. T.method() or date("%a %b %d, %H:%M", r.start)) .. "|r"}
-  for _, v in ipairs(r.open or {}) do local d = done[v.i] or {}; done[v.i] = d; if d[#d] and d[#d].tie then d[#d] = v else d[#d + 1] = v end end      -- a new roll replaces a tie
+  for _, v in ipairs(r.open or {}) do local d = done[v.i] or {}; done[v.i] = d; if d[#d] and (d[#d].tie or not d[#d].w) then d[#d] = v else d[#d + 1] = v end end      -- a new roll replaces a tie, or one where nobody rolled
   local seen = {}
   local function add(l, from)
     local id, name = l.i:match("item:(%d+).-%[(.-)%]"); id = tonumber(id); if not id then return end; seen[id] = true
     local sr, v = {}, done[id] and table.remove(done[id], 1); local how = {}; for _, n in ipairs(on and T.reserved(id) or {}) do local p = T.points(id, n); sr[#sr + 1] = n .. (p > 0 and " +" .. p or "") end
     if v then for i, x in ipairs(v.res) do if i <= 4 then how[#how + 1] = (x.n == v.w and GOOD or GRAY) .. x.n .. " " .. T.rollText(x) .. "|r" end end end
-    local go = on and officer and (not v or v.tie) and not T.open
-    out[#out + 1] = {l.i, link = l.i, #sr > 0 and GOOD .. table.concat(sr, ", ") .. "|r" or GRAY .. "nobody|r", v and (#how > 0 and (v.tie and WARN .. (go and "tie, click to roll again: |r" or "tie: |r") or "") .. table.concat(how, "  ") or GRAY .. "nobody rolled|r") or go and GOLD .. "click to open the roll|r" or GRAY .. (from or l.w and "with " .. l.w or "") .. "|r", click = go and function() T.ask(id, name) end or nil}
+    local free = v and not v.tie and not v.w and not v.all and #T.reserved(id) > 0; local go = on and officer and (not v or v.tie or free) and not T.open
+    out[#out + 1] = {l.i, link = l.i, #sr > 0 and GOOD .. table.concat(sr, ", ") .. "|r" or GRAY .. "nobody|r", v and (#how > 0 and (v.tie and WARN .. (go and "tie, click to roll again: |r" or "tie: |r") or "") .. table.concat(how, "  ") or free and go and WARN .. "nobody who reserved it rolled, click to open it for everybody|r" or GRAY .. "nobody rolled|r") .. (function() local o = {}; for n, r in pairs(v.out or {}) do o[#o + 1] = n .. " " .. r end; table.sort(o); return #o > 0 and "  " .. WARN .. "not on the list: " .. table.concat(o, ", ") .. "|r" or "" end)() or go and GOLD .. "click to open the roll|r" or GRAY .. (from or l.w and "with " .. l.w or "") .. "|r", click = go and function() T.ask(id, name, free) end or nil}
   end
   for i = #r.bosses, 1, -1 do for _, l in ipairs(r.bosses[i].loot) do add(l) end end; for _, l in ipairs(r.loot) do add(l) end
   for _, l in ipairs(on and T.window or {}) do local id = tonumber(l.i:match("item:(%d+)")); if not seen[id] then add(l, "still on the boss") end end
@@ -1299,8 +1335,8 @@ function T.paint()
   local ok, icon = pcall(function() return C_Item.GetItemIconByID(v.id) end); p.icon:SetTexture(ok and icon or 134400)
   p.name:SetText("|cff66aaff" .. v.name .. "|r")
   local o, sr, mine = T.order(v), T.reserved(v.id), false; for _, n in ipairs(sr) do mine = mine or n == whoami end
-  p.line:SetText(T.open and (v.got[whoami] and GOLD .. "You rolled " .. T.rollText({r = v.got[whoami], p = mine and T.points(v.id, whoami) or 0}) .. "|r" .. GRAY .. ".  Best: " .. o[1].n .. " " .. T.rollText(o[1]) .. "|r" or mine and GOOD .. "You reserved this. You go first." .. (T.points(v.id, whoami) > 0 and " +" .. T.points(v.id, whoami) .. " on your roll." or "") .. "|r" or #sr > 0 and WARN .. "Reserved by " .. table.concat(sr, ", ") .. ". They go first.|r" or GRAY .. "Nobody reserved this.|r") or T.note or ""); p.more:SetText(not T.open and T.mine or "")
-  local can = T.open ~= nil and not v.got[whoami] and T.pressed ~= v; p.roll:SetShown(can); p.no:SetShown(can); p.bar:SetShown(T.open ~= nil)
+  p.line:SetText(T.open and (v.got[whoami] and GOLD .. "You rolled " .. T.rollText({r = v.got[whoami], p = mine and T.points(v.id, whoami) or 0}) .. "|r" .. GRAY .. ".  Best: " .. o[1].n .. " " .. T.rollText(o[1]) .. "|r" or mine and GOOD .. "You reserved this, you can roll." .. (T.points(v.id, whoami) > 0 and " +" .. T.points(v.id, whoami) .. " on your roll." or "") .. "|r" or #sr > 0 and (v.all and GRAY .. "Reserved by " .. table.concat(sr, ", ") .. ", but open for everybody.|r" or WARN .. "Only for " .. table.concat(sr, ", ") .. ", they reserved it.|r") or GRAY .. "Nobody reserved this.|r") or T.note or ""); p.more:SetText(not T.open and T.mine or "")
+  local can = T.open ~= nil and not v.got[whoami] and T.pressed ~= v and T.may(v, whoami); p.roll:SetShown(can); p.no:SetShown(can); p.bar:SetShown(T.open ~= nil)
   if T.pass ~= v or not T.open then p:Show() end
 end
 function BUILD.eat()
@@ -1351,7 +1387,7 @@ function BUILD.me()
   local jobs = {}; for j, r in (c.j or ""):gmatch("([^:,]+):(%d+)") do jobs[#jobs + 1] = jobIcon(j, r) end; add("Professions", table.concat(jobs, "   "))
   add("Weekly dungeon quest", weekText(c) == "done" and GOOD .. "done|r" or WHITE .. (weekText(c) or "not picked up") .. "|r")
   local top3 = {}; for i, x in ipairs(T.kills()) do if i <= 4 then top3[i] = GOLD .. x[3] .. "|r " .. WHITE .. x[2]:gsub(" [kK]ills?", "") .. "|r" end end; add("Most killed bosses", #top3 > 0 and table.concat(top3, GRAY .. ", |r") or GRAY .. "none yet|r")
-  add("", ""); add("The guild gets", WHITE .. "class, level, gear, enchants, professions, durability, lockouts, boss kills, weekly quest, raid kills with the drops, finished guild raids|r"); add("Your raid gets", WHITE .. "potions and runes you used on a boss, and if your weapon had an oil or stone|r"); add("Saved on this PC", WHITE .. "runs: bosses, pulls, loot, rolls, the group, damage and healing, flasks and food before a pull|r"); add("Only on this PC", WHITE .. "damage, healing and deaths. They are never sent|r"); add("Never", WHITE .. "whispers, gold, chat|r")
+  add("", ""); add("The guild gets", WHITE .. "class, spec, level, gear, enchants, professions, recipes, durability, lockouts, boss kills, weekly quest, raid kills with the drops, finished guild raids|r"); add("Your raid gets", WHITE .. "potions and runes you used on a boss, and if your weapon had an oil or stone|r"); add("Saved on this PC", WHITE .. "runs: bosses, pulls, loot, rolls, the group, damage and healing, flasks and food before a pull|r"); add("Only on this PC", WHITE .. "dungeons, cooldowns, damage, healing and deaths. They are never sent|r"); add("Never", WHITE .. "whispers, gold, chat|r")
   if newer then add("Update", WARN .. "version " .. newer .. " is out|r" .. GRAY .. "   " .. URL .. "|r") end
   return out
 end
@@ -1374,11 +1410,11 @@ local function draw()
       row:Show()
     else row:Hide() end
   end
-  win.foot:SetText(GRAY .. (#list > ROWS and tab ~= "test" and "Scroll for more   " or "") .. (tab == "raid" and (T.q and "Click a line to open that run" or "Click a run to see all of it") or tab == "eat" and "Looked at between fights, the game hides buffs in a fight" or tab == "roll" and "Practice: SR goes first, then everybody else. The loot master hands it over" or tab == "sr" and (T.list() and "Practice: SR goes first. Lose the roll = points for the next run, win it = back to 0" or "BiS goes first, then SR") or tab == "test" and "Test version. Click the text, Ctrl+A, Ctrl+C to copy" or "uncapped.win") .. "|r")
+  win.foot:SetText(GRAY .. (#list > ROWS and tab ~= "test" and "Scroll for more   " or "") .. (tab == "raid" and (T.q and "Click a line to open that run" or "Click a run to see all of it") or tab == "eat" and "Looked at between fights, the game hides buffs in a fight" or tab == "roll" and "Practice: only people who reserved it can roll. Nobody reserved it = everybody can" or tab == "sr" and (T.list() and "Practice: only reserves can roll. Lose the roll = points for the next run, win it = back to 0" or "BiS goes first, then SR") or tab == "test" and "Test version. Click the text, Ctrl+A, Ctrl+C to copy" or "uncapped.win") .. "|r")
 end
 local function open(t) tab = t or tab; top = 0; local ok, l = pcall(BUILD[tab]); list = ok and l or {{WARN .. clean(l) .. "|r"}}; if not ok then save("Window: " .. tab, "error", clean(l)) end; draw() end
 local waiting
-refresh = function() if pane and pane:IsShown() and view == rec and not T.later then T.later = true; C_Timer.After(2, function() T.later = false; if pane:IsShown() then T.draw() end end) end; if win and win:IsShown() and tab ~= "test" and not waiting then waiting = true; C_Timer.After(1, function() waiting = false; local t = top; open(); top = t; draw() end) end end
+refresh = function() if T.ui and T.ui.refresh then T.ui.refresh() end; if pane and pane:IsShown() and view == rec and not T.later then T.later = true; C_Timer.After(2, function() T.later = false; if pane:IsShown() then T.draw() end end) end; if win and win:IsShown() and tab ~= "test" and not waiting then waiting = true; C_Timer.After(1, function() waiting = false; local t = top; open(); top = t; draw() end) end end
 
 local function flat(f, r, g, b, a) f:SetBackdrop({bgFile = "Interface\\Buttons\\WHITE8X8", edgeFile = "Interface\\Buttons\\WHITE8X8", edgeSize = 1}); f:SetBackdropColor(r, g, b, a); f:SetBackdropBorderColor(0.184, 0.161, 0.259, 1) end
 T.flat = flat
@@ -1423,7 +1459,9 @@ local function show()
   win:Show(); open()
 end
 SLASH_UNCAPPEDADDON1 = "/uncapped"
-SlashCmdList.UNCAPPEDADDON = function() if db then show() end end
+T.oldWindow = show
+function T.toggle() local ok = T.ui and T.ui.toggle and pcall(T.ui.toggle); if not ok then if T.ui then save("New window", "error", "fell back to the old one") end; show() end end      -- if the new window breaks, the old one opens
+SlashCmdList.UNCAPPEDADDON = function(msg) if not db then return end; if type(msg) == "string" and msg:lower():find("old") then show() else T.toggle() end end
 -- the round button at the minimap. Members only, can be moved and hidden
 function T.mini()
   if not Minimap or not db then return end; local m, b = db.map, T.map
@@ -1438,16 +1476,23 @@ function T.mini()
       if GetMinimapShape and GetMinimapShape() == "SQUARE" then local k = 1 / math.max(math.abs(x), math.abs(y)); x, y = x * k, y * k end
       b:ClearAllPoints(); b:SetPoint("CENTER", Minimap, "CENTER", x * r, y * r)
     end
-    b:SetScript("OnClick", show)
+    b:SetScript("OnClick", T.toggle)
     b:SetScript("OnDragStart", function() GameTooltip:Hide(); b:SetScript("OnUpdate", function() local x, y = GetCursorPosition(); local k, cx, cy = Minimap:GetEffectiveScale(), Minimap:GetCenter(); if cx then db.map.a = math.floor(math.deg(math.atan2(y / k - cy, x / k - cx)) + 0.5); b.place() end end) end)
     b:SetScript("OnDragStop", function() b:SetScript("OnUpdate", nil) end)
     b:SetScript("OnEnter", function() GameTooltip:SetOwner(b, "ANCHOR_LEFT"); GameTooltip:ClearLines(); GameTooltip:AddLine(ACCENT .. "Uncapped|r  " .. GRAY .. VERSION .. "|r")
       GameTooltip:AddLine(rec and GOOD .. "Recording this run|r" or active() and WHITE .. "On|r" or GRAY .. (db.off[whoami] and "Off for this character|r" or "Starting|r")); if newer then GameTooltip:AddLine(WARN .. "Version " .. newer .. " is out|r") end
+      for _, x in ipairs(T.cooldowns and T.cooldowns() or {}) do if x.ready then GameTooltip:AddLine(GOOD .. x.name .. " is ready|r") end end
       GameTooltip:AddLine(GRAY .. "Click to open, drag to move|r"); GameTooltip:Show() end)
     b:SetScript("OnLeave", function() GameTooltip:Hide() end)
   end
   b.place(); b.dot:SetShown(newer ~= nil); b:Show()
 end
+
+---------------------------------------------------------------- what Book.lua and Window.lua may use
+T.sameList = function(id) return same[id] or {} end; T.oldTest = function() if not win or not win:IsShown() then show() end; open("test") end
+T.core = {ADDON = ADDON, VERSION = VERSION, GRAY = GRAY, WHITE = WHITE, GOOD = GOOD, WARN = WARN, ACCENT = ACCENT, GOLD = GOLD, say = say, save = save, clean = clean, isSecret = isSecret, look = look, now = now, short = short, member = member, active = active, checksum = checksum, isOfficer = isOfficer, unpackCard = unpackCard, myCard = myCard,
+  guildList = guildList, jobIcon = jobIcon, classed = classed, classOf = classOf, named = named, clock = clock, num = num, people = people, downOf = downOf, lengthOf = lengthOf, pretty = pretty, icon = icon, whereNow = whereNow, raidKey = raidKey, ownRaid = ownRaid, unpackRaid = unpackRaid, weekText = weekText, itemName = itemName, build = BUILD, report = report, URL = URL,
+  db = function() return db end, me = function() return whoami end, rec = function() return rec, dungeon end, newer = function() return newer end, send = function(...) return send(...) end, refresh = function() refresh() end}
 
 ---------------------------------------------------------------- start
 -- on by itself for every member of the guild, at any level. Characters outside the guild: closed
@@ -1461,13 +1506,13 @@ end
 local wake
 function wake()
   if not whoami then return end; local m = member()
-  if m and not db.on[whoami] and not db.off[whoami] then db.on[whoami] = true; greeted = true; say(VERSION .. " is on for this character. It records raids and dungeons and shares your gear and professions with the guild. Type |cffffff00/uncapped|r to see what it saves.") end
+  if m and not db.on[whoami] and not db.off[whoami] then db.on[whoami] = true; greeted = true; say(VERSION .. " is on for this character. It records raids and dungeons and shares your gear, professions and recipes with the guild. Type |cffffff00/uncapped|r to see what it saves.") end
   greet(); pcall(T.mini)
   if not m and not T.again then C_Timer.After(20, function() T.again = true; pcall(wake) end) end                              -- the game is sometimes slow to say which guild you are in
-  if m == false and T.again and db.on[whoami] then db.on[whoami] = nil; db.mates = {}; db.lists = {}; db.shared = {}; db.site = {}; db.siteMade, db.siteHave = nil, nil end      -- this character left the guild: forget what the others shared. Characters that were never in it don't touch anything
+  if m == false and T.again and db.on[whoami] then db.on[whoami] = nil; db.mates = {}; db.lists = {}; db.shared = {}; db.site = {}; db.siteMade, db.siteHave = nil, nil; db.recipes, db.bis = {}, nil end      -- this character left the guild: forget what the others shared. Characters that were never in it don't touch anything
   if not (active()) then return end
-  enterRaid(); T.startLooking()
-  if not hello then hello = true; C_Timer.After(math.random(8, 15), function() if send("GUILD", "H;" .. VERSION) == "ok" then plan(5, 25); for _, l in pairs(db.lists) do announce(l) end; offerRaids(20, 90); C_Timer.After(math.random(5, 40), function() send("GUILD", "N;" .. (db.siteMade or 0)); T.askSite() end) end end)
+  enterRaid(); T.startLooking(); if rec then C_Timer.After(15, function() pcall(T.noteReserve) end) end
+  if not hello then hello = true; C_Timer.After(math.random(8, 15), function() if send("GUILD", "H;" .. VERSION) == "ok" then plan(5, 25); for _, l in pairs(db.lists) do announce(l) end; offerRaids(20, 90); C_Timer.After(math.random(5, 40), function() send("GUILD", "N;" .. (db.siteMade or 0)); T.askSite(); if T.bookHello then T.bookHello() end end) end end)
     local function again() plan(5, 60); C_Timer.After(1200, again) end; C_Timer.After(1200, again) end
 end
 T.wake = wake
@@ -1479,7 +1524,7 @@ f:SetScript("OnEvent", function(_, event, ...)
     if ... ~= ADDON then return end
     UncappedAddonDB = type(UncappedAddonDB) == "table" and UncappedAddonDB or {}; db = UncappedAddonDB
     if db.version ~= VERSION then db.places = {}; db.runs = 0 end                                  -- new version, new test results. Raids are kept
-    for _, k in ipairs({"places", "raids", "dungeons", "mates", "on", "off", "lists", "shared", "best", "week", "weekids", "map", "site"}) do db[k] = db[k] or {} end; db.cards, db.record, db.talk = nil, nil, nil
+    for _, k in ipairs({"places", "raids", "dungeons", "mates", "on", "off", "lists", "shared", "best", "week", "weekids", "map", "site", "hist", "recipes", "cd"}) do db[k] = db[k] or {} end; db.cards, db.record, db.talk = nil, nil, nil
     whoami = short(UnitName("player")); db.missing = {}; db.version = VERSION
     for n, c in pairs(db.mates) do if now() - (c.at or 0) > 30 * 86400 then db.mates[n] = nil end end
     for i, l in pairs(db.lists) do if (l.pull or 0) < now() - 3 * 86400 then db.lists[i] = nil end end

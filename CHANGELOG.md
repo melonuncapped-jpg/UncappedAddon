@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.16.0 (test version), Dec 27, 2026
+- New window with three tabs: Runs, Guild, Me. One search box on top finds items, enchants, recipes, people, bosses and specs.
+- Two looks: Simple and Terminal. Click the logo to switch, or use Settings in the Me tab. Same size, same pages.
+- Who can make what: open your profession window once, and the guild can find your recipes. Search "crusader", see who can do it and whisper them.
+- BiS list in game: in the search, per spec, and on item tooltips. It comes from uncapped.win, officers paste it.
+- Guild tab: who is online, spec, item level, professions, lockouts. Click someone for their gear and recipes.
+- Me tab: your week, crafting cooldowns, lockouts and your dungeons. It stays on your PC. Your runs are now kept for good: the newest 20 raids and 40 dungeons with every detail, older ones as one line.
+- No soft reserve for a locked run? The addon tells you when you walk in.
+- Practice runs: if somebody reserved an item, only they can roll. Officers have a Testing button with a checklist and a report.
+- The old window is still there: /uncapped old
+
 ## 0.15.1 (test version), Dec 27, 2026
 - Always on: works right after installing, on every character in the guild and at any level. Before, it stayed asleep until your first dungeon or raid at 60, so nobody's raids showed up. You can still turn it off per character in the Me tab.
 - Fix: logging in on a character outside the guild no longer deletes the raids and lists the guild shared with you.
