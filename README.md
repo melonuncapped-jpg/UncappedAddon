@@ -23,6 +23,7 @@ The guild addon of **Uncapped** (World of Warcraft: Forever).
 - **Sharing:** your class, level, gear, enchants, professions, durability, raid lockouts, dungeon and raid boss kills, and the weekly dungeon quest go to guild members who have this addon. In a raid it also shares trades and disenchants of rare and better items.
 - **SR tab:** the soft reserve list from uncapped.win. An officer pastes it once, everyone gets it.
 - **Finished guild raids** (bosses, who was there, loot, trades) go to guild members who have this addon.
+- **Boss news:** when a guild raid kills a boss, everyone else with the addon gets one line in their own chat, with the drops as links. You can turn it off in the Me tab.
 - **Guild tab:** shows everyone's professions, item level and weekly dungeon quest, and marks enchanters. Point at a name to see their boss kills.
 - **Practice run:** a dungeon with a practice list from uncapped.win and only guild members in the group. It is recorded like a raid, with names, and officers can open rolls in the Rolls tab. Everyone gets a small window with Roll and Pass. Lose the roll on your reserve and you see how many points you have on it for the next run.
 - It starts on a character at level 60, in its first dungeon or raid. It tells you in chat when it does.

@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.10.0 (test version), Dec 26, 2026
+- Boss news: when a guild raid kills a boss, you see it in your chat with the raid, the time, the pull and the epic drops as links. Also when you are not in that raid. Turn it off in the Me tab.
+- Includes everything from 0.9.0, which was never released on its own.
+
 ## 0.9.0 (test version), Dec 26, 2026
 - New Runs tab: every raid and dungeon in one list with result, time, deaths, group and date. Buttons for all, raids or dungeons.
 - Click a run and it opens in its own window. Names are in class colors, items have icons and tooltips, shift-click links them in chat.
