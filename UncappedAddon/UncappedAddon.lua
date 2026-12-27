@@ -814,7 +814,7 @@ function onList(kind, who, rest)
     same[id] = same[id] or {}; same[id][who] = made .. ":" .. sum; refresh()
     local mine = db.lists[id]
     if mine and mine.made == made and mine.sum ~= sum and not warned[who .. id] then warned[who .. id] = true; say("|cffff4040WARNING:|r " .. who .. " has a soft reserve list that was changed. Theirs: " .. sum .. ", yours: " .. mine.sum .. ". Compare with uncapped.win.") end
-    if (not mine or mine.made < made) and (asked[id] or 0) < GetTime() - 60 then
+    if (not mine or mine.made < made) and (asked[id] or -999) < GetTime() - 60 then
       asked[id] = GetTime(); C_Timer.After(math.random(1, 8), function() local m, p = db.lists[id], incoming[id]; if (not m or m.made < made) and not (p and GetTime() - p.at < 10) then send("GUILD", "Q;" .. id .. ";" .. made) end end)
     elseif mine and mine.made > made then C_Timer.After(math.random(2, 15), function() announce(db.lists[id]) end) end
   elseif kind == "Q" then
