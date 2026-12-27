@@ -1,6 +1,10 @@
 # Changelog
 
-## 0.16.1 (test version), Dec 27, 2026
+## 0.17.0 (test version), Dec 27, 2026
+- Do I have it? Your BiS list and item tooltips show if you wear an item or have it in your bags or bank. None of this is shared with anyone.
+- People you ran with (Me tab): everyone from your dungeons. Mark them cool or avoid, write a note, and get a line in your chat when you group with them again. Only you see it.
+- Search shows which crafters haven't shared their recipes yet, and why. When it finds a recipe, it also lists people with the same profession who might know it.
+- Recipes show the picture of the item they make.
 - Fix: recipes whose name the game had not loaded yet could not be found in the search.
 - One chat line when your recipes were read: "read 142 Tailoring recipes".
 - Chat lines start with [Uncapped Addon], like other addons do.

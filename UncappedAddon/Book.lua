@@ -73,6 +73,14 @@ function T.recipeName(id)
   if not n and not requested[id] then requested[id] = true; call(C_Spell and C_Spell.RequestLoadSpellData, id) end
   names[id] = n; return n
 end
+-- the picture of what it makes. The spell itself often only has a plain one
+local icons = {}
+function T.recipeIcon(id)
+  if icons[id] then return icons[id] end; local U, pic = C_TradeSkillUI, nil
+  if U then local link = call(U.GetRecipeItemLink, id); local it = type(link) == "string" and tonumber(link:match("item:(%d+)")); if it then pic = call(C_Item.GetItemIconByID, it) end
+    if not pic then local r = call(U.GetRecipeInfo, id); if type(r) == "table" and not isSecret(r.icon) and r.icon and r.icon ~= 0 then pic = r.icon end end end
+  if pic then icons[id] = pic end; return pic or spellIcon(id)
+end
 function T.nameless() local n = 0; for id in pairs(T.makers()) do if not T.recipeName(id) then n = n + 1 end end; return n end
 function T.skill(n, p) local x = C.db().recipes[n .. "/" .. p]; return x and x.r or 0 end
 -- recipes whose name has the text in it: best match first
@@ -102,7 +110,7 @@ function T.readRecipes()
   local ids, p, rank, how, seen = {}, nil, 0, "none", "no profession"
   local U = C_TradeSkillUI
   if U and U.GetAllRecipeIDs and U.GetRecipeInfo then
-    how = "new"; if yes(U.IsTradeSkillLinked) or yes(U.IsTradeSkillGuild) or yes(U.IsTradeSkillGuildMember) or yes(U.IsNPCCrafting) then return end                  -- somebody else's list
+    how = "new"; if yes(U.IsTradeSkillLinked) or yes(U.IsTradeSkillGuild) or yes(U.IsTradeSkillGuildMember) or yes(U.IsNPCCrafting) then C.save("Recipes in my profession window", "empty", "somebody else's list" .. (yes(U.IsTradeSkillLinked) and ", linked" or "") .. (yes(U.IsTradeSkillGuild) and ", guild" or "") .. (yes(U.IsNPCCrafting) and ", npc" or "")); return end                  -- somebody else's list
     local info = call(U.GetBaseProfessionInfo); if type(info) == "table" then p = PROF[info.professionID] or PROF[info.parentProfessionID or 0] or BYNAME[info.professionName or ""] or BYNAME[info.parentProfessionName or ""]; rank = info.skillLevel or 0; seen = tostring(info.professionName) .. " " .. tostring(info.professionID) end
     local child = call(U.GetChildProfessionInfo); if type(child) == "table" then p = p or PROF[child.professionID] or PROF[child.parentProfessionID or 0] or BYNAME[child.professionName or ""] or BYNAME[child.parentProfessionName or ""]; rank = math.max(rank, child.skillLevel or 0) end
     for _, id in ipairs(call(U.GetAllRecipeIDs) or {}) do local r = call(U.GetRecipeInfo, id); if type(r) == "table" and not isSecret(r.learned) and r.learned then ids[#ids + 1] = id; if not isSecret(r.name) and type(r.name) == "string" then names[id] = r.name end; local left = call(U.GetRecipeCooldown, id); keepCooldown(id, type(left) == "number" and left or 0) end end
@@ -116,6 +124,8 @@ function T.readRecipes()
     for i = 1, call(GetNumCrafts) or 0 do local link = call(GetCraftRecipeLink, i); local id = type(link) == "string" and tonumber(link:match("enchant:(%d+)")); if id then ids[#ids + 1] = id end end
   end
   C.save("Recipes in my profession window", #ids > 0 and "ok" or "empty", #ids .. " known, " .. seen .. ", way: " .. how .. ", without a name: " .. T.nameless())
+  -- the list can be late: look again a few times while the window is open
+  if #ids == 0 and (T.tries or 0) < 5 then T.tries = (T.tries or 0) + 1; C_Timer.After(2, function() pcall(T.readRecipes) end) elseif #ids > 0 then T.tries = 0 end
   if p and rank == 0 then for _, j in ipairs(T.jobsOf(C.me())) do if j[1] == LETTER[p] then rank = j[2] or 0 end end end
   keepRecipes(p, rank, ids); C.refresh()
 end
@@ -159,7 +169,7 @@ local function onTooltip(tip, data)
   local db = C.db(); if not db or db.map.notip or not db.bis or not C.active() then return end
   local id = type(data) == "table" and data.id or nil; if not id and tip.GetItem then local _, link = tip:GetItem(); if link and not isSecret(link) then id = tonumber(link:match("item:(%d+)")) end end; if not id or isSecret(id) then return end
   local by, _, mine = T.bisLine(id); if not by then return end
-  if mine then tip:AddLine(GOLD .. TIER[mine] .. " for you|r") end
+  if mine then tip:AddLine(GOLD .. TIER[mine] .. " for you|r") end; local got = T.haveText and T.haveText(id); if got then tip:AddLine(GOOD .. "You have it: |r" .. WHITE .. got .. "|r") end
   if #by.b > 0 then tip:AddLine(ACCENT .. "BiS: |r" .. WHITE .. table.concat(by.b, ", ") .. "|r", 1, 1, 1, true) end; if #by.s > 0 then tip:AddLine(GRAY .. "Strong: " .. table.concat(by.s, ", ") .. "|r", 1, 1, 1, true) end
 end
 if TooltipDataProcessor and TooltipDataProcessor.AddTooltipPostCall and Enum and Enum.TooltipDataType then pcall(TooltipDataProcessor.AddTooltipPostCall, Enum.TooltipDataType.Item, function(tip, data) if tip == GameTooltip or tip == ItemRefTooltip then pcall(onTooltip, tip, data) end end)
@@ -249,4 +259,5 @@ for _, e in ipairs({"TRADE_SKILL_SHOW", "TRADE_SKILL_LIST_UPDATE", "TRADE_SKILL_
 f:SetScript("OnEvent", function(_, event) if not C.db() then return end
   if event == "GUILD_ROSTER_UPDATE" then if T.ui and T.ui.shown and T.ui.shown() then rosterAt = math.min(rosterAt, GetTime() - 8) end; return end
   if event == "SPELL_DATA_LOAD_RESULT" then if next(requested) and T.ui and T.ui.shown and T.ui.shown() then C.refresh() end; return end
+  if event == "TRADE_SKILL_SHOW" then T.tries = 0 end
   if soon then return end; soon = true; C_Timer.After(1.5, function() soon = false; local ok, err = pcall(T.readRecipes); if not ok then C.save("Recipes in my profession window", "error", C.clean(err)) end end) end)

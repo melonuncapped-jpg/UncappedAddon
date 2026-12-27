@@ -22,6 +22,8 @@ The guild addon of **Uncapped** (World of Warcraft: Forever).
 - **Raids:** saves bosses, pulls, who was in the raid, drops, and who each item was handed to (trades and disenchants).
   Your file also keeps /roll results, greens and blues, and the loot method. Those are not shared in game.
 - **Dungeons** (Me tab): saves the same: bosses, loot, rolls and who was in the group. This stays on your PC. It is never shared in game, and the website doesn't read it (only practice runs, and those are guild groups).
+- **Do I have it?** The addon looks in your gear, bags and bank for items on the BiS list, and tells you on the item and in your BiS list. None of this is shared: not with the guild, not with officers, not with the website. For the bank it remembers the rare and better items from your last visit, on your PC.
+- **People you ran with** (Me tab): the names of everyone in your dungeons. You can mark them cool or avoid and write a note, and you get a line in your own chat when you group with them again. Only on your PC, nobody else can see it.
 - **Runs:** every raid in the Runs tab, your own dungeons in the Me tab. Click one to see all of it: each boss with its loot, rolls and who has the item now, the group in class colors, damage and healing. Point at an item for its tooltip, shift-click to link it.
 - **Your numbers:** damage, healing and deaths per boss from the game's own meter. They stay on your PC.
 - **Sharing:** your class, spec, level, gear, enchants, professions, the recipes you know, durability, raid lockouts, dungeon and raid boss kills, and the weekly dungeon quest go to guild members who have this addon. In a raid it also shares trades and disenchants of rare and better items.

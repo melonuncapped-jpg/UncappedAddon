@@ -214,7 +214,7 @@ function P.person(n)
   return parts
 end
 function P.recipes(n, letter)
-  local rows = {}; for id, m in pairs(T.makers()) do if m.p == letter then for _, x in ipairs(m) do if x == n then local name = T.recipeName(id); if name then rows[#rows + 1] = {name = name, icon = T.spellIcon(id), cells = {WHITE .. name .. "|r", "", GRAY .. #m .. (#m == 1 and " person" or " people") .. "|r"}, r = GRAY .. #m .. (#m == 1 and " person" or " people") .. "|r", click = function() U.ask(name) end} end end end end end
+  local rows = {}; for id, m in pairs(T.makers()) do if m.p == letter then for _, x in ipairs(m) do if x == n then local name = T.recipeName(id); if name then rows[#rows + 1] = {name = name, icon = T.recipeIcon(id), cells = {WHITE .. name .. "|r", "", GRAY .. #m .. (#m == 1 and " person" or " people") .. "|r"}, r = GRAY .. #m .. (#m == 1 and " person" or " people") .. "|r", click = function() U.ask(name) end} end end end end end
   table.sort(rows, function(a, b) return a.name < b.name end); return {{t = "hero", title = T.LETTER[letter], sub = n .. ", " .. #rows .. " recipes"}, {t = "list", rows = rows}}
 end
 
@@ -230,10 +230,11 @@ local MCOLS = {{"", w = 24}, {"Who", w = 180}, {"Where", w = 270}, {"Skill", w =
 local function crafterRows(id, p) local o = {}
   for _, x in ipairs(T.crafters(id)) do local skill, me = T.skill(x.n, p), x.n == C.me(); local g = T.roster()[x.n]; o[#o + 1] = {dot = x.on and true or false, name = C.classed(x.n, g and g.c or C.classOf(x.n)), sub = me and "That's you" or x.on and "Online" .. (x.zone and ", " .. x.zone or "") or x.ago and "Last seen " .. T.ago(x.ago) .. " ago" or "Offline", btn = x.on and not me and {"Whisper", function() whisper(x.raw) end} or nil, r = not x.on and GRAY .. "Offline|r" or nil,
     cells = {"", C.classed(x.n, g and g.c or C.classOf(x.n)), x.on and WHITE .. (x.zone or "online") .. "|r" or GRAY .. (x.ago and "last seen " .. T.ago(x.ago) .. " ago" or "offline") .. "|r", WHITE .. (skill > 0 and skill or "") .. "|r", me and GRAY .. "you|r" or x.on and ACCENT .. "whisper|r" or GRAY .. "offline|r"}} end; return o end
-local function bisRow(x, spec) local n = T.name(x.id); local where = x.place[1] .. (x.place[2] ~= "" and ", " .. x.place[2] or ""); return {icon = T.itemIcon(x.id), name = n and item(x.id, n) or GRAY .. "item " .. x.id .. "|r", sub = where, r = GRAY .. x.slot .. "|r", link = "item:" .. x.id, plain = true, click = n and function() U.ask(n) end or nil, cells = {GRAY .. x.slot .. "|r", n and item(x.id, n) or GRAY .. "item " .. x.id .. "|r", WHITE .. where .. "|r"}} end
+local function bisRow(x, spec) local n, got = T.name(x.id), T.haveText(x.id); local where = x.place[1] .. (x.place[2] ~= "" and ", " .. x.place[2] or ""); return {icon = T.itemIcon(x.id), name = n and item(x.id, n) or GRAY .. "item " .. x.id .. "|r", sub = where, r = GRAY .. x.slot .. "|r", rsub = got and GOOD .. got .. "|r" or nil, link = "item:" .. x.id, plain = true, click = n and function() U.ask(n) end or nil, cells = {GRAY .. x.slot .. "|r", n and item(x.id, n) or GRAY .. "item " .. x.id .. "|r", WHITE .. where .. "|r", got and GOOD .. got .. "|r" or ""}} end
 function P.bis(spec)
   local parts = {{t = "hero", title = spec, sub = "BiS list from " .. date("%b %d", T.bis().made) .. ", the same as on uncapped.win"}}
-  for _, k in ipairs({"b", "s", "p"}) do local rows = {}; for i, x in ipairs(T.bisFor(spec, k)) do rows[i] = bisRow(x) end; if #rows > 0 then parts[#parts + 1] = {t = "list", title = ({b = "BiS", s = "Strong", p = "Pre-raid"})[k], right = tostring(#rows), cols = {{"Slot", w = 90}, {"Item", w = 270}, {"From", w = 398}}, rows = rows} end end
+  local got, all = T.haveOf(spec); parts[2] = {t = "note", h = 26, note = "You have " .. got .. " of " .. all .. " BiS items. Only you can see that."}
+  for _, k in ipairs({"b", "s", "p"}) do local rows = {}; for i, x in ipairs(T.bisFor(spec, k)) do rows[i] = bisRow(x) end; if #rows > 0 then parts[#parts + 1] = {t = "list", title = ({b = "BiS", s = "Strong", p = "Pre-raid"})[k], right = tostring(#rows), cols = {{"Slot", w = 90}, {"Item", w = 270}, {"From", w = 288}, {"You", w = 110, right = true}}, rows = rows} end end
   return parts
 end
 function P.search(t)
@@ -241,9 +242,9 @@ function P.search(t)
   local rec = T.recipes(t); local top = rec[1]
   if top then
     local people = crafterRows(top.id, top.m.p); local on = 0; for _, r in ipairs(people) do if r.dot then on = on + 1 end end
-    parts[1] = {t = "hero", title = top.n, icon = T.spellIcon(top.id), sub = #people .. (#people == 1 and " person" or " people") .. " can do this. " .. (on == 0 and "Nobody is" or on == 1 and "1 is" or on .. " are") .. " online."}; parts[2] = {t = "list", cols = MCOLS, rows = people}
+    parts[1] = {t = "hero", title = top.n, icon = T.recipeIcon(top.id), sub = #people .. (#people == 1 and " person" or " people") .. " can do this. " .. (on == 0 and "Nobody is" or on == 1 and "1 is" or on .. " are") .. " online."}; parts[2] = {t = "list", cols = MCOLS, rows = people}; local maybe = P.silent(4, top.m.p); if maybe then parts[3] = maybe end
     local also = {}; local miss = T.without(top.id, top.m.p); if #miss > 0 then also[1] = {name = "Still need the recipe", sub = T.LETTER[top.m.p], r = WHITE .. #miss .. (#miss == 1 and " person|r" or " people|r"), tip = miss, plain = true, cells = {WHITE .. "Still need the recipe|r", GRAY .. T.LETTER[top.m.p] .. "|r", WHITE .. table.concat(miss, ", ", 1, math.min(3, #miss)) .. (#miss > 3 and " +" .. #miss - 3 or "") .. "|r"}} end
-    for i = 2, math.min(#rec, 9) do local r = rec[i]; also[#also + 1] = {name = r.n, icon = T.spellIcon(r.id), r = GRAY .. #r.m .. (#r.m == 1 and " person|r" or " people|r"), click = function() U.ask(r.n) end, cells = {WHITE .. r.n .. "|r", GRAY .. T.LETTER[r.m.p] .. "|r", GRAY .. #r.m .. (#r.m == 1 and " person|r" or " people|r")}} end
+    for i = 2, math.min(#rec, 9) do local r = rec[i]; also[#also + 1] = {name = r.n, icon = T.recipeIcon(r.id), r = GRAY .. #r.m .. (#r.m == 1 and " person|r" or " people|r"), click = function() U.ask(r.n) end, cells = {WHITE .. r.n .. "|r", GRAY .. T.LETTER[r.m.p] .. "|r", GRAY .. #r.m .. (#r.m == 1 and " person|r" or " people|r")}} end
     if #also > 0 then parts[#parts + 1] = {t = "list", title = #rec > 1 and "Also found" or "Recipe", right = #rec > 9 and #rec - 9 .. " more, type a bit more" or nil, rows = also} end
   end
   local g, who, names = T.roster(), {}, {}; for n in pairs(g) do names[n] = true end; for n in pairs(C.db().mates) do names[n] = true end; for n in pairs(names) do if n:lower():find(low, 1, true) then who[#who + 1] = personRow(n, g) end end
@@ -253,17 +254,20 @@ function P.search(t)
   if #specs > 0 then table.insert(parts, #who > 0 and 2 or 1, {t = "list", title = "BiS lists", rows = specs}) end
   local items, worn = {}, {}; local b = T.bis()
   for id in pairs(b and b.items or {}) do local n = T.name(id); if n and n:lower():find(low, 1, true) then local by, x, mine = T.bisLine(id); local text = (#by.b > 0 and "BiS for " .. table.concat(by.b, ", ") or "") .. (#by.b > 0 and #by.s > 0 and ". " or "") .. (#by.s > 0 and "Strong for " .. table.concat(by.s, ", ") or "") .. (#by.b + #by.s == 0 and "Pre-raid for " .. table.concat(by.p, ", ") or "")
+    local got = T.haveText(id); if got then text = GOOD .. "You have it, " .. got .. ".|r " .. text end
     items[#items + 1] = {n = n, icon = T.itemIcon(id), name = item(id, n), sub = text, r = mine and GOLD .. T.TIER[mine] .. " for you|r" or GRAY .. (x.place[2] ~= "" and x.place[2] or x.place[1]) .. "|r", rsub = mine and x.place[2] or x.place[2] ~= "" and x.place[1] or nil, link = "item:" .. id, tip = nil, cells = {item(id, n), WHITE .. (x.place[2] ~= "" and x.place[2] or x.place[1]) .. "|r", (mine and GOLD or WHITE) .. text .. "|r"}} end end
   table.sort(items, function(a, c) return a.n < c.n end); while #items > 12 do table.remove(items) end; if #items > 0 then parts[#parts + 1] = {t = "list", title = "BiS list", right = "from " .. date("%b %d", b.made), cols = {{"Item", w = 230}, {"From", w = 160}, {"Good for", w = 368}}, rows = items} end
   local me, wear = C.me(), {}; for n, c in pairs(C.db().mates) do wear[n] = c end; if me then wear[me] = C.unpackCard(C.myCard()) end
   for n, c in pairs(wear) do for id in (c.ge or ""):gmatch("%d+:(%d+)") do local name = T.name(tonumber(id)); if name and name:lower():find(low, 1, true) then worn[#worn + 1] = {n = n, icon = T.itemIcon(tonumber(id)), name = item(id, name), r = C.classed(n, c.c), rsub = n == me and "you, worn now" or "worn now", link = "item:" .. id, cells = {item(id, name), C.classed(n, c.c), GRAY .. "worn now|r"}} end end end
   table.sort(worn, function(a, c) return a.n < c.n end); while #worn > 10 do table.remove(worn) end; if #worn > 0 then parts[#parts + 1] = {t = "list", title = "Who wears it", rows = worn} end
+  local met = T.metList(t); if #met > 0 then parts[#parts + 1] = P.metRows(met, 6, "People you ran with") end
   local f = P.found(t, 15); if f then parts[#parts + 1] = f end
   if #parts > 0 and not top then
     local many, n2 = {}, 0; for key in pairs(C.db().recipes) do local n = key:match("^(.*)/"); if not many[n] then many[n] = true; n2 = n2 + 1 end end
     parts[#parts + 1] = {t = "note", h = 60, note = "Nobody is known to make \"" .. t .. "\". " .. (n2 == 0 and "Nobody has shared recipes yet" or n2 == 1 and "1 person has shared recipes so far" or n2 .. " people have shared recipes so far") .. ". It happens by itself when they open their profession window once with version 0.16 or newer." .. (b and "" or "\nNo BiS list yet. An officer copies it from uncapped.win and pastes it in this search box.")}
   end
   if #parts == 0 then parts[1] = {t = "note", h = 80, note = "Nothing found for \"" .. t .. "\"." .. (next(C.db().recipes) and "" or "\nRecipes show up once people with the addon open their profession window.") .. (b and "" or "\nNo BiS list yet. An officer copies it from uncapped.win and pastes it in this search box.")} end
+  if not top and #who == 0 and #met == 0 then local s = P.silent(4); if s then parts[#parts + 1] = s end end
   return parts
 end
 
@@ -294,7 +298,7 @@ function P.runs()
   if l and not live and l.pull < C.now() - 6 * 3600 then l = nil end
   if l or live then
     local mine, ids, have, others = {}, {}, {}, {}; for id, who in pairs(l and l.sr or {}) do for _, n in ipairs(who) do have[n] = true; if n == me then ids[#ids + 1] = id; others[id] = #who - 1 end end end; table.sort(ids); local picked = 0; for _ in pairs(have) do picked = picked + 1 end
-    for i, id in ipairs(ids) do mine[i] = {EPIC .. (T.name(id) or "item " .. id) .. "|r", others[id], id}; if not T.name(id) then pcall(C_Item.RequestLoadItemDataByID, id) end end
+    for i, id in ipairs(ids) do mine[i] = {EPIC .. (T.name(id) or "item " .. id) .. "|r" .. (T.have(id) and GRAY .. "  you have it|r" or ""), others[id], id}; if not T.name(id) then pcall(C_Item.RequestLoadItemDataByID, id) end end
     local when = l and (date("%Y%m%d", l.pull) == date("%Y%m%d", C.now()) and "Tonight" or date2(l.pull)) .. ", " .. date("%I:%M %p", l.pull):gsub("^0", "") or ""
     local left = {"Your reserves", "Others on it", rows = {}}; for _, m in ipairs(mine) do left.rows[#left.rows + 1] = {cells = {m[1], m[2] == 0 and GOOD .. "only you|r" or WHITE .. m[2] .. "|r"}, link = "item:" .. m[3]} end; if #mine == 0 then left.rows[1] = {cells = {GRAY .. (l and "nothing reserved|r" or "no list loaded|r")}} end; left.rows[#left.rows + 1] = {cells = {ACCENT .. "see everyone|r"}, click = function() U.open(srPage) end}
     local ready = {"Ready check", "", rows = {}}; local function add2(a, b, fn, tip) ready.rows[#ready.rows + 1] = {cells = {WHITE .. a .. "|r", b}, click = fn, tip = tip} end
@@ -351,14 +355,53 @@ local function settings()
   if C.isOfficer(me) and T.behind() > 0 and not C.newer() then rows[#rows + 1] = {name = "Ask people to update", sub = T.behind() .. " have an older version", click = T.remind, cells = {WHITE .. "Ask people to update|r", GRAY .. T.behind() .. " have an older version|r", ACCENT .. "ask|r"}} end
   return {t = "list", rows = rows}
 end
+-- people from your dungeons, with your own mark and note. Only on this PC
+local function note(n, m)
+  local f = win.noteBox; if not f then
+    f = CreateFrame("Frame", "UncappedAddonNote", UIParent, "BackdropTemplate"); win.noteBox = f; f:SetSize(430, 78); f:SetPoint("CENTER", 0, 120); f:SetFrameStrata("DIALOG"); T.flat(f, 0.078, 0.071, 0.11, 0.98); tinsert(UISpecialFrames, "UncappedAddonNote")
+    f.t = text(f, "Regular", 12); f.t:SetPoint("TOPLEFT", 14, -12); local e = CreateFrame("EditBox", nil, f, "BackdropTemplate"); e:SetSize(402, 28); e:SetPoint("BOTTOM", 0, 14); T.flat(e, 0.169, 0.129, 0.251, 1); font(e, "Regular", 13); e:SetTextInsets(8, 8, 0, 0); e:SetAutoFocus(false); e:SetMaxLetters(80); f.e = e
+    e:SetScript("OnEscapePressed", function() f:Hide() end); e:SetScript("OnEnterPressed", function() local t = e:GetText():gsub("[|%c]", " "):gsub("^%s+", ""):gsub("%s+$", ""); f.m.note = t ~= "" and t or nil; f:Hide(); U.draw() end)
+  end
+  f.m = m; f.t:SetText(GRAY .. "Your note about |r" .. n .. GRAY .. ". Enter saves it. Only you see it.|r"); f.e:SetText(m.note or ""); f:Show(); f.e:SetFocus()
+end
+function P.metOne(n)
+  local m = T.met()[n]; if not m then return {{t = "note", note = n .. " is not in your list anymore."}} end
+  local function row(name, sub, r, fn) return {name = name, sub = sub, r = r, click = function() fn(); U.draw() end, plain = true, cells = {WHITE .. name .. "|r", GRAY .. sub .. "|r", r}} end; local on = GOOD .. "yes|r"
+  return {{t = "hero", title = C.classed(n, m.c), sub = m.k .. (m.k == 1 and " run" or " runs") .. " together, last " .. (m.w or "?") .. ", " .. date2(m.at) .. (m.g and ", guild" or "")}, {t = "list", title = "Only you see this", rows = {
+    row("Cool", "Would run with them again", m.mark == "good" and on or "", function() m.mark = m.mark ~= "good" and "good" or nil end), row("Avoid", "You get a line in your chat when you group with them", m.mark == "bad" and on or "", function() m.mark = m.mark ~= "bad" and "bad" or nil end),
+    row("Note", m.note or "Nothing written yet", ACCENT .. (m.note and "change|r" or "write|r"), function() note(n, m) end), row("Forget", "Takes them off your list", ACCENT .. "forget|r", function() T.met()[n] = nil; U.back() end)}}}
+end
+function P.metRows(l, few, title)
+  local rows = {}; for i = 1, math.min(few, #l) do local n, m = l[i].n, l[i].m; rows[i] = {name = C.classed(n, m.c), sub = m.note or (m.w or "") .. (m.g and ", guild" or ""), r = T.metWord(m), rsub = date2(m.at), click = function() U.open(function() return P.metOne(n) end) end, cells = {C.classed(n, m.c), T.metWord(m), WHITE .. (m.note or "") .. "|r", GRAY .. (m.w or "") .. "|r", GRAY .. date("%m/%d", m.at) .. "|r"}} end
+  if #l > few then rows[#rows + 1] = {name = ACCENT .. "See all|r", r = GRAY .. #l .. " people|r", click = function() U.open(function() return P.metAll() end) end, cells = {ACCENT .. "see all " .. #l .. "|r"}} end
+  return {t = "list", title = title, right = "only you see this", cols = {{"Who", w = 190}, {"Mark", w = 70}, {"Your note", w = 240}, {"Last run", w = 170}, {"Date", w = 88, right = true}}, rows = rows}
+end
+function P.metAll()
+  local l, marked, rest = T.metList(), {}, {}; for _, x in ipairs(l) do if x.m.mark or x.m.note then marked[#marked + 1] = x else rest[#rest + 1] = x end end
+  local parts = {{t = "hero", title = "People you ran with", sub = #l .. (#l == 1 and " person" or " people") .. " from your dungeons. Only on your PC, never shared."}}
+  if #marked > 0 then parts[#parts + 1] = P.metRows(marked, 5000, "Marked by you") end; if #rest > 0 then parts[#parts + 1] = P.metRows(rest, 5000, "Everyone else") end; if #l == 0 then parts[2] = {t = "note", note = "Nobody yet. Everyone in your next dungeon shows up here."} end; return parts
+end
+-- the two lists that are only yours
+function P.yours()
+  local _, full = T.specOf(C.me()); local rows, n = {}, #T.metList(); if full and T.bis() then local got, all = T.haveOf(full); rows[1] = {name = "Your BiS list", sub = full, r = WHITE .. got .. " of " .. all .. "|r", click = function() U.open(function() return P.bis(full) end) end, cells = {WHITE .. "Your BiS list|r", GRAY .. full .. "|r", GOLD .. got .. " of " .. all .. "|r"}} end
+  rows[#rows + 1] = {name = "People you ran with", sub = "Mark them cool or avoid, and write a note", r = WHITE .. n .. "|r", click = function() U.open(P.metAll) end, cells = {WHITE .. "People you ran with|r", GRAY .. "mark them cool or avoid, and write a note|r", GOLD .. n .. "|r"}}
+  return {t = "list", title = "Only you see this", rows = rows}
+end
+-- crafters whose recipes are not known yet, so a search can't find them
+function P.silent(few, letter)
+  local l, rows = T.silent(letter), {}; if #l == 0 then return end
+  for i = 1, math.min(few, #l) do local x = l[i]; rows[i] = {dot = x.on and true or false, name = C.classed(x.n, x.c), sub = x.job .. ", " .. x.why, plain = true, btn = x.on and x.n ~= C.me() and {"Whisper", function() whisper(x.raw or x.n) end} or nil, cells = {"", C.classed(x.n, x.c), WHITE .. x.job .. "|r", GRAY .. x.why .. "|r", x.on and x.n ~= C.me() and ACCENT .. "whisper|r" or ""}} end
+  if #l > few then rows[#rows + 1] = {name = ACCENT .. "See all|r", r = GRAY .. #l .. "|r", click = function() U.open(function() return {{t = "hero", title = "Recipes not shared yet", sub = "They need version 0.16 or newer, and have to open their profession window once."}, P.silent(5000, letter)} end) end, cells = {"", ACCENT .. "see all " .. #l .. "|r"}} end
+  return {t = "list", title = letter and "Might know it too" or "Recipes not shared yet", right = letter and "recipes not shared yet" or "the search can't find these", cols = {{"", w = 24}, {"Who", w = 180}, {"Profession", w = 140}, {"Why", w = 270}, {"", w = 144, right = true}}, rows = rows}
+end
 function P.about()
-  local rows = {}; for _, x in ipairs({{"The guild gets", "class, spec, level, gear, enchants, professions, recipes you know, durability, raid lockouts, boss kills, weekly quest, and finished guild raids"}, {"Your raid gets", "potions and runes you used on a boss, and if your weapon had an oil or stone"}, {"Only on your PC", "your dungeons, crafting cooldowns, damage, healing and deaths. They are never sent"}, {"Officers see", "who has a flask and food before a pull, in guild raids. Everybody else sees only themselves"}, {"Never", "whispers, gold, chat. It doesn't click, trade or write in chat for you"}, {"The website gets", "only what an officer uploads by hand: bosses, who was there, drops and who has them"}}) do rows[#rows + 1] = {t = "hero", title = x[1]}; rows[#rows] = {t = "note", h = 44, note = WHITE .. x[1] .. ": |r" .. GRAY .. x[2] .. ".|r"} end
+  local rows = {}; for _, x in ipairs({{"The guild gets", "class, spec, level, gear, enchants, professions, recipes you know, durability, raid lockouts, boss kills, weekly quest, and finished guild raids"}, {"Your raid gets", "potions and runes you used on a boss, and if your weapon had an oil or stone"}, {"Only on your PC", "your dungeons, crafting cooldowns, damage, healing and deaths. They are never sent"}, {"Your bags and bank", "the addon looks if you already have an item from the BiS list. None of it is shared: not with the guild, not with officers, not with the website"}, {"People you ran with", "names from your dungeons, and your cool, avoid and notes. Only on your PC. Nobody else can see them"}, {"Officers see", "who has a flask and food before a pull, in guild raids. Everybody else sees only themselves"}, {"Never", "whispers, gold, chat. It doesn't click, trade or write in chat for you"}, {"The website gets", "only what an officer uploads by hand: bosses, who was there, drops and who has them"}}) do rows[#rows + 1] = {t = "hero", title = x[1]}; rows[#rows] = {t = "note", h = 44, note = WHITE .. x[1] .. ": |r" .. GRAY .. x[2] .. ".|r"} end
   table.insert(rows, 1, {t = "hero", title = "What it saves and shares", sub = "Version " .. C.VERSION}); return rows
 end
 function P.me()
   local me, w = C.me(), T.week(); local name, best = T.fastest(); local c = C.unpackCard(C.myCard()); local cds, rows, side = T.cooldowns(), {}, {"Cooldowns", "", rows = {}}
   local function add2(a, b) side.rows[#side.rows + 1] = {cells = {WHITE .. a .. "|r", b}} end
-  for _, x in ipairs(cds) do rows[#rows + 1] = {name = x.name, icon = T.spellIcon(x.id), r = x.ready and GOOD .. "Ready|r" or WHITE .. T.wait(x.left) .. "|r"}; add2(x.name, x.ready and GOOD .. "ready|r" or WHITE .. T.wait(x.left) .. "|r") end
+  for _, x in ipairs(cds) do rows[#rows + 1] = {name = x.name, icon = T.recipeIcon(x.id), r = x.ready and GOOD .. "Ready|r" or WHITE .. T.wait(x.left) .. "|r"}; add2(x.name, x.ready and GOOD .. "ready|r" or WHITE .. T.wait(x.left) .. "|r") end
   local quest = C.weekText(c); local q2 = quest == "done" and GOOD .. "done|r" or quest and GOLD .. quest:gsub("/", " of ") .. "|r" or GRAY .. "not picked up|r"; add2("Weekly dungeon quest", q2)
   local locks = {}; for i = 1, GetNumSavedInstances() or 0 do local n, _, reset, _, locked, _, _, raid, _, _, bosses, done = GetSavedInstanceInfo(i); if not C.isSecret(n) and raid and locked and (reset or 0) > 0 then locks[#locks + 1] = {n, (done or 0) .. "/" .. (bosses or 0), reset}; add2(n:gsub(" Summit", ""):gsub(" Deeps", "") .. " lockout " .. (done or 0) .. "/" .. (bosses or 0), WHITE .. T.wait(reset) .. "|r") end end
   add2("Lowest durability", ((tonumber(c.du) or 100) < 40 and WARN or WHITE) .. (c.du or "?") .. "%|r")
@@ -368,6 +411,7 @@ function P.me()
   local set = settings(); local parts = {{t = "hero", title = me or "?", sub = "Your runs and cooldowns stay on your PC."}, {t = "nums", nums = nums, pair = {left, side}}, {t = "list", plain = true, title = "Cooldowns", rows = rows}}
   if #cds == 0 then parts[#parts + 1] = {t = "note", h = 26, note = "Crafting cooldowns show up after you open your profession window once."} end
   local list = runList(false, 5); parts[#parts + 1] = #list.rows > 0 and list or {t = "note", h = 28, note = "No dungeons yet. Walk into one and it starts by itself."}
+  parts[#parts + 1] = P.yours()
   if simple() then parts[#parts + 1] = {t = "list", rows = {{name = "Settings", click = function() U.open(function() return {{t = "hero", title = "Settings", sub = "Uncapped Addon " .. C.VERSION}, settings()} end) end}}} else set.title = "Settings"; set.cols = {{"", w = 210}, {"", w = 390}, {"", w = 158, right = true}}; parts[#parts + 1] = set end
   return parts
 end
