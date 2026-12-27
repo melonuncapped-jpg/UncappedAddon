@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.18.1 (test version), Dec 27, 2026
+- The version you have is always in the window: next to the logo (Simple) or at the bottom (Terminal). It turns red when a newer one is out, click it for the link.
+- A person's page shows which version they have.
+
 ## 0.18.0 (test version), Dec 27, 2026
 - Guild ranks in the Guild tab, in the search and on a person's page. Buttons on top show one rank at a time.
 

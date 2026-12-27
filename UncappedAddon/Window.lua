@@ -223,6 +223,7 @@ function P.person(n)
   local lock = {}; for name, k in (c.lo or ""):gmatch("([^:,]+):([%d/]+)") do lock[#lock + 1] = {name = name, r = k, cells = {WHITE .. name .. "|r", "", WHITE .. k .. "|r"}} end; if #lock > 0 then parts[#parts + 1] = {t = "list", title = "Saved to", rows = lock} end
   local items = gear(c); if #items > 0 then parts[#parts + 1] = {t = "list", title = "Gear", right = c.me and tonumber(c.me) > 0 and c.me .. " enchants missing" or "all enchanted", rows = items} end
   local f = P.found(n, 12); if f then parts[#parts + 1] = f end
+  if c.v then local cv = c.tv or c.v; parts[#parts + 1] = {t = "note", h = 26, note = "Addon version " .. cv .. (T.verNum(cv) < T.verNum(C.VERSION) and " (older than yours)" or T.verNum(cv) > T.verNum(C.VERSION) and " (newer than yours)" or "")} end
   if not c.v and #jobs == 0 then parts[#parts + 1] = {t = "note", note = "Doesn't have the addon yet, so there is not much to see here."} end
   return parts
 end
@@ -439,8 +440,10 @@ function U.chrome()
   if win.look ~= s then win.look = s; box:ClearAllPoints(); font(box, s and "Regular" or "term", s and 14.5 or 13); font(win.hint, s and "Regular" or "term", s and 14.5 or 13)
     if s then box:SetPoint("TOPLEFT", win, "TOPLEFT", 128, -56); box:SetSize(500, 38) else box:SetPoint("TOPLEFT", win, "TOPLEFT", 368, -9); box:SetSize(344, 24) end; put(win.hint, box, 0, s and 11 or 5, 330, 18) end
   local typing = box:HasFocus(); win.hint:SetShown(box:GetText() == "" and not typing); A.ring.show(typing); if typing then A.ring.set(88, 54, 584, 42, 13); A.ring.color({0.56, 0.357, 0.84}) end; A.field.set(90, 56, 580, 38, 11); A.field.color(FIELD); A.esc:SetShown(q ~= nil)
+  local v = win.ver; local new = C.newer(); font(v.t, s and "Regular" or "term", s and 11.5 or 12); v.t:SetText(new and WARN .. new .. " is out" .. (s and "" or ", you have " .. C.VERSION) .. "|r" or GRAY .. "v" .. C.VERSION .. "|r"); v:ClearAllPoints(); v.t:ClearAllPoints()
+  if s then v:SetPoint("TOPLEFT", win, "TOPLEFT", 46, -11); v.t:SetPoint("LEFT") else v:SetPoint("TOPLEFT", win, "TOPLEFT", W - 246, -(H - 24)); v.t:SetPoint("RIGHT") end
   local officer = C.isOfficer(C.me()); win.testS:SetShown(officer and s); win.testT:SetShown(officer and not s)
-  local a, b = online(); Z.foot:SetText(GRAY .. (q and "Esc clears. Click a line to open it." or #stack > 0 and "Click back, or press a tab." or tab == "guild" and a .. " of " .. b .. " online. Click a column to sort, a name to open it." or tab == "runs" and "Click a raid for bosses, rolls, deaths and damage." or "Click the logo to switch to Simple.") .. (C.newer() and "   " .. WARN .. "Version " .. C.newer() .. " is out|r" or "") .. "|r")
+  local a, b = online(); Z.foot:SetText(GRAY .. (q and "Esc clears. Click a line to open it." or #stack > 0 and "Click back, or press a tab." or tab == "guild" and a .. " of " .. b .. " online. Click a column to sort, a name to open it." or tab == "runs" and "Click a raid for bosses, rolls, deaths and damage." or "Click the logo to switch to Simple.") .. "|r")
 end
 function U.switch() C.db().map.look = simple() and "term" or nil; off = 0; U.draw() end
 local function typed(t)
@@ -465,6 +468,8 @@ local function build()
   local wait = false; box:SetScript("OnTextChanged", function(self, user) if not user or wait then return end; wait = true; C_Timer.After(0.25, function() wait = false; typed(self:GetText() or "") end) end)
   local logo = CreateFrame("Button", nil, win); logo:SetFrameLevel(win:GetFrameLevel() + 9); logo:SetSize(26, 26); logo:SetPoint("TOPLEFT", win, "TOPLEFT", 12, -8); local lt = logo:CreateTexture(nil, "ARTWORK"); lt:SetTexture(PATH .. "icon.tga"); lt:SetAllPoints(); local lh = logo:CreateTexture(nil, "HIGHLIGHT"); lh:SetTexture(PATH .. "icon.tga"); lh:SetAllPoints(); lh:SetBlendMode("ADD"); lh:SetAlpha(0.35); logo:SetScript("OnClick", U.switch)
   logo:SetScript("OnEnter", function() GameTooltip:SetOwner(logo, "ANCHOR_LEFT"); GameTooltip:ClearLines(); GameTooltip:AddLine(ACCENT .. "Switch to " .. (simple() and "Terminal" or "Simple") .. "|r"); GameTooltip:AddLine(GRAY .. "Same pages, other look|r"); GameTooltip:Show() end); logo:SetScript("OnLeave", function() GameTooltip:Hide() end)
+  local ver = CreateFrame("Button", nil, win); win.ver = ver; ver:SetFrameLevel(win:GetFrameLevel() + 9); ver:SetSize(160, 20); ver.t = text(ver, "Regular", 11.5); ver:SetScript("OnClick", function() if C.newer() then T.link() end end)
+  ver:SetScript("OnEnter", function() GameTooltip:SetOwner(ver, "ANCHOR_LEFT"); GameTooltip:ClearLines(); GameTooltip:AddLine(ACCENT .. "You have version " .. C.VERSION .. "|r"); GameTooltip:AddLine(C.newer() and WARN .. C.newer() .. " is out. Click for the link|r" or GRAY .. "Nobody in the guild has shown a newer one|r"); GameTooltip:Show() end); ver:SetScript("OnLeave", function() GameTooltip:Hide() end)
   local function testing() if #stack > 0 and stack[#stack].test then return end; q, stack = nil, {}; box:SetText(""); box:ClearFocus(); U.open(P.testing); stack[#stack].test = true end
   local ts = button(in2, 11.5, testing); ts.fn = testing; ts:SetFrameLevel(win:GetFrameLevel() + 9); ts.label("Testing", 74); ts:SetPoint("TOPRIGHT", win, "TOPRIGHT", -44, -15); win.testS = ts
   local tt = CreateFrame("Button", nil, z); tt:SetFrameLevel(win:GetFrameLevel() + 9); put(tt, z, W - 80, H - 24, 72, 20); local tx = text(tt, "term", 13, "RIGHT"); tx:SetPoint("RIGHT"); tx:SetText(ACCENT .. "testing|r"); tt:SetScript("OnClick", testing); win.testT = tt
