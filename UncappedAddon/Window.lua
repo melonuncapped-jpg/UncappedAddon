@@ -91,6 +91,10 @@ function paint.night(f, d, w, h)
   f.m:SetText("|cffb5a8d0" .. d.mineTitle .. "|r"); put(f.m, f, 18, 86, 300, 14); for i = 1, 3 do local x = d.mine[i]; f.x[i]:SetShown(x ~= nil); if x then f.x[i]:SetText(x[1]); put(f.x[i], f, 18, 84 + i * 18, w - 190, 17) end end
   f.btn:SetShown(d.btn ~= nil); if d.btn then f.btn.fn = d.btn[2]; f.btn.label(d.btn[1], 104, {0.925, 0.89, 0.984}, {0.153, 0.102, 0.251}); f.btn:ClearAllPoints(); f.btn:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -18, 16) end
 end
+-- a row of small buttons to pick from
+function make.pills(f) f.b = {}; for i = 1, 14 do f.b[i] = button(f, 11.5) end end
+function paint.pills(f, d) for i = 1, 14 do local b, p = f.b[i], d.pills[i]; b:SetShown(p ~= nil); if p then b.fn = p.fn; b.label(p.t, p.w, p.on and {0.353, 0.227, 0.6} or CARD, p.on and {1, 1, 1} or {0.72, 0.68, 0.82}); b:ClearAllPoints(); b:SetPoint("TOPLEFT", f, "TOPLEFT", p.x, -p.y) end end end
+local function layPills(p, w) local x, y = 0, 4; for _, b in ipairs(p.pills) do local n = 0; for _ in b.t:gmatch("[^\128-\191]") do n = n + 1 end; b.w = math.floor(n * 6.8 + 22); if x > 0 and x + b.w > w then x, y = 0, y + 31 end; b.x, b.y = x, y; x = x + b.w + 6 end; return y + 32 end
 function make.sline(f) f.bg = rounded(f); f.a, f.r = text(f, "Regular", 12), text(f, "Regular", 12, "RIGHT"); f.light = function(on) f.bg.color(on and HOVER or CARD) end end
 function paint.sline(f, d, w, h) f.bg.set(0, 0, w, h, 10, d.first or false, d.last or false); f.bg.color(CARD); f.a:SetText(d.a or ""); f.r:SetText(d.r or ""); local r = d.r and d.r ~= "" and (d.wide or 235) or 0; put(f.a, f, 12, h / 2 - 8, w - 28 - r, 16); put(f.r, f, w - 12 - r, h / 2 - 8, r, 16) end
 function make.note(f) f.a = text(f, "Regular", 12.5); f.a:SetWordWrap(true); f.a:SetJustifyV("TOP") end
@@ -118,6 +122,7 @@ local function drawSimple(parts)
     if p.t == "back" then add("back", X, y, w, 28, {click = U.back}); y = y + 28
     elseif p.t == "hero" then add("hero", X, y, w, 66, p); y = y + 68
     elseif p.t == "nums" then add("nums", X, y, w, 54, p); y = y + 58
+    elseif p.t == "pills" then local h = layPills(p, w); add("pills", X, y, w, h, p); y = y + h
     elseif p.t == "note" then add("note", X, y, w, p.h or 40, p); y = y + (p.h or 40)
     elseif p.t == "night" then local h = p.btn and #p.mine < 2 and 134 or 98 + math.max(1, math.min(3, #p.mine)) * 18 + 14; add("night", X, y + 6, w, h, p); y = y + h + 12
     elseif p.t == "list" and not p.term then
@@ -139,6 +144,7 @@ local function drawTerm(parts)
   for _, p in ipairs(parts) do
     if p.t == "back" then add("bar", 0, y, W - 2, 25, {title = "<  back", click = U.back}); y = y + 25
     elseif p.t == "hero" then add("bar", 0, y, W - 2, 25, {title = strip(p.title), right = p.btn and strip(p.btn[1]):lower() .. "   " .. strip(p.sub) or strip(p.sub), click = p.btn and p.btn[2]}); y = y + 25
+    elseif p.t == "pills" then local h = layPills(p, W - 20); add("pills", 8, y, W - 18, h, p); y = y + h
     elseif p.t == "note" then add("note", 0, y, W - 2, p.h or 40, p); y = y + (p.h or 40)
     elseif p.t == "night" then add("bar", 0, y, W - 2, 25, {title = (p.live and "NOW  " or "NEXT RAID  ") .. strip(p.title), right = strip(p.termSub or p.small), live = true}); y = y + 25 end
     if p.pair then                           -- two small tables side by side
@@ -185,25 +191,32 @@ end
 
 ---------------------------------------------------------------- pages
 local function online() local g, n, all = T.roster(), 0, 0; for _, x in pairs(g) do all = all + 1; if x.on then n = n + 1 end end; return n, all end
+-- the guild rank, officers in gold
+local function rankOf(x) return x.title and x.title ~= "" and ((x.rank or 99) <= 2 and GOLD or GRAY) .. x.title:gsub("|", "") .. "|r" or "" end
 local function personRow(n, g, btn)
   local me, x = C.me(), g[n] or {}; local c = n == me and C.unpackCard(C.myCard()) or C.db().mates[n] or {}; local on = x.on or n == me; local spec = T.specOf(n) or ""; if (x.level or 60) < 60 and x.level and x.level > 0 then spec = "Level " .. x.level end
   local jobs, long = {}, {}; for _, j in ipairs(T.jobsOf(n)) do jobs[#jobs + 1] = j[1]; long[#long + 1] = j[1] .. (j[2] and " " .. j[2] or "") end
   local miss, saved = tonumber(c.me), c.lo and c.lo:gsub(",", ", "):gsub(":", " "):gsub(" Summit", ""):gsub(" Deeps", ""):gsub("'s Lair", "") or ""; local seen = on and "online" or T.ago(x.ago)
-  return {n = n, dot = on and true or false, name = C.classed(n, x.c or c.c), sub = #jobs > 0 and table.concat(jobs, ", ") or on and x.zone or "", r = spec, rsub = c.il and "ilvl " .. math.floor(tonumber(c.il) or 0) or not on and x.ago and T.ago(x.ago) or "", click = function() U.open(function() return P.person(n) end) end,
-    cells = {"", C.classed(n, x.c or c.c), WHITE .. spec .. "|r", c.il and GOLD .. ("%.0f"):format(tonumber(c.il) or 0) .. "|r" or "", miss and (miss > 0 and WARN .. "-" .. miss or GOOD .. "ok") .. "|r" or "", WHITE .. table.concat(long, ", ") .. "|r", saved ~= "" and WHITE .. saved .. "|r" or GRAY .. "none|r", on and GOOD .. "online|r" or GRAY .. seen .. "|r"},
-    s = {on and 0 or 1, n, spec, tonumber(c.il) or -1, miss or 99, table.concat(long, ", "), saved, on and -1 or x.ago or 99999}, tip = c.v and T.tip and T.tip(n, c) or nil, on = on}
+  return {n = n, dot = on and true or false, name = C.classed(n, x.c or c.c), sub = #jobs > 0 and table.concat(jobs, ", ") or on and x.zone or "", r = x.title and rankOf(x) or spec, rsub = (x.title and spec ~= "" and spec .. ((c.il or not on and x.ago) and ", " or "") or "") .. (c.il and "ilvl " .. math.floor(tonumber(c.il) or 0) or not on and x.ago and T.ago(x.ago) or ""), click = function() U.open(function() return P.person(n) end) end,
+    cells = {"", C.classed(n, x.c or c.c), rankOf(x), WHITE .. spec .. "|r", c.il and GOLD .. ("%.0f"):format(tonumber(c.il) or 0) .. "|r" or "", miss and (miss > 0 and WARN .. "-" .. miss or GOOD .. "ok") .. "|r" or "", WHITE .. table.concat(long, ", ") .. "|r", saved ~= "" and WHITE .. saved .. "|r" or GRAY .. "none|r", on and GOOD .. "online|r" or GRAY .. seen .. "|r"},
+    s = {on and 0 or 1, n, x.rank or 99, spec, tonumber(c.il) or -1, miss or 99, table.concat(long, ", "), saved, on and -1 or x.ago or 99999}, tip = c.v and T.tip and T.tip(n, c) or nil, on = on}
 end
-local GCOLS = {{"", w = 24}, {"Raider", w = 142}, {"Spec", w = 70}, {"ilvl", w = 46, right = true}, {"Ench", w = 52, right = true}, {"Professions", w = 224}, {"Saved", w = 130}, {"Seen", w = 70, right = true}}
+local GCOLS = {{"", w = 24}, {"Raider", w = 132}, {"Rank", w = 96}, {"Spec", w = 64}, {"ilvl", w = 44, right = true}, {"Ench", w = 50, right = true}, {"Professions", w = 172}, {"Saved", w = 106}, {"Seen", w = 70, right = true}}
+local pick                                  -- the rank picked on the Guild tab, nil = everybody
 function P.guild()
   local g, names, on, offl, all = T.roster(), {}, {}, {}, {}; for n in pairs(g) do names[#names + 1] = n end; if #names == 0 then for n in pairs(C.db().mates) do names[#names + 1] = n end; names[#names + 1] = C.me() end; table.sort(names)
-  for _, n in ipairs(names) do local r = personRow(n, g); if r.on then on[#on + 1] = r else offl[#offl + 1] = r end end; for _, r in ipairs(on) do all[#all + 1] = r end; for _, r in ipairs(offl) do all[#all + 1] = r end
-  local a, b = online(); return {{t = "list", plain = true, title = "Online now", right = a .. " of " .. b, rows = on}, {t = "list", plain = true, title = "Offline", rows = offl}, {t = "list", term = true, key = "guild", cols = GCOLS, rows = all}}
+  local ranks, seen = {}, {}; for _, x in pairs(g) do if x.title and x.title ~= "" and not seen[x.title] then seen[x.title] = true; ranks[#ranks + 1] = x end end; table.sort(ranks, function(a, b) return a.rank < b.rank end); if pick and not seen[pick] then pick = nil end
+  local pills = {{t = "Everyone", on = not pick, fn = function() pick = nil; off = 0; U.draw() end}}; for _, x in ipairs(ranks) do if #pills < 14 then local t = x.title; pills[#pills + 1] = {t = t:gsub("|", ""), on = pick == t, fn = function() pick = pick ~= t and t or nil; off = 0; U.draw() end} end end
+  local total2 = 0; for _, n in ipairs(names) do if not pick or g[n] and g[n].title == pick then total2 = total2 + 1; local r = personRow(n, g); if r.on then on[#on + 1] = r else offl[#offl + 1] = r end end end; for _, r in ipairs(on) do all[#all + 1] = r end; for _, r in ipairs(offl) do all[#all + 1] = r end
+  local parts = {}; if #ranks > 1 then parts[1] = {t = "pills", pills = pills} end
+  if #on > 0 or not pick then parts[#parts + 1] = {t = "list", plain = true, title = "Online now", right = #on .. " of " .. total2, rows = on} end; if #offl > 0 then parts[#parts + 1] = {t = "list", plain = true, title = "Offline", rows = offl} end
+  parts[#parts + 1] = {t = "list", term = true, key = "guild", cols = GCOLS, rows = all}; return parts
 end
 local function gear(c) local o, by = {}, T.bis(); for slot, id, ench in (c.ge or ""):gmatch("(%d+):(%d+):?(%d*)") do slot, id = tonumber(slot), tonumber(id); if slot ~= 4 then local n = T.name(id); if not n then pcall(C_Item.RequestLoadItemDataByID, id) end
     o[#o + 1] = {icon = T.itemIcon(id), name = n and item(id, n) or GRAY .. "item " .. id .. "|r", r = GRAY .. T.slot(id) .. "|r", link = "item:" .. id, cells = {"|T" .. T.itemIcon(id) .. ":14:14:0:0:64:64:5:59:5:59|t " .. (n and item(id, n) or GRAY .. "item " .. id .. "|r"), GRAY .. T.slot(id) .. "|r", ench ~= "" and ench ~= "0" and GOOD .. "enchanted|r" or ""}} end end; return o end
 function P.person(n)
   local g = T.roster(); local x, me = g[n] or {}, C.me(); local c = n == me and C.unpackCard(C.myCard()) or C.db().mates[n] or {}; local on = x.on or n == me; local _, full = T.specOf(n); local parts = {}
-  parts[1] = {t = "hero", title = C.classed(n, x.c or c.c), sub = (full and full .. ", " or "") .. (c.il and "ilvl " .. c.il .. ", " or "") .. (on and "online" .. (x.zone and ", " .. x.zone or "") or x.ago and "last seen " .. T.ago(x.ago) .. " ago" or "offline"), btn = on and n ~= me and {"Whisper", function() whisper(x.raw or n) end} or nil}
+  parts[1] = {t = "hero", title = C.classed(n, x.c or c.c), sub = (x.title and strip(x.title) .. ", " or "") .. (full and full .. ", " or "") .. (c.il and "ilvl " .. c.il .. ", " or "") .. (on and "online" .. (x.zone and ", " .. x.zone or "") or x.ago and "last seen " .. T.ago(x.ago) .. " ago" or "offline"), btn = on and n ~= me and {"Whisper", function() whisper(x.raw or n) end} or nil}
   local jobs = {}; for _, j in ipairs(T.jobsOf(n)) do local letter; for k, v in pairs(T.LETTER) do if v == j[1] then letter = k end end; local r = letter and C.db().recipes[n .. "/" .. letter]; local many = 0; if r then for _ in r.ids:gmatch("[^%.]+") do many = many + 1 end end
     jobs[#jobs + 1] = {name = j[1], sub = r and many .. " recipes" or "Recipes not shared yet", r = j[2] and tostring(j[2]) or "", cells = {WHITE .. j[1] .. "|r", GRAY .. (r and many .. " recipes" or "recipes not shared yet") .. "|r", GOLD .. (j[2] or "") .. "|r"}, click = r and function() U.open(function() return P.recipes(n, letter) end) end or nil} end
   if #jobs > 0 then parts[#parts + 1] = {t = "list", title = "Professions", rows = jobs} end

@@ -2,6 +2,7 @@
 
 ## 0.18.0 (test version), Dec 27, 2026
 - New versions stay quiet. The guild is only told about an update after an officer presses "Send to everyone" in the settings (Me tab).
+- Guild ranks in the Guild tab, in the search and on a person's page. Buttons on top show one rank at a time.
 
 ## 0.17.0 (test version), Dec 27, 2026
 - Do I have it? Your BiS list and item tooltips show if you wear an item or have it in your bags or bank. None of this is shared with anyone.

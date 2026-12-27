@@ -29,9 +29,9 @@ local roster, rosterAt, listed = {}, -999, {}
 function T.roster()
   if GetTime() - rosterAt < 10 then return roster end; rosterAt = GetTime(); call(C_GuildInfo and C_GuildInfo.GuildRoster or GuildRoster); local o = {}
   for i = 1, call(GetNumGuildMembers) or 0 do
-    local raw, _, rank, level, _, zone, _, _, online, _, class = GetGuildRosterInfo(i); local n = not isSecret(raw) and short(raw)
+    local raw, title, rank, level, _, zone, _, _, online, _, class = GetGuildRosterInfo(i); local n = not isSecret(raw) and short(raw)
     if n and not isSecret(online) then
-      local x = {n = n, raw = raw, rank = not isSecret(rank) and rank or 99, level = not isSecret(level) and level or 0, zone = not isSecret(zone) and zone or nil, on = online and true or false, c = not isSecret(class) and class or nil}
+      local x = {n = n, raw = raw, rank = not isSecret(rank) and rank or 99, title = not isSecret(title) and type(title) == "string" and title or nil, level = not isSecret(level) and level or 0, zone = not isSecret(zone) and zone or nil, on = online and true or false, c = not isSecret(class) and class or nil}
       if not x.on then local y, m, d, h = call(GetGuildRosterLastOnline, i); if y then x.ago = ((y * 12 + m) * 30 + d) * 24 + h end end; o[n] = x
     end
   end
