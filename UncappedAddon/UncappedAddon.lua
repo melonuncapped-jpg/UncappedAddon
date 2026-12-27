@@ -1,14 +1,15 @@
--- Uncapped Addon 0.12.0 (test version)
+-- Uncapped Addon 0.13.0 (test version)
 -- The guild addon of <Uncapped>. Works by itself, there is nothing to press.
 -- * In a raid it writes down bosses, pulls, who was there, drops, and who the loot was handed to. Dungeons are saved the same way, but only on this PC: they are never shared or sent.
 -- * Damage, healing and deaths per boss come from the game's own meter. They stay on this PC: nothing sends them and the website does not read them.
 -- * It shares your card (class, level, gear, enchants, professions, raid lockouts, dungeon and raid boss kills, the weekly dungeon quest) with guild members who have this addon.
+-- * In a raid it looks between fights who has a flask, elixirs and food. Officers see everybody, others see themselves. It stays on this PC.
 -- * Practice run: a dungeon with a practice list from uncapped.win and only guild members in the group. It is recorded like a raid, and officers can open rolls.
 -- * It never reads whispers or gold, never saves chat, and never clicks, trades or writes in chat for you. It rolls only when you press the Roll button.
 -- A character stays silent until it is level 60 and enters its first dungeon or raid. Outside <Uncapped> the addon is closed.
 -- /uncapped = open the window
 
-local ADDON, VERSION, PREFIX, GUILD = "UncappedAddon", "0.12.0", "UNCAPPED3", "Uncapped"
+local ADDON, VERSION, PREFIX, GUILD = "UncappedAddon", "0.13.0", "UNCAPPED3", "Uncapped"
 local db, whoami
 local T = {}                    -- practice runs, rolls, kill counters, weekly quest. T.on() = we are in a practice run right now
 local say = function(t) print("|cffd7b8ffUncapped Addon:|r " .. t) end
@@ -346,13 +347,13 @@ local drops = {}
 local usedList
 local record = {}
 function record.PLAYER_DEAD() rec.deaths = (rec.deaths or 0) + 1 end
-function record.ENCOUNTER_START(id, name) if all(id, name) == "ok" then pull = {e = id, at = now()} end end
+function record.ENCOUNTER_START(id, name) if all(id, name) == "ok" then pull = {e = id, at = now()} end; T.pullStart() end
 function record.ENCOUNTER_END(id, name, _, size, success)
   if not private() and usedList then local l = usedList(); if l then rec.lists = rec.lists or {}; local have; for _, x in ipairs(rec.lists) do if x.made == l.made and x.sum == tonumber(l.sum) then have = true end end; if not have then rec.lists[#rec.lists + 1] = {id = l.id, made = l.made, sum = tonumber(l.sum), by = l.by} end end end
   if all(id, name, success) ~= "ok" then rec.hidden = (rec.hidden or 0) + 1; return end
   local b = {e = id, name = name, ok = success == 1, t = now(), len = pull and pull.e == id and now() - pull.at or 0, here = {}, loot = {}}; pull = nil; if dungeon then rec.last = now(); if T.on() then b.m = T.method(); C_Timer.After(10, T.snap) end else b.m = T.method(); rec.who, rec.v = whoami, VERSION; C_Timer.After(10, T.snap) end
   if not isSecret(size) and size and size > 0 then rec.size = size end
-  rec.bosses[#rec.bosses + 1] = b
+  rec.bosses[#rec.bosses + 1] = b; T.pullEnd(b)
   C_Timer.After(4, function() pcall(meter, b, 0) end)
   if b.ok and not dungeon then local run = rec; C_Timer.After(math.random(35, 60), function() pcall(T.tellNews, run, b, 0) end) end
   if b.ok then drops = {}; whoIsHere(b, 0); if RequestRaidInfo then C_Timer.After(3, function() pcall(RequestRaidInfo) end) end; C_Timer.After(20, function() pcall(learnLockout) end) end
@@ -568,6 +569,7 @@ local function onMessage(text, channel, sender)
   if kind == "S" or kind == "Q" or kind == "L" then return onList(kind, who, rest) end
   if kind == "V" then return T.heard(who, rest) end
   if kind == "B" then return T.news(who, rest) end
+  if kind == "E" then return T.heardUse(who, rest) end
   if kind == "U" then return T.askedToUpdate(who, rest) end
   if kind == "H" then helloAt = GetTime(); offerRaids(20, 120); for _, l in pairs(db.lists) do if l.pull > now() - 43200 then C_Timer.After(math.random(5, 40), function() T.announce(l) end) end end; if GetTime() - sentAt > 60 then plan(5, 60) end
   elseif kind == "C" then
@@ -726,6 +728,95 @@ function T.member(name)                      -- the name in a /roll line can be 
   if IsInRaid() then for i = 1, GetNumGroupMembers() do local n = short((GetRaidRosterInfo(i))); if n == name then return n end; if n and n:match("^%S+") == name then many = hit ~= nil; hit = n end end; return not many and hit or nil end
   for i = 0, GetNumGroupMembers() - 1 do local n = i == 0 and whoami or short(UnitName("party" .. i)); if n == name then return n end; if n and n:match("^%S+") == name then many = hit ~= nil; hit = n end end
   return not many and hit or nil
+end
+---------------------------------------------------------------- consumables
+-- Raids and practice runs only: who had a flask, elixirs and food on right before each pull. The game hides buffs during a fight, so this looks between fights, a few people per second.
+-- Potions and weapon oils can only be seen by the player's own copy. It tells the raid after the fight: E;boss;oil on the weapon;what was used.
+-- Officers see everybody, everyone else sees only their own line. It stays on this PC, the website doesn't get it.
+local EAT = {}
+for id in ("17626 17627 17628 17629 1293740 1293741 1293742 1293743"):gmatch("%d+") do EAT[tonumber(id)] = "f" end
+for id in ("3593 10667 10668 10669 10692 10693 11328 11334 11348 11349 11371 11390 11396 11405 11474 16323 16325 16326 16327 16329 17038 17535 17537 17538 17539 21920 22790 24361 24363 25722 25804 1250918 1250920 1250925 1250926 1250928 1250931 1250932 1250940 1250941 1250948 1250972 1250978 1250979 1250981 1250984 1250985 1250986 1250989 1310077"):gmatch("%d+") do EAT[tonumber(id)] = "e" end
+T.ate = {}
+function T.watching() return rec ~= nil and (not dungeon or T.on()) end
+function T.buffs(unit)                       -- nil = can't tell. Never guess: somebody far away or dead must not look like somebody without food
+  local seen, dead = UnitIsVisible(unit), UnitIsDeadOrGhost(unit); if isSecret(seen) or not seen or isSecret(dead) or dead then return end
+  local o = {t = GetTime(), e = {}}
+  for i = 1, 60 do
+    local a = C_UnitAuras.GetAuraDataByIndex(unit, i, "HELPFUL"); if isSecret(a) then return end; if a == nil then break end
+    if look(a) == "hidden" or isSecret(a.spellId) or isSecret(a.name) then return end
+    local kind, name = EAT[a.spellId], tostring(a.name)
+    if kind == "f" or not kind and name:find("^Flask of") then o.f = name elseif kind == "e" or not kind and name:find("Elixir") then o.e[#o.e + 1] = name elseif name:find("^Well Fed") and not name:find("XP") then o.d = true end
+    if unit == "player" and rec then rec.mybuffs = rec.mybuffs or {}; rec.mybuffs[name] = a.spellId end
+  end
+  table.sort(o.e); return o
+end
+function T.oil() local ok, on = pcall(GetWeaponEnchantInfo); if ok and not isSecret(on) then return on and true or false end end
+function T.lookAt(i)
+  local unit, n; if IsInRaid() then unit = "raid" .. i; n = short((GetRaidRosterInfo(i))) else unit = i == GetNumGroupMembers() and "player" or "party" .. i; n = unit == "player" and whoami or short(UnitName(unit)) end
+  if not n then return end; if n == whoami then unit = "player" end
+  local ok, o = pcall(T.buffs, unit); if n == whoami and ok and o then o.w = T.oil() end; T.ate[n] = ok and o or nil
+end
+local spot = 0
+function T.round()                           -- five people per second, so forty take eight seconds
+  if not T.watching() then T.going = nil; return end; C_Timer.After(1, T.round)
+  local n = GetNumGroupMembers(); if InCombatLockdown() or isSecret(n) or n < 1 then return end
+  for _ = 1, math.min(5, n) do spot = spot % n + 1; T.lookAt(spot) end
+  if spot <= 5 then refresh() end
+end
+function T.startLooking() if not T.going and T.watching() then T.going = true; T.ate = {}; T.round() end end
+-- your own potions, runes, healthstones: what is gone from your bags after the fight
+local function usables()
+  local o = {}
+  for bag = 0, 4 do for slot = 1, C_Container.GetContainerNumSlots(bag) do
+    local x = C_Container.GetContainerItemInfo(bag, slot)
+    if x and not isSecret(x) and look(x.itemID) == "ok" and look(x.stackCount) == "ok" then
+      local _, _, _, _, _, class, sub = C_Item.GetItemInfoInstant(x.itemID)
+      if class == 0 and sub ~= 5 then local name = type(x.hyperlink) == "string" and x.hyperlink:match("%[(.-)%]") or "item " .. x.itemID; name = name:gsub("[:;,]", ""); o[name] = (o[name] or 0) + x.stackCount end
+    end
+  end end
+  return o
+end
+function T.pullStart()
+  if not T.watching() then T.before = nil; return end
+  T.before = {}; for n, x in pairs(T.ate) do if GetTime() - x.t <= 120 then T.before[n] = {f = x.f, e = #x.e > 0 and table.concat(x.e, ", ") or nil, n = #x.e, d = x.d, w = x.w} end end
+  local ok, u = pcall(usables); T.had = ok and u or nil
+end
+function T.pullEnd(b)
+  if not T.before or not T.watching() then return end
+  b.con = T.before; T.before = nil; local had, tries = T.had, 0; T.had = nil
+  C_Timer.After(2, function()
+    local ok, is = pcall(usables); if not had or not ok then return end
+    local used = {}; for name, n in pairs(had) do local gone = n - (is[name] or 0); if gone > 0 and gone < 20 then used[#used + 1] = name .. ":" .. gone end end; table.sort(used)
+    local text, me = table.concat(used, ","):sub(1, 200), b.con[whoami] or {n = 0, no = true}; b.con[whoami] = me; me.p = text; refresh()
+    local function go() tries = tries + 1; local to = IsInRaid() and "RAID" or T.on() and "PARTY"; if to and send(to, "E;" .. b.e .. ";" .. (me.w and 1 or 0) .. ";" .. text) ~= "ok" and tries < 6 then C_Timer.After(20, go) end end
+    C_Timer.After(math.random(1, 6), go)
+  end)
+end
+function T.heardUse(who, rest)
+  if not T.watching() or not T.member(who) then return end; local e, w, p = rest:match("^(%d+);(%d);(.*)$"); e = tonumber(e); if not e then return end
+  for i = #rec.bosses, math.max(1, #rec.bosses - 2), -1 do local b = rec.bosses[i]; if b.e == e and now() - b.t < 200 then b.con = b.con or {}; local x = b.con[who] or {n = 0, no = true}; b.con[who] = x; x.w, x.p = w == "1", p:sub(1, 200); refresh(); return end end
+end
+-- one run, added up: how often somebody was ready before a pull
+function T.consumed(r)
+  local sum, order = {}, {}
+  for _, b in ipairs(r.bosses) do for n, x in pairs(b.con or {}) do
+    local s = sum[n]; if not s then s = {n = n, k = 0, f = 0, d = 0, e = 0, any = 0, p = 0, own = 0, items = {}}; sum[n] = s; order[#order + 1] = s end
+    if not x.no then s.k = s.k + 1; if x.f then s.f = s.f + 1 end; if x.d then s.d = s.d + 1 end; s.e = s.e + (x.n or 0); if x.f or (x.n or 0) > 0 then s.any = s.any + 1 end end
+    if x.p then s.own = s.own + 1; for name, c in x.p:gmatch("([^,]+):(%d+)") do s.p = s.p + tonumber(c); s.items[name] = (s.items[name] or 0) + tonumber(c) end end
+  end end
+  local function part(s) return s.k > 0 and (s.any + s.d) / s.k or 9 end
+  table.sort(order, function(a, b) local x, y = part(a), part(b); if x ~= y then return x < y end; return a.n < b.n end); return order
+end
+function T.sees(n) return n == whoami or T.officer(whoami) end
+-- after a ready check: one line in an officer's own chat
+function T.ready()
+  if not T.watching() or not T.officer(whoami) or InCombatLockdown() then return end
+  local none, food, far = {}, {}, 0
+  for i = 1, GetNumGroupMembers() do T.lookAt(i); local n = IsInRaid() and short((GetRaidRosterInfo(i))) or i == GetNumGroupMembers() and whoami or short(UnitName("party" .. i)); local x = n and T.ate[n]
+    if n and not x then far = far + 1 elseif x then if not x.f and #x.e == 0 then none[#none + 1] = n end; if not x.d then food[#food + 1] = n end end end
+  table.sort(none); table.sort(food); refresh()
+  if #none + #food == 0 then return say("ready check: everybody " .. (far > 0 and "in sight " or "") .. "has food and a flask or elixir." .. (far > 0 and " " .. far .. " too far away or dead." or "")) end
+  say("ready check (only you see this)." .. (#none > 0 and " No flask or elixir: " .. table.concat(none, ", ") .. "." or "") .. (#food > 0 and " No food: " .. table.concat(food, ", ") .. "." or "") .. (far > 0 and " Too far away or dead: " .. far .. "." or ""))
 end
 local rollLine
 function T.rolled(text)
@@ -899,8 +990,8 @@ local function jobIcon(name, rank) return ICON[name] and ("|TInterface\\Icons\\"
 local function classed(name, class) local c = class and RAID_CLASS_COLORS and RAID_CLASS_COLORS[class]; return c and c.colorStr and ("|c" .. c.colorStr .. name .. "|r") or WHITE .. name .. "|r" end
 local win, tab, rows, top, list = nil, "raid", {}, 0, {}
 local ROWS, H = 17, 22
-local TABS = {{"raid", "Runs"}, {"sr", "SR"}, {"roll", "Rolls"}, {"guild", "Guild"}, {"me", "Me"}, {"test", "Test"}}
-local COLS = {raid = {14, 128, 342, 388, 456, 508, 652}, sr = {14, 290, 520}, roll = {14, 290, 520}, guild = {14, 210, 270, 420}, me = {14, 210}, test = {14}}
+local TABS = {{"raid", "Runs"}, {"sr", "SR"}, {"roll", "Rolls"}, {"eat", "Consumes"}, {"guild", "Guild"}, {"me", "Me"}, {"test", "Test"}}
+local COLS = {raid = {14, 128, 342, 388, 456, 508, 652}, sr = {14, 290, 520}, roll = {14, 290, 520}, eat = {14, 190, 370, 440}, guild = {14, 210, 270, 420}, me = {14, 210}, test = {14}}
 
 -- where an item is now: the last person in the trail, and how we know
 local function whereNow(r, l, used)
@@ -982,6 +1073,12 @@ local function detail(r)
     local open = folds.all; if folds[k] ~= nil then open = folds[k] end
     out[#out + 1] = {boss = true, (open and "-  " or "+  ") .. (b.ok and WHITE or WARN) .. b.name .. "|r" .. (b.ok and "" or GRAY .. "  wipe|r"), right = GRAY .. "at " .. clock(b.t - r.start) .. "  (" .. clock(b.len or 0) .. " fight)|r", click = function() folds[k] = not open; T.draw() end}
     b.loot.rolls = b.rolls; items(b.loot, open); b.loot.rolls = nil
+    if open and b.con then
+      local seen, ok, fed, none, food = 0, 0, 0, {}, {}; for n, x in pairs(b.con) do if not x.no then seen = seen + 1; if x.f or (x.n or 0) > 0 then ok = ok + 1 else none[#none + 1] = n end; if x.d then fed = fed + 1 else food[#food + 1] = n end end end
+      if T.officer(whoami) then table.sort(none); table.sort(food); for q, n in ipairs(none) do none[q] = named(n, r) end; for q, n in ipairs(food) do food[q] = named(n, r) end
+        out[#out + 1] = {GRAY .. "        Before the pull: |r" .. WHITE .. ok .. " of " .. seen .. "|r" .. GRAY .. " flask or elixir, |r" .. WHITE .. fed .. "|r" .. GRAY .. " with food|r"}
+        if #none > 0 then out[#out + 1] = {GRAY .. "        No flask or elixir: |r" .. table.concat(none, GRAY .. ", |r")} end; if #food > 0 then out[#out + 1] = {GRAY .. "        No food: |r" .. table.concat(food, GRAY .. ", |r")} end end
+    end
     if b.dm then
       local d, dv = best(b, "d"); local h, hv = best(b, "h"); if d or h then out[#out + 1] = {"   " .. (d and classIcon(classOf(d, r)) .. " " .. named(d, r) .. " " .. WHITE .. num(dv) .. "|r" .. GRAY .. " damage|r     " or "") .. (h and classIcon(classOf(h, r)) .. " " .. named(h, r) .. " " .. WHITE .. num(hv) .. "|r" .. GRAY .. " healing|r" or "")} end
       if open then local function who(key, label) local t = {}; for n, x in pairs(b.dm) do if (x[key] or 0) > 0 then t[#t + 1] = {n, x[key]} end end; table.sort(t, function(a, c) if a[2] ~= c[2] then return a[2] > c[2] end; return a[1] < c[1] end); for q, x in ipairs(t) do t[q] = q <= 5 and named(x[1], r) .. " " .. WHITE .. x[2] .. "|r" or nil end; if #t > 0 then out[#out + 1] = {GRAY .. "        " .. label .. ": |r" .. table.concat(t, GRAY .. ", |r")} end end; who("k", "Died"); who("i", "Interrupts"); who("x", "Dispels") end
@@ -996,11 +1093,22 @@ local function detail(r)
     out[#out + 1] = {head = true, ACCENT .. "Group|r", right = GRAY .. #group .. (#group == 1 and " player|r" or " players|r")}
     for _, x in ipairs(group) do local c = db.mates[x.n]; out[#out + 1] = {"   " .. classIcon(x.c or classOf(x.n, r)) .. " " .. named(x.n, r) .. GRAY .. (x.r == "TANK" and "  Tank" or x.r == "HEALER" and "  Healer" or "") .. "|r", right = (c and c.il and GOLD .. c.il .. "|r" .. GRAY .. " ilvl   |r" or "") .. GRAY .. x.k .. " of " .. down .. " kills|r", who = x.n} end
   end
+  local con, shown = T.consumed(r), false
+  for _, s in ipairs(con) do if T.sees(s.n) then
+    if not shown then shown = true; out[#out + 1] = {head = true, ACCENT .. "Consumables|r", right = GRAY .. "ready before a pull|r"} end
+    local x = T.eatRow(s, r); out[#out + 1] = {"   " .. classIcon(classOf(s.n, r)) .. " " .. named(s.n, r), right = GRAY .. "flask |r" .. x[2] .. GRAY .. "  food |r" .. x[3] .. GRAY .. "  elixirs |r" .. x.avg .. GRAY .. "  used |r" .. x.used, who = s.n}
+  end end
   for _, m in ipairs({{"d", "Damage on bosses"}, {"h", "Healing on bosses"}}) do
     local t, tot = {}, 0; for n, x in pairs(sum) do if x[m[1]] > 0 then t[#t + 1] = {n, x[m[1]]}; tot = tot + x[m[1]] end end; table.sort(t, function(a, b) return a[2] > b[2] end)
     if #t > 0 then out[#out + 1] = {head = true, ACCENT .. m[2] .. "|r", right = GRAY .. "only on this PC|r"}; for q, x in ipairs(t) do if q <= 20 then out[#out + 1] = {"   " .. classIcon(classOf(x[1], r)) .. " " .. named(x[1], r), right = WHITE .. num(x[2]) .. "|r" .. GRAY .. "   " .. (fight > 0 and num(x[2] / fight) .. " per sec   " or "") .. math.floor(x[2] / tot * 100 + 0.5) .. "%|r", who = x[1]} end end end
   end
   return out
+end
+function T.eatRow(s, r)
+  local function part(n, bad) return s.k == 0 and GRAY .. "?|r" or (n == s.k and GOOD or bad and WARN or WHITE) .. n .. "/" .. s.k .. "|r" end
+  local items = {}; for name, c in pairs(s.items) do items[#items + 1] = c .. " " .. name end; table.sort(items)
+  local avg = s.k == 0 and GRAY .. "?|r" or WHITE .. (("%.1f"):format(s.e / s.k):gsub("%.0$", "")) .. "|r"
+  return {named(s.n, r), part(s.f, s.any < s.k), part(s.d, true), avg .. GRAY .. "   " .. (s.own == 0 and "no addon, potions unknown" or #items > 0 and table.concat(items, ", ") or "nothing used") .. "|r", avg = avg, used = s.own == 0 and GRAY .. "?|r" or WHITE .. s.p .. "|r"}
 end
 function T.draw()
   if not pane or not view then return end
@@ -1102,6 +1210,23 @@ function T.paint()
   local can = T.open ~= nil and not v.got[whoami] and T.pressed ~= v; p.roll:SetShown(can); p.no:SetShown(can); p.bar:SetShown(T.open ~= nil)
   if T.pass ~= v or not T.open then p:Show() end
 end
+function BUILD.eat()
+  local out, all = {}, isOfficer(whoami)
+  local function no(t) return WARN .. (t or "no") .. "|r" end
+  if T.watching() then
+    out[1] = {head = true, ACCENT .. "Right now|r", GRAY .. "Flask|r", GRAY .. "Food|r", GRAY .. "Elixirs|r"}; local rowsHere = {}
+    for i = 1, GetNumGroupMembers() do local n, c; if IsInRaid() then local a, _, _, _, _, cl = GetRaidRosterInfo(i); n, c = short(a), cl else local u = i == GetNumGroupMembers() and "player" or "party" .. i; n, c = u == "player" and whoami or short(UnitName(u)), select(2, UnitClass(u)) end
+      if n and T.sees(n) then local x = T.ate[n]; rowsHere[#rowsHere + 1] = {x and ((x.f or #x.e > 0) and 1 or 0) + (x.d and 1 or 0) or 3, n, {classed(n, not isSecret(c) and c or nil), not x and GRAY .. "too far away or dead|r" or x.f and GOOD .. x.f:gsub("^Flask of ", ""):gsub("^the ", "") .. "|r" or (#x.e > 0 and GRAY or WARN) .. "none|r", x and (x.d and GOOD .. "yes|r" or no()) or "", x and (#x.e > 0 and WHITE .. table.concat(x.e, ", ") .. "|r" or (x.f and GRAY or WARN) .. "none|r") .. (n == whoami and x.w ~= nil and GRAY .. (x.w and "   weapon buff on" or "   no weapon buff") .. "|r" or "") or ""}} end end
+    table.sort(rowsHere, function(a, b) if a[1] ~= b[1] then return a[1] < b[1] end; return a[2] < b[2] end); for _, x in ipairs(rowsHere) do out[#out + 1] = x[3] end
+  else
+    local r; for _, list in ipairs({db.raids, db.dungeons}) do for _, x in ipairs(list) do local has; for _, b in ipairs(x.bosses) do has = has or b.con end; if has and (not r or x.start > r.start) then r = x end end end
+    if not r then return {{GRAY .. "Shows who has a flask, elixirs and food on, in guild raids and practice runs.|r"}, {GRAY .. "Nothing recorded yet.|r"}} end
+    out[1] = {head = true, ACCENT .. r.raid .. "|r  " .. GRAY .. date("%b %d", r.start) .. "|r", GRAY .. "Flask|r", GRAY .. "Food|r", GRAY .. "Elixirs per pull, used in fights|r"}
+    for _, s in ipairs(T.consumed(r)) do if T.sees(s.n) then out[#out + 1] = T.eatRow(s, r) end end
+  end
+  if not all then out[#out + 1] = {GRAY .. "You see yourself. Officers see the raid.|r"} end
+  return out
+end
 function BUILD.guild()
   local g, names, out = guildList(), {}, {}; for n in pairs(g) do names[n] = true end; for n in pairs(db.mates) do names[n] = true end
   local mine = unpackCard(myCard()); if whoami then names[whoami] = true end
@@ -1133,7 +1258,7 @@ function BUILD.me()
   local jobs = {}; for j, r in (c.j or ""):gmatch("([^:,]+):(%d+)") do jobs[#jobs + 1] = jobIcon(j, r) end; add("Professions", table.concat(jobs, "   "))
   add("Weekly dungeon quest", weekText(c) == "done" and GOOD .. "done|r" or WHITE .. (weekText(c) or "not picked up") .. "|r")
   local top3 = {}; for i, x in ipairs(T.kills()) do if i <= 4 then top3[i] = GOLD .. x[3] .. "|r " .. WHITE .. x[2]:gsub(" [kK]ills?", "") .. "|r" end end; add("Most killed bosses", #top3 > 0 and table.concat(top3, GRAY .. ", |r") or GRAY .. "none yet|r")
-  add("", ""); add("The guild gets", WHITE .. "class, level, gear, enchants, professions, durability, lockouts, boss kills, weekly quest, raid kills with the drops, finished guild raids|r"); add("Saved on this PC", WHITE .. "runs: bosses, pulls, loot, rolls, the group, damage and healing|r"); add("Only on this PC", WHITE .. "damage, healing and deaths. They are never sent|r"); add("Never", WHITE .. "whispers, gold, chat|r")
+  add("", ""); add("The guild gets", WHITE .. "class, level, gear, enchants, professions, durability, lockouts, boss kills, weekly quest, raid kills with the drops, finished guild raids|r"); add("Your raid gets", WHITE .. "potions and runes you used on a boss, and if your weapon had an oil or stone|r"); add("Saved on this PC", WHITE .. "runs: bosses, pulls, loot, rolls, the group, damage and healing, flasks and food before a pull|r"); add("Only on this PC", WHITE .. "damage, healing and deaths. They are never sent|r"); add("Never", WHITE .. "whispers, gold, chat|r")
   if newer then add("Update", WARN .. "version " .. newer .. " is out|r" .. GRAY .. "   " .. URL .. "|r") end
   return out
 end
@@ -1156,7 +1281,7 @@ local function draw()
       row:Show()
     else row:Hide() end
   end
-  win.foot:SetText(GRAY .. (#list > ROWS and tab ~= "test" and "Scroll for more   " or "") .. (tab == "raid" and "Click a run to see all of it" or tab == "roll" and "Practice: SR goes first, then everybody else. The loot master hands it over" or tab == "sr" and (T.list() and "Practice: SR goes first. Lose the roll = points for the next run, win it = back to 0" or "BiS goes first, then SR") or tab == "test" and "Test version. Click the text, Ctrl+A, Ctrl+C to copy" or "uncapped.win") .. "|r")
+  win.foot:SetText(GRAY .. (#list > ROWS and tab ~= "test" and "Scroll for more   " or "") .. (tab == "raid" and "Click a run to see all of it" or tab == "eat" and "Looked at between fights, the game hides buffs in a fight" or tab == "roll" and "Practice: SR goes first, then everybody else. The loot master hands it over" or tab == "sr" and (T.list() and "Practice: SR goes first. Lose the roll = points for the next run, win it = back to 0" or "BiS goes first, then SR") or tab == "test" and "Test version. Click the text, Ctrl+A, Ctrl+C to copy" or "uncapped.win") .. "|r")
 end
 local function open(t) tab = t or tab; top = 0; local ok, l = pcall(BUILD[tab]); list = ok and l or {{WARN .. clean(l) .. "|r"}}; if not ok then save("Window: " .. tab, "error", clean(l)) end; draw() end
 local waiting
@@ -1218,11 +1343,11 @@ local function wake()
     if not isSecret(kind) and not isSecret(level) and inside and (kind == "party" or kind == "raid") and level >= 60 then db.on[whoami] = true; say("is on for this character. It records raids and shares your gear and professions with the guild. Type |cffffff00/uncapped|r to see what it saves.") end
   end
   if not (active()) then return end
-  enterRaid()
+  enterRaid(); T.startLooking()
   if not hello then hello = true; C_Timer.After(math.random(8, 15), function() if send("GUILD", "H;" .. VERSION) == "ok" then plan(5, 25); for _, l in pairs(db.lists) do announce(l) end; offerRaids(20, 90) end end)
     local function again() plan(5, 60); C_Timer.After(1200, again) end; C_Timer.After(1200, again) end
 end
-local quiet = {QUEST_TURNED_IN = true, UPDATE_INSTANCE_INFO = true, UI_INFO_MESSAGE = true, UNIT_SPELLCAST_START = true, UNIT_SPELLCAST_SUCCEEDED = true, PLAYER_GUILD_UPDATE = true, PLAYER_EQUIPMENT_CHANGED = true, SKILL_LINES_CHANGED = true}
+local quiet = {READY_CHECK_FINISHED = true, QUEST_TURNED_IN = true, UPDATE_INSTANCE_INFO = true, UI_INFO_MESSAGE = true, UNIT_SPELLCAST_START = true, UNIT_SPELLCAST_SUCCEEDED = true, PLAYER_GUILD_UPDATE = true, PLAYER_EQUIPMENT_CHANGED = true, SKILL_LINES_CHANGED = true}
 local f = CreateFrame("Frame")
 f:RegisterEvent("ADDON_LOADED"); f:RegisterEvent("PLAYER_ENTERING_WORLD"); f:RegisterEvent("PLAYER_REGEN_DISABLED"); f:RegisterEvent("PLAYER_REGEN_ENABLED")
 f:SetScript("OnEvent", function(_, event, ...)
@@ -1247,12 +1372,13 @@ f:SetScript("OnEvent", function(_, event, ...)
   if event == "PLAYER_ENTERING_WORLD" then
     C_Timer.After(3, function() local ok, err = pcall(wake); if not ok then save("Start", "error", clean(err)) end end); later(8)
   elseif event == "PLAYER_REGEN_DISABLED" then later(3)
-  elseif event == "PLAYER_REGEN_ENABLED" then later(2)
+  elseif event == "PLAYER_REGEN_ENABLED" then later(2); pcall(T.startLooking)
   elseif quiet[event] then
     local ok, err = pcall(function(...)
       if event == "UPDATE_INSTANCE_INFO" then if rec then learnLockout() end; changed()
       elseif event == "UI_INFO_MESSAGE" then onTrade(event, ...)
       elseif event == "QUEST_TURNED_IN" then T.turnedIn((...)); C_Timer.After(5, changed)
+      elseif event == "READY_CHECK_FINISHED" then C_Timer.After(1, function() local ok, err = pcall(T.ready); if not ok then save("Ready check", "error", clean(err)) end end)
       elseif event == "PLAYER_GUILD_UPDATE" then wake()
       elseif event:find("^UNIT_") then onCast(event, ...)
       else changed() end

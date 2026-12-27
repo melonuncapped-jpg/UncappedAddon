@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.13.0 (test version), Dec 27, 2026
+- New Consumes tab, for guild raids and practice runs: flask, food and elixirs of everyone, checked between fights. People far away or dead show as unknown, not as missing.
+- Every pull keeps who was ready. Open a run to see it per boss and added up per person.
+- Your own copy counts the potions, runes and healthstones you used on a boss and tells the raid.
+- After a ready check, officers get one line only they can see: who has no flask or elixir, and who has no food.
+- Officers see everybody, everyone else sees only themselves. Nothing of this goes to the website.
+
 ## 0.12.0 (test version), Dec 26, 2026
 - The "Grats" window is gone. Nobody gets announced for winning an item.
 - Boss news now has a small pop-up too: which boss died and what dropped. No names of winners. One switch in the Me tab turns off the pop-up and the chat line.
