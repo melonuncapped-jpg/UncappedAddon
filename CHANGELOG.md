@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.14.0 (test version), Dec 27, 2026
+- New round button at the minimap: click it to open the window, drag it anywhere around the map. Point at it to see if a run is being recorded. A small ! shows when a newer version is out.
+- You can hide it with "Map icon" in the Me tab. Only members of the guild see it.
+
 ## 0.13.0 (test version), Dec 26, 2026
 - New Consumes tab, for guild raids and practice runs: flask, food and elixirs of everyone, checked between fights. People far away or dead show as unknown, not as missing.
 - Every pull keeps who was ready. Open a run to see it per boss and added up per person.

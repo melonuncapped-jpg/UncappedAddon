@@ -15,6 +15,7 @@ The guild addon of **Uncapped** (World of Warcraft: Forever).
 
 ## What it does
 
+- **Minimap button:** click to open the window, drag to move it. Hide it in the Me tab.
 - **Raids:** saves bosses, pulls, who was in the raid, drops, and who each item was handed to (trades and disenchants).
   Your file also keeps /roll results, greens and blues, and the loot method. Those are not shared in game.
 - **Dungeons:** saves the same: bosses, loot, rolls and who was in the group. This stays on your PC. It is never shared in game, and the website doesn't read it (only practice runs, and those are guild groups).

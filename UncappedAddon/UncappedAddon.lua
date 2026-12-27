@@ -1,4 +1,4 @@
--- Uncapped Addon 0.13.0 (test version)
+-- Uncapped Addon 0.14.0 (test version)
 -- The guild addon of <Uncapped>. Works by itself, there is nothing to press.
 -- * In a raid it writes down bosses, pulls, who was there, drops, and who the loot was handed to. Dungeons are saved the same way, but only on this PC: they are never shared or sent.
 -- * Damage, healing and deaths per boss come from the game's own meter. They stay on this PC: nothing sends them and the website does not read them.
@@ -9,7 +9,7 @@
 -- A character stays silent until it is level 60 and enters its first dungeon or raid. Outside <Uncapped> the addon is closed.
 -- /uncapped = open the window
 
-local ADDON, VERSION, PREFIX, GUILD = "UncappedAddon", "0.13.0", "UNCAPPED3", "Uncapped"
+local ADDON, VERSION, PREFIX, GUILD = "UncappedAddon", "0.14.0", "UNCAPPED3", "Uncapped"
 local db, whoami
 local T = {}                    -- practice runs, rolls, kill counters, weekly quest. T.on() = we are in a practice run right now
 local say = function(t) print("|cffd7b8ffUncapped Addon:|r " .. t) end
@@ -496,6 +496,7 @@ local function verNum(v) local a, b, c = tostring(v):match("(%d+)%.(%d+)%.(%d+)"
 ---------------------------------------------------------------- old versions: a newer copy in the guild is enough to notice, and officers can ask everybody at once
 local URL = "github.com/melonuncapped-jpg/UncappedAddon/releases"
 function T.oldVersion(who)
+  pcall(T.mini)
   say(WARN .. "version " .. newer .. " is out, you have " .. VERSION .. ".|r Get it at " .. ACCENT .. URL .. "|r" .. (who and ". Asked by " .. who or ""))
   table.insert(toasts, 1, {title = WARN .. "Uncapped Addon " .. newer .. " is out|r", text = GRAY .. "You have " .. VERSION .. ". Click for the link|r", time = 12, click = T.link}); T.toast()
 end
@@ -1318,11 +1319,36 @@ local function show()
   button("Save (reload)", 1, false, function() ReloadUI() end)
   button("Test again", 2, false, function() run(); C_Timer.After(2, draw) end)
   local news; news = button(db.quiet and "Boss news: off" or "Boss news: on", 2, true, function() db.quiet = not db.quiet or nil; news.text:SetText(db.quiet and "Boss news: off" or "Boss news: on") end); news.news = true
+  local mapb; mapb = button(db.map.off and "Map icon: off" or "Map icon: on", 1, true, function() db.map.off = not db.map.off or nil; mapb.text:SetText(db.map.off and "Map icon: off" or "Map icon: on"); T.mini() end); mapb.news = true
   local off; off = button(whoami and db.off[whoami] and "Turn on" or "Turn off", 3, true, function() if db.off[whoami] then db.off[whoami] = nil; db.on[whoami] = true; off.text:SetText("Turn off") else db.off[whoami] = true; db.on[whoami] = nil; off.text:SetText("Turn on") end; pcall(enterRaid); open() end)
   win:Show(); open()
 end
 SLASH_UNCAPPEDADDON1 = "/uncapped"
 SlashCmdList.UNCAPPEDADDON = function() if db then show() end end
+-- the round button at the minimap. Members only, can be moved and hidden
+function T.mini()
+  if not Minimap or not db then return end; local m, b = db.map, T.map
+  if not member() or m.off then if b then b:Hide() end; return end
+  if not b then
+    b = CreateFrame("Button", "UncappedAddonMapButton", Minimap); T.map = b; b:SetSize(28, 28); b:SetFrameStrata("MEDIUM"); b:SetFrameLevel(8); b:RegisterForClicks("LeftButtonUp"); b:RegisterForDrag("LeftButton")
+    local i = b:CreateTexture(nil, "ARTWORK"); i:SetAllPoints(); i:SetTexture("Interface\\AddOns\\" .. ADDON .. "\\icon.tga")
+    local h = b:CreateTexture(nil, "HIGHLIGHT"); h:SetAllPoints(); h:SetTexture("Interface\\AddOns\\" .. ADDON .. "\\icon.tga"); h:SetBlendMode("ADD"); h:SetAlpha(0.35)
+    b.dot = b:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge"); b.dot:SetPoint("TOPRIGHT", 3, 4); b.dot:SetText(WARN .. "!|r")
+    function b.place()
+      local a, r = math.rad(db.map.a or 200), Minimap:GetWidth() / 2 + 6; local x, y = math.cos(a), math.sin(a)
+      if GetMinimapShape and GetMinimapShape() == "SQUARE" then local k = 1 / math.max(math.abs(x), math.abs(y)); x, y = x * k, y * k end
+      b:ClearAllPoints(); b:SetPoint("CENTER", Minimap, "CENTER", x * r, y * r)
+    end
+    b:SetScript("OnClick", show)
+    b:SetScript("OnDragStart", function() GameTooltip:Hide(); b:SetScript("OnUpdate", function() local x, y = GetCursorPosition(); local k, cx, cy = Minimap:GetEffectiveScale(), Minimap:GetCenter(); if cx then db.map.a = math.floor(math.deg(math.atan2(y / k - cy, x / k - cx)) + 0.5); b.place() end end) end)
+    b:SetScript("OnDragStop", function() b:SetScript("OnUpdate", nil) end)
+    b:SetScript("OnEnter", function() GameTooltip:SetOwner(b, "ANCHOR_LEFT"); GameTooltip:ClearLines(); GameTooltip:AddLine(ACCENT .. "Uncapped|r  " .. GRAY .. VERSION .. "|r")
+      GameTooltip:AddLine(rec and GOOD .. "Recording this run|r" or active() and WHITE .. "On|r" or GRAY .. (db.off[whoami] and "Off for this character|r" or "Sleeping|r")); if newer then GameTooltip:AddLine(WARN .. "Version " .. newer .. " is out|r") end
+      GameTooltip:AddLine(GRAY .. "Click to open, drag to move|r"); GameTooltip:Show() end)
+    b:SetScript("OnLeave", function() GameTooltip:Hide() end)
+  end
+  b.place(); b.dot:SetShown(newer ~= nil); b:Show()
+end
 
 ---------------------------------------------------------------- start
 -- wakes up at 60 in the first dungeon or raid, so bank characters never say anything
@@ -1336,7 +1362,7 @@ local function greet()                       -- one line in your own chat at log
 end
 local function wake()
   if not whoami then return end
-  greet()
+  greet(); pcall(T.mini); if not member() and not T.again then T.again = true; C_Timer.After(15, function() pcall(T.mini) end) end
   if member() == false and (next(db.mates) or next(db.lists) or next(db.shared)) then db.mates = {}; db.lists = {}; db.shared = {} end                 -- left the guild: forget what the others shared
   if member() and not db.on[whoami] and not db.off[whoami] then
     local inside, kind = IsInInstance(); local level = UnitLevel("player")
@@ -1355,7 +1381,7 @@ f:SetScript("OnEvent", function(_, event, ...)
     if ... ~= ADDON then return end
     UncappedAddonDB = type(UncappedAddonDB) == "table" and UncappedAddonDB or {}; db = UncappedAddonDB
     if db.version ~= VERSION then db.places = {}; db.runs = 0 end                                  -- new version, new test results. Raids are kept
-    for _, k in ipairs({"places", "raids", "dungeons", "mates", "on", "off", "lists", "shared", "best", "week", "weekids"}) do db[k] = db[k] or {} end; db.cards, db.record, db.talk = nil, nil, nil
+    for _, k in ipairs({"places", "raids", "dungeons", "mates", "on", "off", "lists", "shared", "best", "week", "weekids", "map"}) do db[k] = db[k] or {} end; db.cards, db.record, db.talk = nil, nil, nil
     whoami = short(UnitName("player")); db.missing = {}; db.version = VERSION
     for n, c in pairs(db.mates) do if now() - (c.at or 0) > 30 * 86400 then db.mates[n] = nil end end
     for i, l in pairs(db.lists) do if (l.pull or 0) < now() - 3 * 86400 then db.lists[i] = nil end end
