@@ -352,6 +352,7 @@ local function settings()
   s("Map icon", "The round button at the minimap", db.map.off and "off" or "on", function() db.map.off = not db.map.off or nil; T.mini() end)
   s("This character", "Records and shares. Off = it does nothing at all", db.on[me] and "on" or "off", function() if db.on[me] then db.off[me] = true; db.on[me] = nil else db.off[me] = nil; db.on[me] = true; pcall(T.wake) end end)
   rows[#rows + 1] = {name = "What it saves and shares", sub = "Everything, in plain words", click = function() U.open(P.about) end, cells = {WHITE .. "What it saves and shares|r", GRAY .. "everything, in plain words|r", ACCENT .. "read|r"}}
+  if C.isOfficer(me) and T.quiet() and not C.newer() then local sure = T.sure and GetTime() - T.sure < 8; s("Send " .. C.VERSION .. " to everyone", "Test version. Nobody is told about it until you press this", sure and "press again" or "send", function() if sure then T.sure = nil; T.push() else T.sure = GetTime() end end) end
   if C.isOfficer(me) and T.behind() > 0 and not C.newer() then rows[#rows + 1] = {name = "Ask people to update", sub = T.behind() .. " have an older version", click = T.remind, cells = {WHITE .. "Ask people to update|r", GRAY .. T.behind() .. " have an older version|r", ACCENT .. "ask|r"}} end
   return {t = "list", rows = rows}
 end
@@ -396,7 +397,7 @@ function P.silent(few, letter)
 end
 function P.about()
   local rows = {}; for _, x in ipairs({{"The guild gets", "class, spec, level, gear, enchants, professions, recipes you know, durability, raid lockouts, boss kills, weekly quest, and finished guild raids"}, {"Your raid gets", "potions and runes you used on a boss, and if your weapon had an oil or stone"}, {"Only on your PC", "your dungeons, crafting cooldowns, damage, healing and deaths. They are never sent"}, {"Your bags and bank", "the addon looks if you already have an item from the BiS list. None of it is shared: not with the guild, not with officers, not with the website"}, {"People you ran with", "names from your dungeons, and your cool, avoid and notes. Only on your PC. Nobody else can see them"}, {"Officers see", "who has a flask and food before a pull, in guild raids. Everybody else sees only themselves"}, {"Never", "whispers, gold, chat. It doesn't click, trade or write in chat for you"}, {"The website gets", "only what an officer uploads by hand: bosses, who was there, drops and who has them"}}) do rows[#rows + 1] = {t = "hero", title = x[1]}; rows[#rows] = {t = "note", h = 44, note = WHITE .. x[1] .. ": |r" .. GRAY .. x[2] .. ".|r"} end
-  table.insert(rows, 1, {t = "hero", title = "What it saves and shares", sub = "Version " .. C.VERSION}); return rows
+  table.insert(rows, 1, {t = "hero", title = "What it saves and shares", sub = "Version " .. C.VERSION .. (T.quiet() and ", test version" or "")}); return rows
 end
 function P.me()
   local me, w = C.me(), T.week(); local name, best = T.fastest(); local c = C.unpackCard(C.myCard()); local cds, rows, side = T.cooldowns(), {}, {"Cooldowns", "", rows = {}}

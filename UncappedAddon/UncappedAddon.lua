@@ -1,4 +1,4 @@
--- Uncapped Addon 0.17.0 (test version)
+-- Uncapped Addon 0.18.0 (test version)
 -- The guild addon of <Uncapped>. Works by itself, there is nothing to press.
 -- * In a raid it writes down bosses, pulls, who was there, drops, and who the loot was handed to. Dungeons are saved the same way, but only on this PC: they are never shared or sent.
 -- * Damage, healing and deaths per boss come from the game's own meter. They stay on this PC: nothing sends them and the website does not read them.
@@ -10,7 +10,7 @@
 -- Always on for every character in <Uncapped>, unless it is turned off in the Me tab. Outside <Uncapped> the addon is closed.
 -- /uncapped = open the window. The new window is in Window.lua, recipes and the BiS list are in Book.lua. /uncapped old = the window from 0.15
 
-local ADDON, VERSION, PREFIX, GUILD = "UncappedAddon", "0.17.0", "UNCAPPED3", "Uncapped"
+local ADDON, VERSION, PREFIX, GUILD = "UncappedAddon", "0.18.0", "UNCAPPED3", "Uncapped"
 local db, whoami
 local _, T = ...; T = T or {}   -- shared with Book.lua and Window.lua: practice runs, rolls, kill counters, weekly quest. T.on() = we are in a practice run right now
 local say = function(t) print("|cffd7b8ff[Uncapped Addon]|r " .. t) end
@@ -465,8 +465,13 @@ end
 function T.turnedIn(id) if not isSecret(id) and db.weekids[id] then db.week[whoami] = T.reset() or now() + 86400 end end
 local function weekText(c) if not c or not c.w or (c.wu and tonumber(c.wu) and tonumber(c.wu) <= now()) then return end; return c.w end
 local ENCHANT = {5, 8, 9, 10, 15, 16}        -- chest, feet, wrist, hands, back, weapon
+-- A new version stays quiet until an officer pushes it. Until then the card says the last pushed version (v), and the real one in tv.
+local BASE = "0.17.0"                         -- the last version everybody was told about before this existed
+function T.verNum(v) local a, b, c = tostring(v):match("(%d+)%.(%d+)%.(%d+)"); return a and a * 10000 + b * 100 + c or 0 end
+function T.pushed() local p = BASE; if db.pushed and T.verNum(db.pushed) > T.verNum(p) then p = db.pushed end; return T.verNum(p) < T.verNum(VERSION) and p or VERSION end
+function T.quiet() return T.pushed() ~= VERSION end
 local function myCard()
-  local card = {"v=" .. VERSION}
+  local card = {"v=" .. T.pushed(), T.quiet() and "tv=" .. VERSION or nil}
   local function add(key, fn) local ok, v = pcall(fn); if ok and not isSecret(v) and v ~= nil then card[#card + 1] = key .. "=" .. tostring(v) end end
   add("c", function() return (select(2, UnitClass("player"))) end)
   add("l", function() return UnitLevel("player") end)
@@ -508,9 +513,14 @@ function T.oldVersion(who)
   say(WARN .. "version " .. newer .. " is out, you have " .. VERSION .. ".|r Get it at " .. ACCENT .. URL .. "|r" .. (who and ". Asked by " .. who or ""))
   table.insert(toasts, 1, {title = WARN .. "Uncapped Addon " .. newer .. " is out|r", text = GRAY .. "You have " .. VERSION .. ". Click for the link|r", time = 12, click = T.link}); T.toast()
 end
-function T.askedToUpdate(who, v) if not v:find("^%d+%.%d+%.%d+$") or not T.officer(who) or verNum(v) <= verNum(VERSION) then return end; if verNum(v) > verNum(newer or VERSION) then newer = v end; T.oldVersion(who) end
-function T.behind() local n = 0; for _, c in pairs(db.mates) do if now() - (c.at or 0) < 14 * 86400 and verNum(c.v) < verNum(VERSION) then n = n + 1 end end; return n end
-function T.remind() if not T.officer(whoami) or newer then return end; if GetTime() - (T.asked or -9999) < 600 then say("already asked in the last 10 minutes."); return end; if send("GUILD", "U;" .. VERSION) == "ok" then T.asked = GetTime(); say("asked everyone with an old version to update to " .. VERSION .. ".") end; plan(2, 5) end
+function T.askedToUpdate(who, v) if not v:find("^%d+%.%d+%.%d+$") or not T.officer(who) then return end
+  if verNum(v) > verNum(db.pushed) then db.pushed = v; if v == VERSION then plan(3, 20); refresh() end end; if verNum(v) <= verNum(VERSION) then return end if verNum(v) > verNum(newer or VERSION) then newer = v end; T.oldVersion(who) end
+function T.behind() local n = 0; if T.quiet() then return 0 end; for _, c in pairs(db.mates) do if now() - (c.at or 0) < 14 * 86400 and verNum(c.v) < verNum(VERSION) then n = n + 1 end end; return n end
+-- the officer's button: from now on this version counts for everybody
+function T.push() if not T.officer(whoami) or newer or not T.quiet() then return end
+  local state = send("GUILD", "U;" .. VERSION); if state ~= "ok" then say("the game didn't let me send that right now. Try again in a minute."); return end
+  db.pushed = VERSION; T.asked = GetTime(); say(VERSION .. " is out for everyone now. People with an older version get a message, the others when they log in."); plan(2, 5) end
+function T.remind() if not T.officer(whoami) or newer or T.quiet() then return end; if GetTime() - (T.asked or -9999) < 600 then say("already asked in the last 10 minutes."); return end; if send("GUILD", "U;" .. VERSION) == "ok" then T.asked = GetTime(); say("asked everyone with an old version to update to " .. VERSION .. ".") end; plan(2, 5) end
 function T.link()                            -- a box to copy the address from, an addon can't open a browser
   local f = T.linker; if not f then
     f = CreateFrame("Frame", "UncappedAddonLink", UIParent, "BackdropTemplate"); T.linker = f; f:SetSize(430, 74); f:SetPoint("CENTER", 0, 120); f:SetFrameStrata("DIALOG"); T.flat(f, 0.078, 0.071, 0.11, 0.98); tinsert(UISpecialFrames, "UncappedAddonLink")
@@ -598,7 +608,7 @@ local function onMessage(text, channel, sender)
     local p = pieces[who]; if not p or p.id ~= id then p = {id = id, got = 0}; pieces[who] = p end
     if not p[n] then p[n] = piece; p.got = p.got + 1 end
     if p.got == total then
-      pieces[who] = nil; local c = unpackCard(table.concat(p, "", 1, total)); c.at = now(); db.mates[who] = c; save("Cards from guild members", "ok")
+      pieces[who] = nil; local c = unpackCard(table.concat(p, "", 1, total)); c.at = now(); db.mates[who] = c; save("Cards from guild members", "ok"); if c.v == VERSION and T.quiet() then db.pushed = VERSION; plan(3, 20) end
       if verNum(c.v) > verNum(newer or VERSION) then local first = not newer; newer = c.v; if first then T.oldVersion() end end
       refresh()
     end
@@ -1501,7 +1511,7 @@ local function greet()                       -- one line in your own chat at log
   if greeted or not whoami then return end; local m = member(); if m == nil or (not m and not T.again) then return end; greeted = true
   if not m then say(VERSION .. " is closed. It only works in <" .. GUILD .. ">.")
   elseif db.off[whoami] then say(VERSION .. " is turned off for this character.")
-  else say(VERSION .. " is running. Type |cffffff00/uncapped|r to open it.") end
+  else say(VERSION .. (T.quiet() and " (test version, not sent to the guild yet)" or "") .. " is running. Type |cffffff00/uncapped|r to open it.") end
 end
 local wake
 function wake()

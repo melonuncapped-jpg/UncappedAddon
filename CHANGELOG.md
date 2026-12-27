@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.18.0 (test version), Dec 27, 2026
+- New versions stay quiet. The guild is only told about an update after an officer presses "Send to everyone" in the settings (Me tab).
+
 ## 0.17.0 (test version), Dec 27, 2026
 - Do I have it? Your BiS list and item tooltips show if you wear an item or have it in your bags or bank. None of this is shared with anyone.
 - People you ran with (Me tab): everyone from your dungeons. Mark them cool or avoid, write a note, and get a line in your chat when you group with them again. Only you see it.

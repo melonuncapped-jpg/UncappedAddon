@@ -72,7 +72,7 @@ end
 function T.silent(only)                     -- only = one profession letter
   local o, g, db = {}, T.roster(), C.db()
   for n, x in pairs(g) do for _, j in ipairs(T.jobsOf(n)) do local p; for k, v in pairs(T.LETTER) do if v == j[1] and k ~= "M" and k ~= "C" then p = k end end
-    if p and (not only or p == only) and not db.recipes[n .. "/" .. p] then local a, b = ((db.mates[n] or {}).v or ""):match("^(%d+)%.(%d+)"); o[#o + 1] = {n = n, raw = x.raw, c = x.c, on = x.on or n == C.me(), job = j[1], why = n == C.me() and "open your window once" or not a and "no addon seen" or tonumber(a) == 0 and tonumber(b) < 16 and "old version " .. db.mates[n].v or "hasn't opened the window yet"} end end end
+    if p and (not only or p == only) and not db.recipes[n .. "/" .. p] then local a, b = ((db.mates[n] or {}).tv or (db.mates[n] or {}).v or ""):match("^(%d+)%.(%d+)"); o[#o + 1] = {n = n, raw = x.raw, c = x.c, on = x.on or n == C.me(), job = j[1], why = n == C.me() and "open your window once" or not a and "no addon seen" or tonumber(a) == 0 and tonumber(b) < 16 and "old version " .. db.mates[n].v or "hasn't opened the window yet"} end end end
   table.sort(o, function(a, b) if a.on ~= b.on then return a.on end; if a.job ~= b.job then return a.job < b.job end; return a.n < b.n end); return o
 end
 
