@@ -17,7 +17,7 @@ local ORDER = {}; for i, n in ipairs({"Head", "Neck", "Shoulders", "Back", "Ches
 function T.slot(id) local ok, _, _, _, loc = pcall(C_Item.GetItemInfoInstant, id); return ok and not isSecret(loc) and SLOT[loc] or "" end
 -- the game only knows the names of items it has seen. Ask for the ones a search can find, a few at a time
 function T.preload()
-  if T.loaded then return end; T.loaded = true; local want, seen = {}, {}
+  if T.loaded then return end; T.loaded = true; T.nameless(); local want, seen = {}, {}
   local function add(id) id = tonumber(id); if id and not seen[id] and not T.name(id) then seen[id] = true; want[#want + 1] = id end end
   for id in pairs((T.bis() or {}).items or {}) do add(id) end; for _, c in pairs(C.db().mates) do for id in (c.ge or ""):gmatch("%d+:(%d+)") do add(id) end end
   if C.me() then for id in (C.unpackCard(C.myCard()).ge or ""):gmatch("%d+:(%d+)") do add(id) end end
@@ -65,7 +65,15 @@ function T.makers()
   for key, x in pairs(C.db().recipes) do local n = key:match("^(.*)/"); for _, id in ipairs(unpackIds(x.ids)) do local m = makers[id]; if not m then m = {p = key:match("/(.*)$")}; makers[id] = m end; m[#m + 1] = n end end
   return makers
 end
-function T.recipeName(id) local n = names[id]; if not n then n = spellName(id); names[id] = n end; return n end
+-- the game only knows a name once it has loaded the spell. Ask the profession system too, and request what is missing
+local requested = {}
+function T.recipeName(id)
+  local n = names[id]; if n then return n end; n = spellName(id); if n == "" then n = nil end
+  if not n and C_TradeSkillUI and C_TradeSkillUI.GetRecipeInfo then local r = call(C_TradeSkillUI.GetRecipeInfo, id); if type(r) == "table" and not isSecret(r.name) and type(r.name) == "string" and r.name ~= "" then n = r.name end end
+  if not n and not requested[id] then requested[id] = true; call(C_Spell and C_Spell.RequestLoadSpellData, id) end
+  names[id] = n; return n
+end
+function T.nameless() local n = 0; for id in pairs(T.makers()) do if not T.recipeName(id) then n = n + 1 end end; return n end
 function T.skill(n, p) local x = C.db().recipes[n .. "/" .. p]; return x and x.r or 0 end
 -- recipes whose name has the text in it: best match first
 function T.recipes(q)
@@ -84,18 +92,20 @@ local function keepRecipes(p, rank, ids)
   local me, db = C.me(), C.db(); if not me or not p or #ids == 0 then return end; local key, text = me .. "/" .. p, packIds(ids); local old = db.recipes[key]
   if old and old.ids == text and old.r == rank then return end
   if old and #unpackIds(old.ids) > #ids and fewer[key] ~= #ids then fewer[key] = #ids; return end         -- the game fills the list bit by bit: believe a shorter list only the second time
+  if not old then C.say("read " .. #ids .. " " .. LETTER[p] .. " recipes. The guild can find them in the search now.") end
   db.recipes[key] = {t = math.floor(now() / 60), r = rank or 0, ids = text}; changed(); if C.active() then C_Timer.After(math.random(4, 15), function() T.givePage(key) end) end
 end
 local function keepCooldown(id, left) local me = C.me(); local mine = C.db().cd[me] or {}; if left and left > 0 then mine[id] = math.floor(now() + left) elseif mine[id] and mine[id] > now() + 5 then mine[id] = now() end; if next(mine) then C.db().cd[me] = mine end end
 local function yes(fn) local v = call(fn); return v and true or false end
 function T.readRecipes()
   if not C.me() or InCombatLockdown() then return end
-  local ids, p, rank, how = {}, nil, 0, "none"
+  local ids, p, rank, how, seen = {}, nil, 0, "none", "no profession"
   local U = C_TradeSkillUI
   if U and U.GetAllRecipeIDs and U.GetRecipeInfo then
     how = "new"; if yes(U.IsTradeSkillLinked) or yes(U.IsTradeSkillGuild) or yes(U.IsTradeSkillGuildMember) or yes(U.IsNPCCrafting) then return end                  -- somebody else's list
-    local info = call(U.GetBaseProfessionInfo); if type(info) == "table" then p = PROF[info.professionID] or PROF[info.parentProfessionID or 0] or BYNAME[info.professionName or ""] or BYNAME[info.parentProfessionName or ""]; rank = info.skillLevel or 0 end
-    for _, id in ipairs(call(U.GetAllRecipeIDs) or {}) do local r = call(U.GetRecipeInfo, id); if type(r) == "table" and not isSecret(r.learned) and r.learned then ids[#ids + 1] = id; local left = call(U.GetRecipeCooldown, id); keepCooldown(id, type(left) == "number" and left or 0) end end
+    local info = call(U.GetBaseProfessionInfo); if type(info) == "table" then p = PROF[info.professionID] or PROF[info.parentProfessionID or 0] or BYNAME[info.professionName or ""] or BYNAME[info.parentProfessionName or ""]; rank = info.skillLevel or 0; seen = tostring(info.professionName) .. " " .. tostring(info.professionID) end
+    local child = call(U.GetChildProfessionInfo); if type(child) == "table" then p = p or PROF[child.professionID] or PROF[child.parentProfessionID or 0] or BYNAME[child.professionName or ""] or BYNAME[child.parentProfessionName or ""]; rank = math.max(rank, child.skillLevel or 0) end
+    for _, id in ipairs(call(U.GetAllRecipeIDs) or {}) do local r = call(U.GetRecipeInfo, id); if type(r) == "table" and not isSecret(r.learned) and r.learned then ids[#ids + 1] = id; if not isSecret(r.name) and type(r.name) == "string" then names[id] = r.name end; local left = call(U.GetRecipeCooldown, id); keepCooldown(id, type(left) == "number" and left or 0) end end
   end
   if #ids == 0 and GetNumTradeSkills and GetTradeSkillRecipeLink then
     how = "old"; if yes(IsTradeSkillLinked) then return end; local name, r = call(GetTradeSkillLine); p, rank = BYNAME[name or ""], r or 0
@@ -105,7 +115,7 @@ function T.readRecipes()
     how = "craft"; local name, r = call(GetCraftDisplaySkillLine); p, rank = BYNAME[name or ""], r or 0
     for i = 1, call(GetNumCrafts) or 0 do local link = call(GetCraftRecipeLink, i); local id = type(link) == "string" and tonumber(link:match("enchant:(%d+)")); if id then ids[#ids + 1] = id end end
   end
-  C.save("Recipes in my profession window", #ids > 0 and "ok" or "empty", #ids .. " known, " .. (p and LETTER[p] or "unknown profession") .. ", way: " .. how)
+  C.save("Recipes in my profession window", #ids > 0 and "ok" or "empty", #ids .. " known, " .. seen .. ", way: " .. how .. ", without a name: " .. T.nameless())
   if p and rank == 0 then for _, j in ipairs(T.jobsOf(C.me())) do if j[1] == LETTER[p] then rank = j[2] or 0 end end end
   keepRecipes(p, rank, ids); C.refresh()
 end
@@ -235,7 +245,8 @@ end
 
 ---------------------------------------------------------------- events
 local f, soon = CreateFrame("Frame"), false
-for _, e in ipairs({"TRADE_SKILL_SHOW", "TRADE_SKILL_LIST_UPDATE", "TRADE_SKILL_UPDATE", "CRAFT_SHOW", "CRAFT_UPDATE", "NEW_RECIPE_LEARNED", "GUILD_ROSTER_UPDATE"}) do if not (C_EventUtils and C_EventUtils.IsEventValid) or C_EventUtils.IsEventValid(e) then pcall(f.RegisterEvent, f, e) end end
+for _, e in ipairs({"TRADE_SKILL_SHOW", "TRADE_SKILL_LIST_UPDATE", "TRADE_SKILL_UPDATE", "CRAFT_SHOW", "CRAFT_UPDATE", "NEW_RECIPE_LEARNED", "TRADE_SKILL_DATA_SOURCE_CHANGED", "SPELL_DATA_LOAD_RESULT", "GUILD_ROSTER_UPDATE"}) do if not (C_EventUtils and C_EventUtils.IsEventValid) or C_EventUtils.IsEventValid(e) then pcall(f.RegisterEvent, f, e) end end
 f:SetScript("OnEvent", function(_, event) if not C.db() then return end
   if event == "GUILD_ROSTER_UPDATE" then if T.ui and T.ui.shown and T.ui.shown() then rosterAt = math.min(rosterAt, GetTime() - 8) end; return end
+  if event == "SPELL_DATA_LOAD_RESULT" then if next(requested) and T.ui and T.ui.shown and T.ui.shown() then C.refresh() end; return end
   if soon then return end; soon = true; C_Timer.After(1.5, function() soon = false; local ok, err = pcall(T.readRecipes); if not ok then C.save("Recipes in my profession window", "error", C.clean(err)) end end) end)

@@ -1,6 +1,8 @@
 # Changelog
 
-## Next version
+## 0.16.1 (test version), Dec 27, 2026
+- Fix: recipes whose name the game had not loaded yet could not be found in the search.
+- One chat line when your recipes were read: "read 142 Tailoring recipes".
 - Chat lines start with [Uncapped Addon], like other addons do.
 - Search says it when nobody is known to make something, and how many people have shared their recipes.
 - Crafters get one chat line at login until they have opened their profession window once.
