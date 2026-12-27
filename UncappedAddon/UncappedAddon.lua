@@ -597,7 +597,7 @@ local function onMessage(text, channel, sender)
   if kind == "B" then return T.news(who, rest) end
   if kind == "W" then return T.heardGrats(rest) end
   if kind == "U" then return T.askedToUpdate(who, rest) end
-  if kind == "H" then helloAt = GetTime(); offerRaids(20, 120); for _, l in pairs(db.lists) do if l.pull > now() - 43200 then C_Timer.After(math.random(5, 40), function() announce(l) end) end end; if GetTime() - sentAt > 60 then plan(5, 60) end
+  if kind == "H" then helloAt = GetTime(); offerRaids(20, 120); for _, l in pairs(db.lists) do if l.pull > now() - 43200 then C_Timer.After(math.random(5, 40), function() T.announce(l) end) end end; if GetTime() - sentAt > 60 then plan(5, 60) end
   elseif kind == "C" then
     local id, n, total, piece = rest:match("^(%d+);(%d+);(%d+);(.*)$"); n, total = tonumber(n), tonumber(total); if not n or not total or total > 8 or n < 1 or n > total then return end
     local p = pieces[who]; if not p or p.id ~= id then p = {id = id, got = 0}; pieces[who] = p end
@@ -642,6 +642,7 @@ local function readList(text)
 end
 local same, asked, warned = {}, {}, {}                   -- same[raid id][name] = which list that person has
 local function announce(l) if l then send("GUILD", "S;" .. l.id .. ";" .. l.made .. ";" .. l.sum) end end
+T.announce = announce
 local function keepList(l, by)
   local old = db.lists[l.id]; if old and old.made >= l.made then return false end
   l.by, l.got = by, now(); db.lists[l.id] = l; refresh()

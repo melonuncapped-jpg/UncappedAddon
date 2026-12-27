@@ -4,6 +4,7 @@
 - Grats: when an epic from a guild raid is with its winner (rolled, traded or handed out), everyone sees a small "Grats, name! won item" for a few seconds. Waits until you are out of combat. Turn it off in the Me tab. In a practice run it also shows for blue items, only to your group.
 - An item that is disenchanted right after the trade gets no grats.
 - Old versions: a clearer notice with a link you can copy. The Guild tab shows who is behind, and officers get a button to ask them all to update.
+- Fix: someone who logs in after the SR list was loaded now gets it too.
 - Includes 0.9.0 and 0.10.0, which were never released on their own.
 
 ## 0.10.0 (test version), Dec 26, 2026
