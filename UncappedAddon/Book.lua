@@ -234,7 +234,7 @@ end
 ---------------------------------------------------------------- your runs, all of them, and this week's numbers
 function T.runs(raids)                       -- newest first: {r = full record or nil, raid, start, size, down, wipes, drops, deaths, len, from}
   local db, o, me = C.db(), {}, C.me()
-  local function add(r) local wipes, drops = 0, #r.loot; for _, b in ipairs(r.bosses) do drops = drops + #b.loot; if not b.ok then wipes = wipes + 1 end end; o[#o + 1] = {r = r, raid = r.raid, start = r.start, size = r.size, down = C.downOf(r), wipes = wipes, drops = drops, deaths = r.deaths, len = #r.bosses > 0 and C.lengthOf(r) or 0, from = r.from, practice = r.practice, live = r == C.rec()} end
+  local function add(r) local wipes, drops = 0, T.dropsIn(r.loot); for _, b in ipairs(r.bosses) do drops = drops + T.dropsIn(b.loot); if not b.ok then wipes = wipes + 1 end end; o[#o + 1] = {r = r, raid = r.raid, start = r.start, size = r.size, down = C.downOf(r), wipes = wipes, drops = drops, deaths = r.deaths, len = #r.bosses > 0 and C.lengthOf(r) or 0, from = r.from, practice = r.practice, live = r == C.rec()} end
   if raids then for _, r in ipairs(db.raids) do local x = r.lockout and db.site[C.raidKey(r.raid) .. r.lockout]; add(r); if x then o[#o].site = C.unpackRaid(x); local w = o[#o].site; local n = #w.loot; for _, b in ipairs(w.bosses) do n = n + #b.loot end; o[#o].drops = n end end
     for key, x in pairs(db.site) do if not C.ownRaid(key) then add(C.unpackRaid(x)) end end; for key, x in pairs(db.shared) do if not C.ownRaid(key) and not db.site[key] then add(C.unpackRaid(x)) end end
   else for _, r in ipairs(db.dungeons) do if not r.me or r.me == me then add(r) end end end

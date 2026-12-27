@@ -2,6 +2,7 @@
 
 ## Next version
 - Fix: an item won with a Disenchant roll says "disenchanted", not that the person has it.
+- Nexus Crystals, shards and Malleable Essence are not listed as drops anymore. Having them says nothing about where they came from.
 
 ## 0.18.1 (test version), Dec 27, 2026
 - The version you have is always in the window: next to the logo (Simple) or at the bottom (Terminal). It turns red when a newer one is out, click it for the link.

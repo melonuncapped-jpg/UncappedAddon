@@ -301,6 +301,12 @@ end
 -- The same item can be reported by the roll window, the boss loot event and the chat line. Per item and person: keep the highest count of any one source.
 local counts = setmetatable({}, {__mode = "k"})
 -- Need, Greed ... of a Blizzard roll
+-- What comes out of a disenchanted item. It is kept in your file as a clue, but never shown as something a person has:
+-- crystals can come from anywhere (other runs, the auction house, own old gear)
+local MATS = {[20725] = true, [14344] = true, [14343] = true, [274030] = true, [16204] = true, [16203] = true, [16202] = true}
+function T.isMat(link) return MATS[tonumber(tostring(link):match("item:(%d+)")) or 0] or tostring(link):find("%[Nexus Crystal%]") ~= nil or tostring(link):find("%[Malleable Essence of Nature%]") ~= nil end
+local function dropsIn(list) local n = 0; for _, l in ipairs(list) do if not T.isMat(l.i) then n = n + 1 end end; return n end
+T.dropsIn = dropsIn
 local KIND = {NeedMainSpec = "Need", NeedOffSpec = "Need", Transmog = "Greed", Greed = "Greed", Disenchant = "DE"}
 function T.kind(v) if isSecret(v) or not v then return end; for k, x in pairs(Enum and Enum.EncounterLootDropRollState or {}) do if x == v then return KIND[k] end end end
 local function addLoot(place, source, link, who, roll, kind)
@@ -561,7 +567,7 @@ end
 local told = {}
 function T.epics(run, b)
   local o, seen = {}, {}; local function add(l) local id = tonumber(l.i:match("item:(%d+)")); local ok, q = pcall(C_Item.GetItemQualityByID, id); if id and ok and not isSecret(q) and (q or 0) >= 4 then o[#o + 1] = id; seen[id] = true end end
-  for _, l in ipairs(b.loot) do add(l) end
+  for _, l in ipairs(b.loot) do if not T.isMat(l.i) then add(l) end end
   if run == rec and run.bosses[#run.bosses] == b then for _, l in ipairs(T.window or {}) do if not seen[tonumber(l.i:match("item:(%d+)"))] then add(l) end end end
   return o
 end
@@ -1160,7 +1166,7 @@ function T.find(q)
     local function add(a, b, c, k, link) hits = hits + 1; if hits <= 300 then out[#out + 1] = {a, b, c, run, click = go(k), link = link} end end
     for _, p in ipairs(people(r)) do if has(p.n) then add(classed(p.n, p.c or classOf(p.n, r)), GRAY .. "was there|r", WHITE .. p.k .. (p.k == 1 and " kill|r" or " kills|r")) end end
     if inRaid then add(WHITE .. r.raid .. "|r", GRAY .. #people(r) .. " players|r", GOOD .. downOf(r) .. " down|r") end
-    local function items(list, name, k, whole) for _, l in ipairs(list) do local who, _, de = whereNow(r, l, used); if whole or has(l.i:match("%[(.-)%]")) or has(who) then add(icon(l.i) .. pretty(l.i), de and GRAY .. "disenchanted|r" or l.sold and GOLD .. "sold for " .. l.sold .. "|r" or named(who, r), GRAY .. name .. "|r", k, l.i) end end end
+    local function items(list, name, k, whole) for _, l in ipairs(list) do if not T.isMat(l.i) then local who, _, de = whereNow(r, l, used); if whole or has(l.i:match("%[(.-)%]")) or has(who) then add(icon(l.i) .. pretty(l.i), de and GRAY .. "disenchanted|r" or l.sold and GOLD .. "sold for " .. l.sold .. "|r" or named(who, r), GRAY .. name .. "|r", k, l.i) end end end end
     for k, b in ipairs(r.bosses) do local whole = has(b.name); if whole then add((b.ok and WHITE or WARN) .. b.name .. "|r", b.ok and GOOD .. "down in " .. clock(b.len or 0) .. "|r" or WARN .. "wipe|r", GRAY .. "at " .. clock(b.t - r.start) .. "|r", k) end; items(b.loot, b.name, k, whole) end
     items(r.loot, "not from a boss", nil, false)
   end
@@ -1197,7 +1203,7 @@ local function detail(r)
   local checked = not r.from and r.lockout and db.site[raidKey(r.raid) .. r.lockout]; if checked then out[#out + 1] = {GOLD .. "Checked by the officers|r", right = ACCENT .. "open the website version|r", click = function() T.show(unpackRaid(checked)) end} end
   out[#out + 1] = {head = true, ACCENT .. "Bosses|r", right = GRAY .. (folds.all and "Fold all|r" or "Open all|r"), click = function() folds = {all = not folds.all}; T.draw() end}
   local function items(list, open)
-    for _, l in ipairs(list) do
+    for _, l in ipairs(list) do if not T.isMat(l.i) then
       local id = tonumber(l.i:match("item:(%d+)")); local who, how, de = whereNow(r, l, used); local moved = de or who ~= l.w; local v = votes[id] and table.remove(votes[id], 1)
       out[#out + 1] = {"   " .. icon(l.i) .. pretty(l.i), link = l.i, right = (v and v.w and GOLD .. "Roll " .. T.total(v) .. "|r  " or l.r and GRAY .. (l.k or "Roll") .. " " .. l.r .. "|r  " or "") .. (de and GRAY .. "disenchanted|r" or l.sold and GOLD .. "sold for " .. l.sold .. "|r" or named(who, r) .. (moved and GRAY .. " (traded)|r" or "")), who = not de and who or nil}
       if open then
@@ -1205,7 +1211,7 @@ local function detail(r)
         for _, x in ipairs(list.rolls or {}) do if x.i == l.i and not x.shown then local t = {}; for part in x.r:gmatch("[^,]+") do local n, roll = part:match("^%s*(.-) (%d+)$"); if n then t[#t + 1] = named(n, r) .. " " .. WHITE .. roll .. "|r" end end; out[#out + 1] = {GRAY .. "        Rolls: |r" .. table.concat(t, GRAY .. ", |r")}; break end end
         if moved then out[#out + 1] = {GRAY .. "        Looted by |r" .. named(l.w, r) .. GRAY .. (de and ", then |r" or ", traded to |r") .. (de and how or named(who, r) .. GRAY .. ", " .. how:gsub("^.-, ", "") .. "|r") .. "|r"} end
       end
-    end
+    end end
   end
   for k, b in ipairs(r.bosses) do
     local open = folds.all; if folds[k] ~= nil then open = folds[k] end
@@ -1222,7 +1228,7 @@ local function detail(r)
       if open then local function who(key, label) local t = {}; for n, x in pairs(b.dm) do if (x[key] or 0) > 0 then t[#t + 1] = {n, x[key]} end end; table.sort(t, function(a, c) if a[2] ~= c[2] then return a[2] > c[2] end; return a[1] < c[1] end); for q, x in ipairs(t) do t[q] = q <= 5 and named(x[1], r) .. " " .. WHITE .. x[2] .. "|r" or nil end; if #t > 0 then out[#out + 1] = {GRAY .. "        " .. label .. ": |r" .. table.concat(t, GRAY .. ", |r")} end end; who("k", "Died"); who("i", "Interrupts"); who("x", "Dispels") end
     end
   end
-  if #r.loot > 0 then out[#out + 1] = {head = true, ACCENT .. "Trash|r"}; items(r.loot) end
+  if dropsIn(r.loot) > 0 then out[#out + 1] = {head = true, ACCENT .. "Trash|r"}; items(r.loot) end
   if r.small then local c, order = {}, {}; for _, x in ipairs(r.small) do local n = x.w or "?"; if not c[n] then c[n] = {0, 0}; order[#order + 1] = n end; c[n][x.q - 1] = c[n][x.q - 1] + 1 end; table.sort(order, function(a, b) return c[a][1] + c[a][2] > c[b][1] + c[b][2] end)
     out[#out + 1] = {head = true, ACCENT .. "Greens and blues|r", right = GRAY .. #r.small .. " picked up|r"}; for _, n in ipairs(order) do out[#out + 1] = {"   " .. named(n, r), right = "|cff1eff00" .. c[n][1] .. " green|r   |cff0070dd" .. c[n][2] .. " blue|r", who = n} end end
   local group = people(r); if #group > 0 then
