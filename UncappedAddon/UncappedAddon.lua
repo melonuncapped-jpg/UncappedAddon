@@ -1,4 +1,4 @@
--- Uncapped Addon 0.10.0 (test version)
+-- Uncapped Addon 0.11.0 (test version)
 -- The guild addon of <Uncapped>. Works by itself, there is nothing to press.
 -- * In a raid it writes down bosses, pulls, who was there, drops, and who the loot was handed to. Dungeons are saved the same way, but only on this PC: they are never shared or sent.
 -- * Damage, healing and deaths per boss come from the game's own meter. They stay on this PC: nothing sends them and the website does not read them.
@@ -8,7 +8,7 @@
 -- A character stays silent until it is level 60 and enters its first dungeon or raid. Outside <Uncapped> the addon is closed.
 -- /uncapped = open the window
 
-local ADDON, VERSION, PREFIX, GUILD = "UncappedAddon", "0.10.0", "UNCAPPED3", "Uncapped"
+local ADDON, VERSION, PREFIX, GUILD = "UncappedAddon", "0.11.0", "UNCAPPED3", "Uncapped"
 local db, whoami
 local T = {}                    -- practice runs, rolls, kill counters, weekly quest. T.on() = we are in a practice run right now
 local say = function(t) print("|cffd7b8ffUncapped Addon:|r " .. t) end
@@ -366,6 +366,7 @@ function record.LOOT_HISTORY_UPDATE_DROP(boss, key)
   if not isSecret(d.rollInfos) and type(d.rollInfos) == "table" then for _, x in ipairs(d.rollInfos) do local n = short(x.playerName); if n and not isSecret(x.roll) and x.roll then all[#all + 1] = n .. " " .. x.roll; if n == short(d.winner.playerName) then kind = T.kind(x.state) end end end end
   if #all > 0 and not isSecret(d.itemHyperlink) then b.rolls = b.rolls or {}; b.rolls[#b.rolls + 1] = {i = d.itemHyperlink, r = table.concat(all, ", ")} end
   addLoot(b, "roll", d.itemHyperlink, d.winner.playerName, not isSecret(roll) and type(roll) == "number" and roll or nil, kind)
+  local gid, gname = T.good(d.itemHyperlink); if gid then T.won(gid, gname, short(d.winner.playerName), 3) end
 end
 function record.ENCOUNTER_LOOT_RECEIVED(boss, _, link, _, who)
   local b = not isSecret(boss) and lastKill(boss); if b then addLoot(b, "boss", link, who) end
@@ -374,12 +375,14 @@ function record.CHAT_MSG_LOOT(text)
   if isSecret(text) then rec.hidden = (rec.hidden or 0) + 1; return end
   local link, who = chatLoot(text); if not link then return end
   local b = lastKill(); addLoot(b and now() - b.t < 900 and b or rec, "chat", link, who)
+  local ml = (not dungeon or T.on()) and T.master(); if ml and short(who) and short(who) ~= ml then local id, name = T.good(link); if id then T.won(id, name, short(who), 3) end end      -- the loot master gave it out from the window
 end
 ---------------------------------------------------------------- the loot trail: who handed what to whom
 local send                                   -- filled in below
 -- giver and receiver both report a trade. g = the giver's addon said so, r = the receiver's
 local function addTrail(id, name, from, to, side)
   if not rec then return end; rec.trail = rec.trail or {}
+  if side == "de" then T.gone[id .. ";" .. (from or "")] = GetTime() elseif to and to ~= "" then T.won(id, name, to, 45) end
   if side ~= "de" then for i = #rec.trail, 1, -1 do local x = rec.trail[i]; if x.i == id and x.f == from and x.w == to and not x[side] and now() - x.t < 120 then x[side] = true; refresh(); return end end end
   local x = {t = now(), i = id, n = name, f = from, w = to}; x[side] = true; rec.trail[#rec.trail + 1] = x; while #rec.trail > 200 do table.remove(rec.trail, 1) end; refresh()
 end
@@ -391,6 +394,7 @@ local function tell(kind, id, name, other)
 end
 local function good(link) if isSecret(link) or type(link) ~= "string" then return end; local id, name = link:match("item:(%d+).-%[(.-)%]"); if not id then return end
   local ok, q = pcall(C_Item.GetItemQualityByID, tonumber(id)); if ok and q and not isSecret(q) and q < (T.on() and 2 or 3) then return end; return tonumber(id), name end
+T.good = good
 local trade
 local function onTrade(event, a, b)
   if event == "TRADE_SHOW" then local g = UnitIsInMyGuild("NPC"); trade = {guild = not isSecret(g) and g, who = short(UnitName("NPC")), mine = {}, theirs = {}}
@@ -489,7 +493,66 @@ local function plan(min, max) if planned then return end; planned = true; C_Time
 local function core(t) return (t:gsub(";k=[^;]*", "")) end         -- a new boss kill alone is not worth a message
 local function changed() if active() and GetTime() - sentAt > 120 and core(myCard()) ~= core(sentText) then plan(5, 20) end end
 
-local pieces, newer = {}, nil
+local pieces, newer, toasts = {}, nil, {}
+local function verNum(v) local a, b, c = tostring(v):match("(%d+)%.(%d+)%.(%d+)"); return a and a * 10000 + b * 100 + c or 0 end
+---------------------------------------------------------------- old versions: a newer copy in the guild is enough to notice, and officers can ask everybody at once
+local URL = "github.com/melonuncapped-jpg/UncappedAddon/releases"
+function T.oldVersion(who)
+  say(WARN .. "version " .. newer .. " is out, you have " .. VERSION .. ".|r Get it at " .. ACCENT .. URL .. "|r" .. (who and ". Asked by " .. who or ""))
+  table.insert(toasts, 1, {title = WARN .. "Uncapped Addon " .. newer .. " is out|r", text = GRAY .. "You have " .. VERSION .. ". Click for the link|r", icon = 134400, click = T.link}); T.toast()
+end
+function T.askedToUpdate(who, v) if not v:find("^%d+%.%d+%.%d+$") or not T.officer(who) or verNum(v) <= verNum(VERSION) then return end; if verNum(v) > verNum(newer or VERSION) then newer = v end; T.oldVersion(who) end
+function T.behind() local n = 0; for _, c in pairs(db.mates) do if now() - (c.at or 0) < 14 * 86400 and verNum(c.v) < verNum(VERSION) then n = n + 1 end end; return n end
+function T.remind() if not T.officer(whoami) or newer then return end; if GetTime() - (T.asked or -9999) < 600 then say("already asked in the last 10 minutes."); return end; if send("GUILD", "U;" .. VERSION) == "ok" then T.asked = GetTime(); say("asked everyone with an old version to update to " .. VERSION .. ".") end; plan(2, 5) end
+function T.link()                            -- a box to copy the address from, an addon can't open a browser
+  local f = T.linker; if not f then
+    f = CreateFrame("Frame", "UncappedAddonLink", UIParent, "BackdropTemplate"); T.linker = f; f:SetSize(430, 74); f:SetPoint("CENTER", 0, 120); f:SetFrameStrata("DIALOG"); T.flat(f, 0.078, 0.071, 0.11, 0.98); tinsert(UISpecialFrames, "UncappedAddonLink")
+    local t = f:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall"); t:SetPoint("TOPLEFT", 12, -12); t:SetText(WHITE .. "Press Ctrl+C, then paste it in your browser. Esc closes this.|r")
+    local e = CreateFrame("EditBox", nil, f, "BackdropTemplate"); e:SetSize(406, 26); e:SetPoint("BOTTOM", 0, 12); T.flat(e, 0.169, 0.129, 0.251, 1); e:SetFontObject("GameFontHighlightSmall"); e:SetTextInsets(8, 8, 0, 0); e:SetAutoFocus(false); e:SetScript("OnEscapePressed", function() f:Hide() end); f.e = e
+  end
+  f.e:SetText("https://" .. URL); f:Show(); f.e:SetFocus(); f.e:HighlightText()
+end
+---------------------------------------------------------------- grats: an item from the raid is with its winner
+-- W;item ID;winner;class;item name. Traded items wait 45 seconds, so one that goes to the enchanter and is disenchanted right away gets no grats
+T.gone = {}; local gratsDone = {}
+function T.master()                          -- who is loot master? nil = nobody, or the game doesn't say
+  local ok, m, party, raid = pcall(function() if GetLootMethod then return GetLootMethod() end; return C_PartyInfo.GetLootMethod() end); if not ok or isSecret(m) or isSecret(party) or isSecret(raid) or not (m == "master" or m == 2) then return end
+  if raid and raid > 0 and IsInRaid() then local n = GetRaidRosterInfo(raid); return short(n) end; if party == 0 then return whoami end; return party and party > 0 and short(UnitName("party" .. party)) or nil
+end
+function T.won(id, name, who, wait)
+  if not who or not rec then return end; local practice = T.on(); if dungeon and not practice then return end
+  local ok, q = pcall(C_Item.GetItemQualityByID, id); if not ok or isSecret(q) or (q or 0) < (practice and 3 or 4) then return end
+  local key, run, tries = id .. ";" .. who, rec, 0
+  C_Timer.After(wait + math.random(0, 6), function()
+    local function go()
+      if (gratsDone[key] or -9999) > GetTime() - 1800 or (T.gone[key] or -9999) > GetTime() - 1800 or rec ~= run or (not practice and (run.guild or 0) < 5) then return end
+      local class = ""; for i = #run.bosses, 1, -1 do for _, x in ipairs(run.bosses[i].here or {}) do if x.n == who and x.c then class = x.c end end; if class ~= "" then break end end
+      if send(practice and "PARTY" or "GUILD", ("W;%d;%s;%s;%s"):format(id, who, class, (name or ""):gsub("[;\n]", " "):sub(1, 60))) == "ok" then T.heardGrats(id .. ";" .. who .. ";" .. class .. ";" .. (name or "")) else tries = tries + 1; if tries < 6 then C_Timer.After(20, go) end end
+    end
+    pcall(go)
+  end)
+end
+function T.heardGrats(rest)
+  local id, who, class, name = rest:match("^(%d+);([^;]+);(%u*);(.*)$"); if not id then return end; local key = id .. ";" .. who
+  if (gratsDone[key] or -9999) > GetTime() - 1800 then return end; gratsDone[key] = GetTime(); if db.noGrats then return end
+  if #toasts < 8 then toasts[#toasts + 1] = {id = tonumber(id), who = who, class = class ~= "" and class or nil, name = name} end; T.toast()
+end
+-- one at a time, never during a fight
+function T.toast()
+  if T.toasting or #toasts == 0 then return end; if InCombatLockdown() then C_Timer.After(5, T.toast); return end
+  local x = table.remove(toasts, 1); T.toasting = true; local f = T.toaster
+  if not f then
+    f = CreateFrame("Frame", "UncappedAddonGrats", UIParent, "BackdropTemplate"); T.toaster = f; f:SetSize(320, 54); f:SetPoint("TOP", 0, -90); f:SetFrameStrata("HIGH"); T.flat(f, 0.078, 0.071, 0.11, 0.96); f:EnableMouse(true)
+    f.icon = f:CreateTexture(nil, "ARTWORK"); f.icon:SetSize(36, 36); f.icon:SetPoint("LEFT", 9, 0); f.bar = f:CreateTexture(nil, "ARTWORK"); f.bar:SetPoint("TOPLEFT", 1, -1); f.bar:SetSize(318, 2); f.bar:SetColorTexture(0.941, 0.78, 0.369, 1)
+    f.a = f:CreateFontString(nil, "OVERLAY", "GameFontNormal"); f.a:SetPoint("TOPLEFT", 54, -11); f.a:SetWidth(258); f.a:SetJustifyH("LEFT"); f.a:SetWordWrap(false)
+    f.b = f:CreateFontString(nil, "OVERLAY", "GameFontHighlight"); f.b:SetPoint("TOPLEFT", 54, -29); f.b:SetWidth(258); f.b:SetJustifyH("LEFT"); f.b:SetWordWrap(false)
+    f:SetScript("OnEnter", function(self) if self.id then GameTooltip:SetOwner(self, "ANCHOR_BOTTOM"); GameTooltip:SetHyperlink("item:" .. self.id); GameTooltip:Show() end end); f:SetScript("OnLeave", function() GameTooltip:Hide() end); f:SetScript("OnMouseUp", function(self) self:Hide(); if self.click then self.click() end end)
+  end
+  f.id, f.click = x.id, x.click; if x.title then f.icon:SetTexture(x.icon); f.a:SetText(x.title); f.b:SetText(x.text); f:Show(); C_Timer.After(x.click and 12 or 6, function() f:Hide(); C_Timer.After(0.6, function() T.toasting = false; T.toast() end) end); return end
+  local ok, icon = pcall(function() return C_Item.GetItemIconByID(x.id) end); f.icon:SetTexture(ok and icon or 134400)
+  local good4, q = pcall(C_Item.GetItemQualityByID, x.id); f.a:SetText(GOLD .. "Grats, |r" .. T.classed(x.who, x.class) .. GOLD .. "!|r"); f.b:SetText(GRAY .. "won |r" .. ((good4 and not isSecret(q) and q == 3) and "|cff0070dd" or q == 5 and "|cffff8000" or "|cffa335ee") .. x.name .. "|r"); f:Show()
+  C_Timer.After(6, function() f:Hide(); C_Timer.After(0.6, function() T.toasting = false; T.toast() end) end)
+end
 ---------------------------------------------------------------- boss news: a guild raid killed a boss, everybody else gets one line with the drops
 -- B;boss ID;fight seconds;pull;size;leader;boss name;item.item. One copy in the raid sends it, about a minute after the kill, so the loot is known
 local told = {}
@@ -520,7 +583,6 @@ function T.news(who, rest)
   end
   show(0)
 end
-local function verNum(v) local a, b, c = tostring(v):match("(%d+)%.(%d+)%.(%d+)"); return a and a * 10000 + b * 100 + c or 0 end
 local onList, onRaid, offerRaids
 local helloAt = -999                           -- somebody logged in: everything is worth offering once more
 local function onMessage(text, channel, sender)
@@ -533,6 +595,8 @@ local function onMessage(text, channel, sender)
   if kind == "S" or kind == "Q" or kind == "L" then return onList(kind, who, rest) end
   if kind == "V" then return T.heard(who, rest) end
   if kind == "B" then return T.news(who, rest) end
+  if kind == "W" then return T.heardGrats(rest) end
+  if kind == "U" then return T.askedToUpdate(who, rest) end
   if kind == "H" then helloAt = GetTime(); offerRaids(20, 120); for _, l in pairs(db.lists) do if l.pull > now() - 43200 then C_Timer.After(math.random(5, 40), function() announce(l) end) end end; if GetTime() - sentAt > 60 then plan(5, 60) end
   elseif kind == "C" then
     local id, n, total, piece = rest:match("^(%d+);(%d+);(%d+);(.*)$"); n, total = tonumber(n), tonumber(total); if not n or not total or total > 8 or n < 1 or n > total then return end
@@ -540,7 +604,7 @@ local function onMessage(text, channel, sender)
     if not p[n] then p[n] = piece; p.got = p.got + 1 end
     if p.got == total then
       pieces[who] = nil; local c = unpackCard(table.concat(p, "", 1, total)); c.at = now(); db.mates[who] = c; save("Cards from guild members", "ok")
-      if verNum(c.v) > verNum(newer or VERSION) then if not newer then say("version " .. c.v .. " is out. You have " .. VERSION .. ".") end; newer = c.v end
+      if verNum(c.v) > verNum(newer or VERSION) then local first = not newer; newer = c.v; if first then T.oldVersion() end end
       refresh()
     end
   elseif kind == "G" or kind == "R" or kind == "D" then
@@ -559,6 +623,7 @@ local function isOfficer(name)
   if GetTime() - ranksAt > 300 then ranksAt = GetTime(); ranks = {}; for i = 1, GetNumGuildMembers() or 0 do local n, _, rank = GetGuildRosterInfo(i); n = short(n); if n and not isSecret(rank) then ranks[n] = rank end end end
   return (ranks[name] or 99) <= OFFICER
 end
+T.officer = isOfficer
 local function checksum(t) local x = 7; for i = 1, #t do x = (x * 31 + t:byte(i)) % 1000003 end; return x end
 local function readList(text)
   text = text:gsub("[\r\n`]", ""):match("UNC1~.*%d") ; if not text then return nil, "That is not a list from uncapped.win." end
@@ -859,6 +924,7 @@ end
 local ICON = {Alchemy = "Trade_Alchemy", Blacksmithing = "Trade_BlackSmithing", Enchanting = "Trade_Engraving", Engineering = "Trade_Engineering", Herbalism = "Spell_Nature_NatureTouchGrow", Leatherworking = "INV_Misc_ArmorKit_17", Mining = "Trade_Mining", Skinning = "INV_Misc_Pelt_Wolf_01", Tailoring = "Trade_Tailoring"}
 local function jobIcon(name, rank) return ICON[name] and ("|TInterface\\Icons\\" .. ICON[name] .. ":14:14:0:0:64:64:5:59:5:59|t" .. (rank and " " .. rank or "")) or name end
 local function classed(name, class) local c = class and RAID_CLASS_COLORS and RAID_CLASS_COLORS[class]; return c and c.colorStr and ("|c" .. c.colorStr .. name .. "|r") or WHITE .. name .. "|r" end
+T.classed = classed
 local win, tab, rows, top, list = nil, "raid", {}, 0, {}
 local ROWS, H = 17, 22
 local TABS = {{"raid", "Runs"}, {"sr", "SR"}, {"roll", "Rolls"}, {"guild", "Guild"}, {"me", "Me"}, {"test", "Test"}}
@@ -1076,7 +1142,7 @@ function BUILD.guild()
     local c, m, jobs, ench = card(n), g[n] or {}, {}, false
     if c and c.j then for j, r in c.j:gmatch("([^:,]+):(%d+)") do jobs[#jobs + 1] = jobIcon(j, r); ench = ench or j == "Enchanting" end else for _, j in ipairs({m.a or false, m.b or false}) do if j then jobs[#jobs + 1] = jobIcon(j); ench = ench or j == "Enchanting" end end end
     local note = {}; if ench then note[#note + 1] = ACCENT .. "Enchanter|r" end
-    if c then if tonumber(c.me or 0) > 0 then note[#note + 1] = WARN .. c.me .. " enchants missing|r" end; if c.lo then note[#note + 1] = GRAY .. "saved: " .. c.lo:gsub(",", ", "):gsub(":", " ") .. "|r" end; local w = weekText(c); if w then note[#note + 1] = w == "done" and GOOD .. "weekly done|r" or GOLD .. "weekly " .. w .. "|r" end; if c.v ~= VERSION then note[#note + 1] = GRAY .. "v" .. tostring(c.v) .. "|r" end end
+    if c then if tonumber(c.me or 0) > 0 then note[#note + 1] = WARN .. c.me .. " enchants missing|r" end; if c.lo then note[#note + 1] = GRAY .. "saved: " .. c.lo:gsub(",", ", "):gsub(":", " ") .. "|r" end; local w = weekText(c); if w then note[#note + 1] = w == "done" and GOOD .. "weekly done|r" or GOLD .. "weekly " .. w .. "|r" end; if verNum(c.v) < verNum(VERSION) then note[#note + 1] = WARN .. "old version " .. tostring(c.v) .. "|r" elseif c.v ~= VERSION then note[#note + 1] = GRAY .. "v" .. tostring(c.v) .. "|r" end end
     out[#out + 1] = {classed(n, c and c.c or m.c), c and GOLD .. (c.il or "") .. "|r" or "", table.concat(jobs, "  "), table.concat(note, "  "), tip = c and T.tip(n, c) or nil}
   end
   return out
@@ -1095,8 +1161,8 @@ function BUILD.me()
   local jobs = {}; for j, r in (c.j or ""):gmatch("([^:,]+):(%d+)") do jobs[#jobs + 1] = jobIcon(j, r) end; add("Professions", table.concat(jobs, "   "))
   add("Weekly dungeon quest", weekText(c) == "done" and GOOD .. "done|r" or WHITE .. (weekText(c) or "not picked up") .. "|r")
   local top3 = {}; for i, x in ipairs(T.kills()) do if i <= 4 then top3[i] = GOLD .. x[3] .. "|r " .. WHITE .. x[2]:gsub(" [kK]ills?", "") .. "|r" end end; add("Most killed bosses", #top3 > 0 and table.concat(top3, GRAY .. ", |r") or GRAY .. "none yet|r")
-  add("", ""); add("The guild gets", WHITE .. "class, level, gear, enchants, professions, durability, lockouts, boss kills, weekly quest, raid kills with the drops, finished guild raids|r"); add("Saved on this PC", WHITE .. "runs: bosses, pulls, loot, rolls, the group, damage and healing|r"); add("Only on this PC", WHITE .. "damage, healing and deaths. They are never sent|r"); add("Never", WHITE .. "whispers, gold, chat|r")
-  if newer then add("Update", WARN .. "version " .. newer .. " is out|r") end
+  add("", ""); add("The guild gets", WHITE .. "class, level, gear, enchants, professions, durability, lockouts, boss kills, weekly quest, raid kills with the drops, who won an item, finished guild raids|r"); add("Saved on this PC", WHITE .. "runs: bosses, pulls, loot, rolls, the group, damage and healing|r"); add("Only on this PC", WHITE .. "damage, healing and deaths. They are never sent|r"); add("Never", WHITE .. "whispers, gold, chat|r")
+  if newer then add("Update", WARN .. "version " .. newer .. " is out|r" .. GRAY .. "   " .. URL .. "|r") end
   return out
 end
 function BUILD.test() return {} end
@@ -1106,6 +1172,7 @@ local function draw()
   if tab == "test" then win.scroll:Show(); win.box:SetText(report()) else win.scroll:Hide() end
   for _, b in ipairs(win.tabs) do local on = b.key == tab; b.text:SetText((on and "|cffffffff" or WHITE) .. b.label .. "|r"); if on then b:SetBackdropColor(0.639, 0.208, 0.933, 1) else b:SetBackdropColor(0.118, 0.102, 0.169, 1) end end
   win.paste:SetShown(tab == "sr" and isOfficer(whoami))
+  local old = T.behind(); win.ask:SetShown(tab == "guild" and old > 0 and not newer and isOfficer(whoami)); win.ask.text:SetText(WHITE .. "Ask " .. old .. (old == 1 and " person" or " people") .. " to update|r")
   for _, b in ipairs(win.filters) do local on = b.key == filter; b:SetShown(tab == "raid"); b.text:SetText((on and "|cffffffff" or GRAY) .. b.label .. "|r"); if on then b:SetBackdropColor(0.639, 0.208, 0.933, 1) else b:SetBackdropColor(0.169, 0.129, 0.251, 1) end end
   for _, b in ipairs(win.buttons) do b:SetShown((tab == "test" and not b.news) or (tab == "me" and b.me) or false) end
   top = math.max(0, math.min(top, #list - ROWS))
@@ -1146,6 +1213,7 @@ local function show()
   local hint = e:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall"); hint:SetPoint("LEFT", 8, 0); hint:SetText(GRAY .. "Officers: click here and press Ctrl+V|r")
   e:SetScript("OnEditFocusGained", function() hint:Hide() end); e:SetScript("OnEditFocusLost", function(self) if self:GetText() == "" then hint:Show() end end); e:SetScript("OnEscapePressed", function(self) self:SetText(""); self:ClearFocus() end)
   e:SetScript("OnTextChanged", function(self, typed) local t = self:GetText(); if not typed or #t < 20 or self.busy then return end; self.busy = true; C_Timer.After(0.3, function() self.busy = false; local ok, m = pcall(pasteList, self:GetText()); say(ok and m or "that didn't work: " .. clean(m)); self:SetText(""); self:ClearFocus(); open() end) end)
+  local ask = CreateFrame("Button", nil, win, "BackdropTemplate"); ask:SetSize(210, 24); ask:SetPoint("BOTTOMRIGHT", -12, 10); flat(ask, 0.169, 0.129, 0.251, 1); ask.text = ask:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall"); ask.text:SetPoint("CENTER"); ask.asker = true; ask:SetScript("OnClick", T.remind); win.ask = ask
   win.filters = {}
   for i, t in ipairs({{"dungeon", "Dungeons"}, {"raid", "Raids"}, {"all", "All"}}) do local b = CreateFrame("Button", nil, win, "BackdropTemplate"); b:SetSize(80, 24); b:SetPoint("BOTTOMRIGHT", -12 - (i - 1) * 86, 10); b.key, b.label = t[1], t[2]; flat(b, 0.169, 0.129, 0.251, 1); b.text = b:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall"); b.text:SetPoint("CENTER"); b:SetScript("OnClick", function() filter = t[1]; open() end); win.filters[i] = b end
   win.buttons = {}
@@ -1153,6 +1221,7 @@ local function show()
   button("Save (reload)", 1, false, function() ReloadUI() end)
   button("Test again", 2, false, function() run(); C_Timer.After(2, draw) end)
   local news; news = button(db.quiet and "Boss news: off" or "Boss news: on", 2, true, function() db.quiet = not db.quiet or nil; news.text:SetText(db.quiet and "Boss news: off" or "Boss news: on") end); news.news = true
+  local grats; grats = button(db.noGrats and "Grats: off" or "Grats: on", 1, true, function() db.noGrats = not db.noGrats or nil; grats.text:SetText(db.noGrats and "Grats: off" or "Grats: on") end); grats.news = true
   local off; off = button(whoami and db.off[whoami] and "Turn on" or "Turn off", 3, true, function() if db.off[whoami] then db.off[whoami] = nil; db.on[whoami] = true; off.text:SetText("Turn off") else db.off[whoami] = true; db.on[whoami] = nil; off.text:SetText("Turn on") end; pcall(enterRaid); open() end)
   win:Show(); open()
 end

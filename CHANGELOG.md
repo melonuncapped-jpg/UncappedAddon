@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.11.0 (test version), Dec 26, 2026
+- Grats: when an epic from a guild raid is with its winner (rolled, traded or handed out), everyone sees a small "Grats, name! won item" for a few seconds. Waits until you are out of combat. Turn it off in the Me tab. In a practice run it also shows for blue items, only to your group.
+- An item that is disenchanted right after the trade gets no grats.
+- Old versions: a clearer notice with a link you can copy. The Guild tab shows who is behind, and officers get a button to ask them all to update.
+- Includes 0.9.0 and 0.10.0, which were never released on their own.
+
 ## 0.10.0 (test version), Dec 26, 2026
 - Boss news: when a guild raid kills a boss, you see it in your chat with the raid, the time, the pull and the epic drops as links. Also when you are not in that raid. Turn it off in the Me tab.
 - Includes everything from 0.9.0, which was never released on its own.
