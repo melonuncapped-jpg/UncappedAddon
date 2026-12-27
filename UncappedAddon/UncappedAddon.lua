@@ -6,7 +6,7 @@
 -- * In a raid it looks between fights who has a flask, elixirs and food. Officers see everybody, others see themselves. It stays on this PC.
 -- * Practice run: a dungeon with a practice list from uncapped.win and only guild members in the group. It is recorded like a raid, and officers can open rolls.
 -- * It never reads whispers or gold, never saves chat, and never clicks, trades or writes in chat for you. It rolls only when you press the Roll button.
--- A character stays silent until it is level 60 and enters its first dungeon or raid. Outside <Uncapped> the addon is closed.
+-- Always on for every character in <Uncapped>, unless it is turned off in the Me tab. Outside <Uncapped> the addon is closed.
 -- /uncapped = open the window
 
 local ADDON, VERSION, PREFIX, GUILD = "UncappedAddon", "0.15.1", "UNCAPPED3", "Uncapped"
@@ -1345,7 +1345,7 @@ end
 function BUILD.me()
   local c, out = unpackCard(myCard()), {}
   local function add(a, b) out[#out + 1] = {GRAY .. a .. "|r", b} end
-  add("Status", active() and GOOD .. "On. Nothing to press.|r" or member() == false and WARN .. "Closed. This addon is for members of <" .. GUILD .. ">.|r" or db.off[whoami] and WARN .. "Off for this character|r" or GRAY .. "Sleeping. Starts at level 60|r")
+  add("Status", active() and GOOD .. "On. Nothing to press.|r" or member() == false and WARN .. "Closed. This addon is for members of <" .. GUILD .. ">.|r" or db.off[whoami] and WARN .. "Off for this character|r" or GRAY .. "Starting|r")
   add("Item level", WHITE .. (c.il or "?") .. "|r"); add("Enchants missing", (tonumber(c.me or 0) > 0 and WARN or GOOD) .. (c.me or "?") .. "|r"); add("Lowest durability", WHITE .. (c.du or "?") .. "%|r")
   add("Raid lockouts", WHITE .. (c.lo and c.lo:gsub(",", ", "):gsub(":", " ") or "none") .. "|r")
   local jobs = {}; for j, r in (c.j or ""):gmatch("([^:,]+):(%d+)") do jobs[#jobs + 1] = jobIcon(j, r) end; add("Professions", table.concat(jobs, "   "))
@@ -1382,13 +1382,7 @@ refresh = function() if pane and pane:IsShown() and view == rec and not T.later 
 
 local function flat(f, r, g, b, a) f:SetBackdrop({bgFile = "Interface\\Buttons\\WHITE8X8", edgeFile = "Interface\\Buttons\\WHITE8X8", edgeSize = 1}); f:SetBackdropColor(r, g, b, a); f:SetBackdropBorderColor(0.184, 0.161, 0.259, 1) end
 T.flat = flat
--- opening the window at 60 wakes the addon up, no dungeon needed. A character that was turned off stays off
-function T.opened()
-  if not whoami or db.on[whoami] or db.off[whoami] or not member() then return end; local level = UnitLevel("player"); if isSecret(level) or level < 60 then return end
-  db.on[whoami] = true; say("is on for this character. It records raids and shares your gear and professions with the guild. Raids from the others show up in the Runs tab in a few minutes."); pcall(T.wake)
-end
 local function show()
-  pcall(T.opened)
   if win then win:SetShown(not win:IsShown()); if win:IsShown() then open() end; return end
   win = CreateFrame("Frame", "UncappedAddonFrame", UIParent, "BackdropTemplate"); win:SetSize(760, 480); win:SetPoint("CENTER"); win:SetFrameStrata("HIGH"); win:SetMovable(true); win:SetClampedToScreen(true); win:EnableMouse(true); win:RegisterForDrag("LeftButton")
   win:SetScript("OnDragStart", win.StartMoving); win:SetScript("OnDragStop", win.StopMovingOrSizing); tinsert(UISpecialFrames, "UncappedAddonFrame"); flat(win, 0.078, 0.071, 0.11, 0.98)
@@ -1448,7 +1442,7 @@ function T.mini()
     b:SetScript("OnDragStart", function() GameTooltip:Hide(); b:SetScript("OnUpdate", function() local x, y = GetCursorPosition(); local k, cx, cy = Minimap:GetEffectiveScale(), Minimap:GetCenter(); if cx then db.map.a = math.floor(math.deg(math.atan2(y / k - cy, x / k - cx)) + 0.5); b.place() end end) end)
     b:SetScript("OnDragStop", function() b:SetScript("OnUpdate", nil) end)
     b:SetScript("OnEnter", function() GameTooltip:SetOwner(b, "ANCHOR_LEFT"); GameTooltip:ClearLines(); GameTooltip:AddLine(ACCENT .. "Uncapped|r  " .. GRAY .. VERSION .. "|r")
-      GameTooltip:AddLine(rec and GOOD .. "Recording this run|r" or active() and WHITE .. "On|r" or GRAY .. (db.off[whoami] and "Off for this character|r" or "Sleeping|r")); if newer then GameTooltip:AddLine(WARN .. "Version " .. newer .. " is out|r") end
+      GameTooltip:AddLine(rec and GOOD .. "Recording this run|r" or active() and WHITE .. "On|r" or GRAY .. (db.off[whoami] and "Off for this character|r" or "Starting|r")); if newer then GameTooltip:AddLine(WARN .. "Version " .. newer .. " is out|r") end
       GameTooltip:AddLine(GRAY .. "Click to open, drag to move|r"); GameTooltip:Show() end)
     b:SetScript("OnLeave", function() GameTooltip:Hide() end)
   end
@@ -1456,23 +1450,21 @@ function T.mini()
 end
 
 ---------------------------------------------------------------- start
--- wakes up at 60 in the first dungeon or raid, so bank characters never say anything
+-- on by itself for every member of the guild, at any level. Characters outside the guild: closed
 local hello, greeted
 local function greet()                       -- one line in your own chat at login
-  if greeted or not whoami then return end; local m = member(); if m == nil then return end; greeted = true
+  if greeted or not whoami then return end; local m = member(); if m == nil or (not m and not T.again) then return end; greeted = true
   if not m then say(VERSION .. " is closed. It only works in <" .. GUILD .. ">.")
   elseif db.off[whoami] then say(VERSION .. " is turned off for this character.")
-  elseif db.on[whoami] then say(VERSION .. " is running. Type |cffffff00/uncapped|r to open it.")
-  else say(VERSION .. " is loaded. Type |cffffff00/uncapped|r at level 60 to turn it on, or enter a dungeon or raid.") end
+  else say(VERSION .. " is running. Type |cffffff00/uncapped|r to open it.") end
 end
-local function wake()
-  if not whoami then return end
-  greet(); pcall(T.mini); if not member() and not T.again then T.again = true; C_Timer.After(15, function() pcall(T.mini) end) end
-  if member() == false and (next(db.mates) or next(db.lists) or next(db.shared) or next(db.site)) then db.mates = {}; db.lists = {}; db.shared = {}; db.site = {}; db.siteMade, db.siteHave = nil, nil end                 -- left the guild: forget what the others shared
-  if member() and not db.on[whoami] and not db.off[whoami] then
-    local inside, kind = IsInInstance(); local level = UnitLevel("player")
-    if not isSecret(kind) and not isSecret(level) and inside and (kind == "party" or kind == "raid") and level >= 60 then db.on[whoami] = true; say("is on for this character. It records raids and shares your gear and professions with the guild. Type |cffffff00/uncapped|r to see what it saves.") end
-  end
+local wake
+function wake()
+  if not whoami then return end; local m = member()
+  if m and not db.on[whoami] and not db.off[whoami] then db.on[whoami] = true; greeted = true; say(VERSION .. " is on for this character. It records raids and dungeons and shares your gear and professions with the guild. Type |cffffff00/uncapped|r to see what it saves.") end
+  greet(); pcall(T.mini)
+  if not m and not T.again then C_Timer.After(20, function() T.again = true; pcall(wake) end) end                              -- the game is sometimes slow to say which guild you are in
+  if m == false and T.again and db.on[whoami] then db.on[whoami] = nil; db.mates = {}; db.lists = {}; db.shared = {}; db.site = {}; db.siteMade, db.siteHave = nil, nil end      -- this character left the guild: forget what the others shared. Characters that were never in it don't touch anything
   if not (active()) then return end
   enterRaid(); T.startLooking()
   if not hello then hello = true; C_Timer.After(math.random(8, 15), function() if send("GUILD", "H;" .. VERSION) == "ok" then plan(5, 25); for _, l in pairs(db.lists) do announce(l) end; offerRaids(20, 90); C_Timer.After(math.random(5, 40), function() send("GUILD", "N;" .. (db.siteMade or 0)); T.askSite() end) end end)

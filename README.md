@@ -30,7 +30,7 @@ The guild addon of **Uncapped** (World of Warcraft: Forever).
 - **Updates:** if a guild member has a newer version, yours tells you and gives you the link. Officers can ask everyone with an old version to update.
 - **Guild tab:** shows everyone's professions, item level and weekly dungeon quest, and marks enchanters. Point at a name to see their boss kills.
 - **Practice run:** a dungeon with a practice list from uncapped.win and only guild members in the group. It is recorded like a raid, with names, and officers can open rolls in the Rolls tab. Everyone gets a small window with Roll and Pass. Lose the roll on your reserve and you see how many points you have on it for the next run.
-- It starts on a character at level 60, when you open the window or enter a dungeon or raid. It tells you in chat when it does.
+- It is on for every character in the guild, right after installing. It tells you in chat the first time.
 - It is closed for anyone who is not in the guild.
 
 ## What it never does
