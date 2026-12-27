@@ -1,4 +1,4 @@
--- Uncapped Addon 0.19.1 (test version)
+-- Uncapped Addon 0.19.2 (test version)
 -- The guild addon of <Uncapped>. Works by itself, there is nothing to press.
 -- * In a raid it writes down bosses, pulls, who was there, drops, and who the loot was handed to. Dungeons are saved the same way, but only on this PC: they are never shared or sent.
 -- * Damage, healing and deaths per boss come from the game's own meter. They stay on this PC: nothing sends them and the website does not read them.
@@ -10,7 +10,7 @@
 -- Always on for every character in <Uncapped>, unless it is turned off in the Me tab. Outside <Uncapped> the addon is closed.
 -- /uncapped = open the window. The new window is in Window.lua, recipes and the BiS list are in Book.lua. /uncapped old = the window from 0.15
 
-local ADDON, VERSION, PREFIX, GUILD = "UncappedAddon", "0.19.1", "UNCAPPED3", "Uncapped"
+local ADDON, VERSION, PREFIX, GUILD = "UncappedAddon", "0.19.2", "UNCAPPED3", "Uncapped"
 local db, whoami
 local _, T = ...; T = T or {}   -- shared with Book.lua and Window.lua: practice runs, rolls, kill counters, weekly quest. T.on() = we are in a practice run right now
 local say = function(t) print("|cffd7b8ff[Uncapped Addon]|r " .. t) end
@@ -236,7 +236,8 @@ function T.on()
   local l = T.list(); if not l then return false end
   local n = GetNumGroupMembers(); if isSecret(n) or n < 2 or n > 10 then return false end
   for _, u in ipairs(T.others()) do if not T.inGuild(u) then return false end end     -- somebody from outside: record it like any other dungeon
-  if not rec.practice then rec.practice = l.id; rec.v = VERSION; rec.who = whoami; say("practice run. This dungeon is recorded like a raid: drops, rolls, trades and who was there. Everybody in the group is in the guild.") end
+  if not rec.practice then rec.practice = l.id; rec.v = VERSION; rec.who = whoami; say("practice run. This dungeon is recorded like a raid: drops, rolls, trades and who was there. Everybody in the group is in the guild.")
+    local m = T.method(); if T.officer(whoami) and (m == "group" or m == "needbeforegreed" or m == "freeforall" or m == "roundrobin") then say(WARN .. "Loot is not on Master Looter yet. Set it before the first pull, a boss keeps the loot rule from its fight.|r") end end
   return true
 end
 local function private() return dungeon and not T.on() end
@@ -565,13 +566,11 @@ function T.toast()
   if T.toasting or #toasts == 0 then return end; if InCombatLockdown() then C_Timer.After(5, T.toast); return end
   local x = table.remove(toasts, 1); T.toasting = true; local f = T.toaster
   if not f then
-    f = CreateFrame("Frame", "UncappedAddonPop", UIParent, "BackdropTemplate"); T.toaster = f; f:SetSize(320, 54); f:SetPoint("TOP", 0, -90); f:SetFrameStrata("HIGH"); T.flat(f, 0.078, 0.071, 0.11, 0.96); f:EnableMouse(true)
-    f.icon = f:CreateTexture(nil, "ARTWORK"); f.icon:SetSize(36, 36); f.icon:SetPoint("TOPLEFT", 9, -9); f.bar = f:CreateTexture(nil, "ARTWORK"); f.bar:SetPoint("TOPLEFT", 1, -1); f.bar:SetSize(318, 2); f.bar:SetColorTexture(0.941, 0.78, 0.369, 1)
-    f.a = f:CreateFontString(nil, "OVERLAY", "GameFontNormal"); f.a:SetPoint("TOPLEFT", 54, -11); f.a:SetWidth(258); f.a:SetJustifyH("LEFT"); f.a:SetWordWrap(false)
-    f.b = f:CreateFontString(nil, "OVERLAY", "GameFontHighlight"); f.b:SetPoint("TOPLEFT", 54, -29); f.b:SetWidth(258); f.b:SetJustifyH("LEFT"); f.b:SetSpacing(2)
+    f = CreateFrame("Frame", "UncappedAddonPop", UIParent); T.toaster = f; f:SetSize(340, 60); f:SetPoint("TOP", 0, -90); f:SetFrameStrata("HIGH"); f:EnableMouse(true); local K = T.look; f.card = K.card(f)
+    f.icon = f:CreateTexture(nil, "ARTWORK"); f.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92); K.put(f.icon, f, 14, 14, 36, 36); f.a, f.b = K.text(f, "SemiBold", 13.5), K.text(f, "Regular", 12); K.put(f.a, f, 62, 13, 264, 17); f.b:SetPoint("TOPLEFT", 62, -32); f.b:SetWidth(264); f.b:SetWordWrap(true); f.b:SetSpacing(3)
     f:SetScript("OnMouseUp", function(self) self:Hide(); if self.click then self.click() end end)
   end
-  f.click = x.click; f.icon:SetTexture(x.icon or 134400); f.a:SetText(x.title); f.b:SetText(x.text); f:SetHeight(40 + 14 * (x.lines or 1)); f:Show()
+  f.click = x.click; f.icon:SetTexture(x.icon or T.look.logo); f.a:SetText(x.title); f.b:SetText(x.text); local h = math.max(64, 46 + 16 * (x.lines or 1)); f:SetHeight(h); f.card(340, h); f:Show()
   C_Timer.After(x.time or 8, function() f:Hide(); C_Timer.After(0.6, function() T.toasting = false; T.toast() end) end)
 end
 ---------------------------------------------------------------- boss news: a guild raid killed a boss, everybody else gets one line with the drops
@@ -1002,7 +1001,7 @@ function T.finish(v)
   local o = T.order(v); local tie = o[2] and total(o[1]) == total(o[2]) and o[1].sr == o[2].sr
   if tie then v.tied = {}; for _, x in ipairs(o) do if total(x) == total(o[1]) and x.sr == o[1].sr then v.tied[x.n] = true end end end
   v.res, v.won = o, not tie and o[1] and o[1].n or nil; if rec then rec.open = rec.open or {}; rec.open[#rec.open + 1] = {t = v.t, i = v.id, n = v.name, by = v.by, res = o, w = v.won, tie = tie or nil, hidden = v.hidden, all = v.all, out = v.out} end
-  T.note = tie and WARN .. "Tie: " .. o[1].n .. " and " .. o[2].n .. " (" .. total(o[1]) .. "). Roll again.|r" or v.won and GOOD .. v.won .. " wins|r " .. GRAY .. "with " .. rollText(o[1]) .. (o[1].sr and " (reserved it)" or "") .. "|r" or GRAY .. (not v.all and #T.reserved(v.id) > 0 and "Nobody who reserved it rolled. Open it again for everybody." or "Nobody rolled. It can be disenchanted.") .. "|r"
+  T.note = tie and WARN .. "Tie: " .. o[1].n .. " and " .. o[2].n .. " (" .. total(o[1]) .. "). Roll again.|r" or v.won and GOOD .. v.won .. " wins|r " .. GRAY .. "with " .. rollText(o[1]) .. (o[1].sr and " (reserved it)" or "") .. "|r" or GRAY .. (not v.all and #T.reserved(v.id) > 0 and "Nobody who reserved it rolled. Now everybody may roll." or "Nobody rolled. It can be disenchanted.") .. "|r"
   say(v.name .. ": " .. T.note); T.last = v
   if not tie then for _, x in ipairs(o) do if x.n == whoami and x.sr then local p, how = T.after(rec, v.id, whoami, T.list()); T.mine = how == "won" and GRAY .. "You got it, so your points on it go back to 0.|r" or GOLD .. "You have +" .. p .. " on it for the next run.|r"; say(v.name .. ": " .. T.mine) end end end
   T.paint(); C_Timer.After(8, function() if T.pop and not T.open and T.last == v then T.pop:Hide() end end); refresh()
@@ -1418,24 +1417,24 @@ end
 function T.paint()
   local v = T.open or T.last; if not v then return end; local p = T.pop
   if not p then
-    p = CreateFrame("Frame", "UncappedAddonRoll", UIParent, "BackdropTemplate"); T.pop = p; p:SetSize(330, 104); p:SetPoint("TOP", 0, -140); p:SetFrameStrata("HIGH"); p:SetMovable(true); p:SetClampedToScreen(true); p:EnableMouse(true); p:RegisterForDrag("LeftButton"); p:SetScript("OnDragStart", p.StartMoving); p:SetScript("OnDragStop", p.StopMovingOrSizing); T.flat(p, 0.078, 0.071, 0.11, 0.98)
-    p.icon = p:CreateTexture(nil, "ARTWORK"); p.icon:SetSize(34, 34); p.icon:SetPoint("TOPLEFT", 10, -10)
-    p.name = p:CreateFontString(nil, "OVERLAY", "GameFontNormal"); p.name:SetPoint("TOPLEFT", 54, -11); p.name:SetWidth(264); p.name:SetJustifyH("LEFT"); p.name:SetWordWrap(false)
-    p.line = p:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall"); p.line:SetPoint("TOPLEFT", 54, -29); p.line:SetWidth(264); p.line:SetJustifyH("LEFT"); p.line:SetWordWrap(false)
-    p.more = p:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall"); p.more:SetPoint("TOPLEFT", 54, -47); p.more:SetWidth(264); p.more:SetJustifyH("LEFT"); p.more:SetWordWrap(false)
-    p.bar = p:CreateTexture(nil, "ARTWORK"); p.bar:SetPoint("BOTTOMLEFT", 1, 1); p.bar:SetHeight(3); p.bar:SetColorTexture(0.639, 0.208, 0.933, 1)
-    local function button(label, x, fn) local b = CreateFrame("Button", nil, p, "BackdropTemplate"); b:SetSize(100, 26); b:SetPoint("BOTTOMLEFT", x, 12); T.flat(b, 0.169, 0.129, 0.251, 1); b.text = b:CreateFontString(nil, "OVERLAY", "GameFontNormal"); b.text:SetPoint("CENTER"); b.text:SetText(label); b:SetScript("OnClick", fn); return b end
-    p.roll = button(WHITE .. "Roll|r", 54, function() if T.open and not T.open.got[whoami] and not T.pressed then T.pressed = T.open; T.paint(); RandomRoll(1, 100) end end)
-    p.no = button(GRAY .. "Pass|r", 162, function() if T.open then T.pass = T.open; T.pop:Hide() end end)
+    p = CreateFrame("Frame", "UncappedAddonRoll", UIParent); T.pop = p; p:SetSize(360, 150); p:SetPoint("TOP", 0, -140); p:SetFrameStrata("HIGH"); p:SetMovable(true); p:SetClampedToScreen(true); p:EnableMouse(true); p:RegisterForDrag("LeftButton"); p:SetScript("OnDragStart", p.StartMoving); p:SetScript("OnDragStop", p.StopMovingOrSizing)
+    local K = T.look; p.card = K.card(p); p.icon = p:CreateTexture(nil, "ARTWORK"); p.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92); K.put(p.icon, p, 16, 16, 44, 44)
+    p.name, p.line, p.more, p.left = K.text(p, "Bold", 15), K.text(p, "Regular", 12), K.text(p, "Regular", 12), K.text(p, "SemiBold", 12, "RIGHT")
+    K.put(p.name, p, 72, 16, 234, 19); K.put(p.left, p, 306, 18, 38, 15); p.line:SetPoint("TOPLEFT", 72, -38); p.line:SetWidth(272); p.line:SetWordWrap(true); p.line:SetSpacing(2); K.put(p.more, p, 72, 56, 272, 16)
+    p.track, p.bar = K.rounded(p, "ARTWORK"), K.rounded(p, "OVERLAY"); p.track.color({0.2, 0.18, 0.28}); p.bar.color({0.639, 0.208, 0.933})
+    p.roll = K.big(p, "Roll", {0.557, 0.243, 0.898}, {1, 1, 1}, function() if T.open and not T.open.got[whoami] and not T.pressed then T.pressed = T.open; T.paint(); RandomRoll(1, 100) end end)
+    p.no = K.big(p, "Pass", {0.2, 0.18, 0.28}, {0.85, 0.82, 0.93}, function() if T.open then T.pass = T.open; T.pop:Hide() end end)
     p:SetScript("OnEnter", function(self) local id = (T.open or T.last or {}).id; if id then GameTooltip:SetOwner(self, "ANCHOR_CURSOR"); GameTooltip:SetHyperlink("item:" .. id); GameTooltip:Show() end end); p:SetScript("OnLeave", function() GameTooltip:Hide() end)
-    p:SetScript("OnUpdate", function(self) local o = T.open; if o then self.bar:SetWidth(math.max(1, 328 * math.max(0, o.ends - GetTime()) / o.secs)) end end)
+    p:SetScript("OnUpdate", function(self) local o = T.open; if o then local t = math.max(0, o.ends - GetTime()); self.bar.set(16, 78, math.max(4, 328 * t / o.secs), 4, 2); self.left:SetText((t < 5.5 and WARN or GRAY) .. math.ceil(t - 0.05) .. " s|r") end end)
   end
   if T.pressed and T.pressed ~= v then T.pressed = nil end
   local ok, icon = pcall(function() return C_Item.GetItemIconByID(v.id) end); p.icon:SetTexture(ok and icon or 134400)
-  p.name:SetText("|cff66aaff" .. v.name .. "|r")
+  p.name:SetText(T.look.item(v.id, v.name)); local first = {}; for i, n in ipairs(T.reserved(v.id)) do first[i] = i <= 4 and n:match("^%S+") or nil end; local names = table.concat(first, ", ") .. (#T.reserved(v.id) > 4 and " and " .. #T.reserved(v.id) - 4 .. " more" or "")
   local o, sr, mine = T.order(v), T.reserved(v.id), false; for _, n in ipairs(sr) do mine = mine or n == whoami end
-  p.line:SetText(T.open and v.only and not v.got[whoami] and (v.only[whoami] and GOOD .. "Tie! Roll again.|r" or GRAY .. "Tie, they roll again.|r") or T.open and (v.got[whoami] and GOLD .. "You rolled " .. T.rollText({r = v.got[whoami], p = mine and T.points(v.id, whoami) or 0}) .. "|r" .. GRAY .. ".  Best: " .. o[1].n .. " " .. T.rollText(o[1]) .. "|r" or mine and GOOD .. "You reserved this, you can roll." .. (T.points(v.id, whoami) > 0 and " +" .. T.points(v.id, whoami) .. " on your roll." or "") .. "|r" or #sr > 0 and (v.all and GRAY .. "Reserved by " .. table.concat(sr, ", ") .. ", but open for everybody.|r" or WARN .. "Only for " .. table.concat(sr, ", ") .. ", they reserved it.|r") or GRAY .. "Nobody reserved this.|r") or T.note or ""); p.more:SetText(not T.open and T.mine or "")
-  local can = T.open ~= nil and not v.got[whoami] and T.pressed ~= v and T.may(v, whoami); p.roll:SetShown(can); p.no:SetShown(can); p.bar:SetShown(T.open ~= nil)
+  p.line:SetText(T.open and v.only and not v.got[whoami] and (v.only[whoami] and GOOD .. "Tie! Roll again.|r" or GRAY .. "Tie, they roll again.|r") or T.open and (v.got[whoami] and GOLD .. "You rolled " .. T.rollText({r = v.got[whoami], p = mine and T.points(v.id, whoami) or 0}) .. "|r" .. GRAY .. ".  Best: " .. o[1].n .. " " .. T.rollText(o[1]) .. "|r" or mine and GOOD .. "You reserved this." .. (T.points(v.id, whoami) > 0 and " +" .. T.points(v.id, whoami) .. " on your roll." or "") .. "|r" or #sr > 0 and (v.all and GRAY .. "Open for everybody now.|r" or GRAY .. "Reserved by " .. names .. ". Only they can roll.|r") or GRAY .. "Nobody reserved this. Everybody can roll.|r") or T.note or ""); p.more:SetText(not T.open and T.mine or "")
+  local can = T.open ~= nil and not v.got[whoami] and T.pressed ~= v and T.may(v, whoami); p.roll:SetShown(can); p.no:SetShown(can); local on = T.open ~= nil; p.left:SetShown(on); p.track.show(on); p.bar.show(on)
+  if on then p.track.set(16, 78, 328, 4, 2); p.bar.set(16, 78, math.max(4, 328 * math.max(0, v.ends - GetTime()) / v.secs), 4, 2); p.left:SetText(GRAY .. math.ceil(math.max(0, v.ends - GetTime() - 0.05)) .. " s|r") end
+  local h = can and 144 or on and 98 or 82; p:SetHeight(h); p.card(360, h)
   if T.pass ~= v or not T.open then p:Show() end
 end
 function BUILD.eat()

@@ -47,6 +47,11 @@ local function button(parent, size, fn)      -- the small round button of the Si
   function b.label(t, w, c, tc) b.t:SetText(t); b:SetWidth(w); b.bg.set(0, 0, w, 26, 7); b.bg.color(c or {0.22, 0.157, 0.353}); b.c = c or {0.22, 0.157, 0.353}; b.t:SetTextColor(unpack(tc or {0.902, 0.827, 1})) end
   b:SetScript("OnClick", function(self) if self.fn then self.fn() end end); return b
 end
+-- what the small pop-ups are made of, the same look as the window
+T.look = {text = text, put = put, rounded = rounded, item = item, logo = PATH .. "icon.tga",
+  card = function(f) local a, b = rounded(f, "BACKGROUND"), rounded(f, "BORDER"); return function(w, h) a.set(0, 0, w, h, 16); a.color({0.255, 0.22, 0.36}); b.set(1, 1, w - 2, h - 2, 15); b.color(BG) end end,
+  big = function(f, label, c, tc, fn) local b = CreateFrame("Button", nil, f); b:SetSize(160, 34); b:SetPoint("TOPLEFT", label == "Roll" and 16 or 184, -94); b.bg = rounded(b); b.bg.set(0, 0, 160, 34, 10); b.bg.color(c); b.t = text(b, "SemiBold", 13.5, "CENTER"); b.t:SetPoint("CENTER"); b.t:SetText(label); b.t:SetTextColor(unpack(tc))
+    b:SetScript("OnEnter", function() b.bg.color({math.min(1, c[1] + 0.07), math.min(1, c[2] + 0.07), math.min(1, c[3] + 0.07)}) end); b:SetScript("OnLeave", function() b.bg.color(c) end); b:SetScript("OnClick", fn); return b end}
 local function whisper(raw) local fn = ChatFrameUtil and ChatFrameUtil.SendTell or ChatFrame_SendTell; if fn then fn(raw) end end
 local function hover(f, d)
   if d.link or d.tip then GameTooltip:SetOwner(f, "ANCHOR_CURSOR"); GameTooltip:ClearLines(); if d.link then pcall(GameTooltip.SetHyperlink, GameTooltip, d.link:match("item:[%-%d:]+") or d.link) else for _, t in ipairs(d.tip) do GameTooltip:AddLine(t) end end; GameTooltip:Show() end

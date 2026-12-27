@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.19.2 (test version), Dec 27, 2026
+- New look for the roll window and the small pop-ups: same clean style as the window, bigger Roll and Pass buttons, a countdown.
+- Practice runs: officers get a reminder when loot is not on Master Looter yet.
+
 ## 0.19.1 (test version), Dec 27, 2026
 - Practice rolls start by themselves when the loot master (an officer) opens the loot. First only people who reserved the item, then everybody if none of them rolled. One item after the other. Can be switched off on the Testing page.
 - Practice rolls: a tie is rolled again only by the people who tied. When everybody who reserved it has rolled, it ends right away.
