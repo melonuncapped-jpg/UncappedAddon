@@ -1,6 +1,7 @@
 # Changelog
 
-## Next version
+## 0.18.2 (test version), Dec 27, 2026
+- Raids and the BiS list reach everyone faster and don't get stuck anymore. The search shows how far the BiS list is ("on its way: 70%").
 - Fix: an item won with a Disenchant roll says "disenchanted", not that the person has it.
 - Nexus Crystals, shards and Malleable Essence are not listed as drops anymore. Having them says nothing about where they came from.
 

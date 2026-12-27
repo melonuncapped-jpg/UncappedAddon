@@ -8,7 +8,7 @@ The guild addon of **Uncapped** (World of Warcraft: Forever).
 
 1. Close the game.
 2. Download the newest `UncappedAddon-...-forever.zip` from [Releases](https://github.com/melonuncapped-jpg/UncappedAddon/releases).
-3. Unzip it and put the `UncappedAddon` folder in `World of Warcraft\_forever_\Interface\AddOns`.
+3. Unzip it and put the `UncappedAddon` folder in `World of Warcraft\_forever_\Interface\AddOns`. On a Mac: Applications → World of Warcraft → `_forever_` → Interface → AddOns.
 4. Start the game and type `/uncapped`.
 
 **With WowUp:** choose WoW Forever → Get Addons → Install from URL, and paste `https://github.com/melonuncapped-jpg/UncappedAddon`. While this is a test version, set the addon's channel to Beta.

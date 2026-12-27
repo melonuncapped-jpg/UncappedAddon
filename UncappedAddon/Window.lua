@@ -251,6 +251,7 @@ function P.bis(spec)
   for _, k in ipairs({"b", "s", "p"}) do local rows = {}; for i, x in ipairs(T.bisFor(spec, k)) do rows[i] = bisRow(x) end; if #rows > 0 then parts[#parts + 1] = {t = "list", title = ({b = "BiS", s = "Strong", p = "Pre-raid"})[k], right = tostring(#rows), cols = {{"Slot", w = 90}, {"Item", w = 270}, {"From", w = 288}, {"You", w = 110, right = true}}, rows = rows} end end
   return parts
 end
+local function noBis() local got, all = T.coming(); return got and "The BiS list is on its way: " .. math.floor(got / all * 100) .. "%." or "No BiS list yet. An officer copies it from uncapped.win and pastes it in this search box." end
 function P.search(t)
   T.preload(); local low, parts = t:lower(), {}
   local rec = T.recipes(t); local top = rec[1]
@@ -278,9 +279,9 @@ function P.search(t)
   local f = P.found(t, 15); if f then parts[#parts + 1] = f end
   if #parts > 0 and not top then
     local many, n2 = {}, 0; for key in pairs(C.db().recipes) do local n = key:match("^(.*)/"); if not many[n] then many[n] = true; n2 = n2 + 1 end end
-    parts[#parts + 1] = {t = "note", h = 60, note = "Nobody is known to make \"" .. t .. "\". " .. (n2 == 0 and "Nobody has shared recipes yet" or n2 == 1 and "1 person has shared recipes so far" or n2 .. " people have shared recipes so far") .. ". It happens by itself when they open their profession window once with version 0.16 or newer." .. (b and "" or "\nNo BiS list yet. An officer copies it from uncapped.win and pastes it in this search box.")}
+    parts[#parts + 1] = {t = "note", h = 60, note = "Nobody is known to make \"" .. t .. "\". " .. (n2 == 0 and "Nobody has shared recipes yet" or n2 == 1 and "1 person has shared recipes so far" or n2 .. " people have shared recipes so far") .. ". It happens by itself when they open their profession window once with version 0.16 or newer." .. (b and "" or "\n" .. noBis())}
   end
-  if #parts == 0 then parts[1] = {t = "note", h = 80, note = "Nothing found for \"" .. t .. "\"." .. (next(C.db().recipes) and "" or "\nRecipes show up once people with the addon open their profession window.") .. (b and "" or "\nNo BiS list yet. An officer copies it from uncapped.win and pastes it in this search box.")} end
+  if #parts == 0 then parts[1] = {t = "note", h = 80, note = "Nothing found for \"" .. t .. "\"." .. (next(C.db().recipes) and "" or "\nRecipes show up once people with the addon open their profession window.") .. (b and "" or "\n" .. noBis())} end
   if not top and #who == 0 and #met == 0 then local s = P.silent(4); if s then parts[#parts + 1] = s end end
   return parts
 end

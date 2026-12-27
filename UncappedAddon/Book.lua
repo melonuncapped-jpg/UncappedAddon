@@ -154,7 +154,7 @@ local function keepBis(text, by) local b = readBis(text); if not b then return n
 function T.pasteBis(text)
   if not C.isOfficer(C.me()) then return "Only officers can load the BiS list." end; text = text:match("UNB1~.*~%d+"); if not text then return "Part of the BiS list is missing. Copy it again." end
   local new, same, b = keepBis(text, C.me()); if new == nil then return "Part of the BiS list is missing. Copy it again." elseif not new then return "You already have this BiS list or a newer one." end
-  local n = 0; for _ in pairs(b.items) do n = n + 1 end; C_Timer.After(3, function() T.givePage("=bis") end); return "BiS list loaded, " .. n .. " items" .. (same and ", nothing new" or "") .. "."
+  local n = 0; for _ in pairs(b.items) do n = n + 1 end; C_Timer.After(3, function() T.givePage("=bis"); T.tellIndex() end); return "BiS list loaded, " .. n .. " items" .. (same and ", nothing new" or "") .. ". Everyone online has it in a few minutes, just stay logged in."
 end
 local TIER = {b = "BiS", s = "Strong", p = "Pre-raid"}
 T.TIER = TIER
@@ -179,8 +179,10 @@ elseif GameTooltip and GameTooltip.HookScript then pcall(GameTooltip.HookScript,
 -- K = "this is what I have" (one number) · I = the list of what I have · A = send me this one · P = a piece of it. Page "=bis" is only believed from officers.
 local function pages() local o, db = {}, C.db(); for key, x in pairs(db.recipes) do o[key] = x.t end; if db.bis then o["=bis"] = math.floor(db.bis.made / 60) end; return o end
 local function digest() local n, sum = 0, 0; for key, t in pairs(pages()) do n = n + 1; sum = (sum + C.checksum(key .. t)) % 1000003 end; return n .. "." .. sum end
+local tellIndex, ask
 local queue, going, parts, asked, tries, told = {}, false, {}, {}, {}, {at = -999}
 local function pump() if going then return end; local x = table.remove(queue, 1); if not x then return end; going = true; local state = C.send("GUILD", x[1])
+  if state == "busy" then table.insert(queue, 1, x); C_Timer.After(2, function() going = false; pump() end); return end
   if state ~= "ok" then x.n = (x.n or 0) + 1; if x.n < 5 then table.insert(queue, 1, x) else queue = {} end; C_Timer.After(state == "off" and 600 or 90, function() going = false; pump() end); return end
   C_Timer.After(1.5, function() going = false; pump() end) end
 local function put(t) if #queue < 400 then queue[#queue + 1] = {t}; pump() end end
@@ -189,12 +191,13 @@ function T.givePage(key)
   local db, text, t = C.db(), nil, nil; if key == "=bis" then if not db.bis or not C.isOfficer(C.me()) then return end; text, t = db.bis.text, math.floor(db.bis.made / 60) else local x = db.recipes[key]; if not x then return end; text, t = x.r .. "_" .. x.ids, x.t end
   local n = math.ceil(#text / 190); if n > 120 then return end; for i = 1, n do put(("P;%s;%d;%d;%d;%s"):format(key, t, i, n, text:sub((i - 1) * 190 + 1, i * 190))) end
 end
-local function tellIndex()
+function tellIndex()
   local list, out = {}, {""}; for key, t in pairs(pages()) do list[#list + 1] = key .. "." .. b36(t) end; table.sort(list)
   for _, v in ipairs(list) do if #out[#out] + #v > 220 then out[#out + 1] = "" end; out[#out] = out[#out] .. (out[#out] == "" and "" or ",") .. v end; for _, v in ipairs(out) do put("I;" .. digest() .. ";" .. v) end
 end
+T.tellIndex = function() tellIndex() end
 local wants, asking = {}, false
-local function ask()
+function ask()
   if asking then return end; asking = true
   local function step() local key; for k, t in pairs(wants) do local p = parts[k]; if (pages()[k] or 0) >= t then wants[k] = nil elseif not (p and GetTime() - p.at < 20) and GetTime() - (asked[k] or -999) > 300 and (tries[k] or 0) < 4 then key = k; break end end
     if not key then asking = false; return end; asked[key] = GetTime(); tries[key] = (tries[key] or 0) + 1; put("A;" .. key .. ";" .. wants[key]); C_Timer.After(math.random(4, 9), step) end
@@ -217,13 +220,16 @@ function T.onBook(kind, who, rest)
     local key, t, i, n, piece = rest:match("^(.-);(%d+);(%d+);(%d+);(.*)$"); t, i, n = tonumber(t), tonumber(i), tonumber(n); if not i or n > 120 or i < 1 or i > n then return end
     local p = parts[key]; if not p or p.who ~= who or p.t ~= t then if p and GetTime() - p.at < 20 then return end; p = {who = who, t = t, got = 0}; parts[key] = p end; p.at = GetTime()
     if (pages()[key] or 0) >= t then return end; if key == "=bis" and not C.isOfficer(who) then return end
-    if not p[i] then p[i] = piece; p.got = p.got + 1 end; if p.got < n then return end; parts[key] = nil; wants[key] = nil; local text = table.concat(p, "", 1, n)
+    if not p[i] then p[i] = piece; p.got = p.got + 1 end; p.n = n
+    if p.got < n then wants[key] = math.max(wants[key] or 0, t); if p.got == 1 then C_Timer.After(40, ask) end; if p.got % 5 == 0 then C.refresh() end; return end; parts[key] = nil; wants[key] = nil; local text = table.concat(p, "", 1, n)
     if key == "=bis" then keepBis(text, who); return end
     local name, letter = key:match("^([^/;,|]+)/(%u)$"); if not name or not LETTER[letter] or name == C.me() or t > now() / 60 + 120 then return end      -- nobody can tell me what I know
     local r, ids = text:match("^(%d+)_([%w%.]+)$"); if ids then C.db().recipes[key] = {t = t, r = tonumber(r), ids = ids}; changed() end
   end
 end
 T.digest = digest
+-- how much of the BiS list has arrived: 12, 53
+function T.coming() local p = parts["=bis"]; if p and p.n and GetTime() - p.at < 180 then return p.got, p.n end end
 -- once per login: remind crafters whose recipes are still missing
 function T.nudge()
   if T.nudged or not C.active() or InCombatLockdown() then return end; T.nudged = true; local o = {}

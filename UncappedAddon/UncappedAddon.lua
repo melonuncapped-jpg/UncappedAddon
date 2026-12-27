@@ -1,4 +1,4 @@
--- Uncapped Addon 0.18.1 (test version)
+-- Uncapped Addon 0.18.2 (test version)
 -- The guild addon of <Uncapped>. Works by itself, there is nothing to press.
 -- * In a raid it writes down bosses, pulls, who was there, drops, and who the loot was handed to. Dungeons are saved the same way, but only on this PC: they are never shared or sent.
 -- * Damage, healing and deaths per boss come from the game's own meter. They stay on this PC: nothing sends them and the website does not read them.
@@ -10,7 +10,7 @@
 -- Always on for every character in <Uncapped>, unless it is turned off in the Me tab. Outside <Uncapped> the addon is closed.
 -- /uncapped = open the window. The new window is in Window.lua, recipes and the BiS list are in Book.lua. /uncapped old = the window from 0.15
 
-local ADDON, VERSION, PREFIX, GUILD = "UncappedAddon", "0.18.1", "UNCAPPED3", "Uncapped"
+local ADDON, VERSION, PREFIX, GUILD = "UncappedAddon", "0.18.2", "UNCAPPED3", "Uncapped"
 local db, whoami
 local _, T = ...; T = T or {}   -- shared with Book.lua and Window.lua: practice runs, rolls, kill counters, weekly quest. T.on() = we are in a practice run right now
 local say = function(t) print("|cffd7b8ff[Uncapped Addon]|r " .. t) end
@@ -434,13 +434,18 @@ end
 
 ---------------------------------------------------------------- sharing with the guild
 -- H = hello (version) · C = a piece of a card · G / R / D = gave, received, disenchanted. Only over the guild's and the raid's hidden addon channel.
+-- The game takes about one message a second per addon, with a small reserve. Everything the addon sends shares this budget, so nothing gets lost.
+local tokens, tokensAt = 8, 0
+function T.room() local t = GetTime(); tokens = math.min(8, tokens + (t - tokensAt) * 0.9); tokensAt = t; return tokens >= 1 end
 function send(channel, text)
   if not active() then return "off" end
+  if channel == "GUILD" and #text > 150 and not T.room() then return "busy" end      -- long pieces wait their turn, short messages may go first
   local ok, result = pcall(C_ChatInfo.SendAddonMessage, PREFIX, text, channel)
   if not ok then return "blocked", clean(result) end
   if isSecret(result) then return "hidden" end
-  if result == nil or result == true or result == 0 then return "ok" end
+  if result == nil or result == true or result == 0 then T.room(); tokens = tokens - 1; return "ok" end
   local word; if type(result) == "number" and Enum and Enum.SendAddonMessageResult then for k, v in pairs(Enum.SendAddonMessageResult) do if v == result then word = k end end end
+  if word and word:find("Throttle") or result == 3 or result == 8 then tokens = math.min(tokens, -2); return "busy", word end
   return "blocked", word or tostring(result)
 end
 -- boss kills from your own Statistics page. Only dungeon and raid bosses
@@ -503,6 +508,7 @@ local function shareCard()
   sending = true
   local function step()
     i = i + 1; local state, note = send("GUILD", ("C;%d;%d;%d;%s"):format(id, i, #parts, parts[i]))
+    if state == "busy" then i = i - 1; C_Timer.After(3, step); return end
     if state ~= "ok" then sending = false; save("Share my card", state, note); C_Timer.After(90, shareCard); return end      -- blocked for now (boss fight): later
     if i < #parts then C_Timer.After(1.5, step) else sending = false; sentAt, sentText = GetTime(), text; save("Share my card", "ok", #text .. " letters in " .. #parts .. " messages") end
   end
@@ -671,7 +677,7 @@ local giving = false
 local function giveList(l)
   if giving or not l or not isOfficer(whoami) then return end; giving = true
   local parts, i = {}, 0; for k = 1, #l.text, 215 do parts[#parts + 1] = l.text:sub(k, k + 214) end
-  local function step() i = i + 1; local state = send("GUILD", ("L;%s;%d;%d;%d;%s"):format(l.id, l.made, i, #parts, parts[i])); if state ~= "ok" then giving = false; C_Timer.After(60, function() giveList(l) end); return end
+  local function step() i = i + 1; local state = send("GUILD", ("L;%s;%d;%d;%d;%s"):format(l.id, l.made, i, #parts, parts[i])); if state == "busy" then i = i - 1; C_Timer.After(2.5, step); return end; if state ~= "ok" then giving = false; C_Timer.After(60, function() giveList(l) end); return end
     if i < #parts then C_Timer.After(1.5, step) else giving = false end end
   step()
 end
@@ -709,7 +715,7 @@ end
 local function handRaid(key)
   local n, text, from = bestCopy(key); if not n or handing then return end; handing = true; text = text()
   local out, i = {}, 0; for k = 1, #text, 200 do out[#out + 1] = text:sub(k, k + 199) end; if #out > 90 then handing = false; return end
-  local function step() i = i + 1; local state = send("GUILD", ("X;%s;%d;%s;%d;%d;%s"):format(key, n, from, i, #out, out[i])); if state ~= "ok" then handing = false; C_Timer.After(90, function() handRaid(key) end); return end
+  local function step() i = i + 1; local state = send("GUILD", ("X;%s;%d;%s;%d;%d;%s"):format(key, n, from, i, #out, out[i])); if state == "busy" then i = i - 1; C_Timer.After(2.5, step); return end; if state ~= "ok" then handing = false; C_Timer.After(90, function() handRaid(key) end); return end
     if i < #out then C_Timer.After(2, step) else handing = false end end
   step()
 end
@@ -765,7 +771,7 @@ end
 local function handSite(key)
   local x = db.site[key]; if siteHand or not x or not isOfficer(whoami) then return end; siteHand = true
   local out, i = {}, 0; for k = 1, #x.text, 200 do out[#out + 1] = x.text:sub(k, k + 199) end; if #out > 90 then siteHand = false; return end
-  local function step() i = i + 1; local state = send("GUILD", ("M;%s;%d;%d;%d;%s"):format(key, x.rev, i, #out, out[i])); if state ~= "ok" then siteHand = false; C_Timer.After(90, function() handSite(key) end); return end
+  local function step() i = i + 1; local state = send("GUILD", ("M;%s;%d;%d;%d;%s"):format(key, x.rev, i, #out, out[i])); if state == "busy" then i = i - 1; C_Timer.After(2.5, step); return end; if state ~= "ok" then siteHand = false; C_Timer.After(90, function() handSite(key) end); return end
     if i < #out then C_Timer.After(1.5, step) else siteHand = false end end
   step()
 end
