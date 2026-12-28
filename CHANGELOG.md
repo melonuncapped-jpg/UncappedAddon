@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.24.0 (test version), Dec 27, 2026
+- When a boss in your raid is looted, everyone in that raid with the addon sees right away who the drops are BiS for. People who wear it already are left out, nobody with it as BiS = it shows Strong. Off switch in Me, Settings.
+- Tier tokens count for everyone whose tier piece is on the BiS list, also on the boss pages and tooltips.
+
 ## 0.23.2 (test version), Dec 27, 2026
 - No more pop-ups and chat lines about other raids' kills and loot. Boss news is off for everybody now, you can turn it on in Me, Settings. The Runs tab still shows how the other raids are doing, only when you look.
 

@@ -1,4 +1,4 @@
--- Uncapped Addon 0.23.2 (test version)
+-- Uncapped Addon 0.24.0 (test version)
 -- The guild addon of <Uncapped>. Works by itself, there is nothing to press.
 -- * In a raid it writes down bosses, pulls, who was there, drops, and who the loot was handed to. Dungeons are saved the same way, but only on this PC: they are never shared or sent.
 -- * Damage, healing and deaths per boss come from the game's own meter. They stay on this PC: nothing sends them and the website does not read them.
@@ -10,7 +10,7 @@
 -- Always on for every character in <Uncapped>, unless it is turned off in the Me tab. Outside <Uncapped> the addon is closed.
 -- /uncapped = open the window. The new window is in Window.lua, recipes and the BiS list are in Book.lua. /uncapped old = the window from 0.15
 
-local ADDON, VERSION, PREFIX, GUILD = "UncappedAddon", "0.23.2", "UNCAPPED3", "Uncapped"
+local ADDON, VERSION, PREFIX, GUILD = "UncappedAddon", "0.24.0", "UNCAPPED3", "Uncapped"
 local db, whoami
 local _, T = ...; T = T or {}   -- shared with Book.lua and Window.lua: practice runs, rolls, kill counters, weekly quest. T.on() = we are in a practice run right now
 local say = function(t) print("|cffd7b8ff[Uncapped Addon]|r " .. t) end
@@ -563,7 +563,7 @@ function T.paste(text)
 end
 ---------------------------------------------------------------- the small pop-up: boss kills with their drops, and a newer version. It never says who won something
 -- one at a time, never during a fight
-function T.addToast(x) toasts[#toasts + 1] = x; T.toast() end
+function T.addToast(x, first) if first then table.insert(toasts, 1, x) else toasts[#toasts + 1] = x end; T.toast() end
 function T.toast()
   if T.toasting or #toasts == 0 then return end; if InCombatLockdown() then C_Timer.After(5, T.toast); return end
   local x = table.remove(toasts, 1); T.toasting = true; local f = T.toaster
@@ -619,7 +619,7 @@ local function onMessage(text, channel, sender)
   if kind == "Y" or kind == "Z" or kind == "X" then return onRaid(kind, who, rest) end
   if kind == "S" or kind == "Q" or kind == "L" then return onList(kind, who, rest) end
   if kind == "V" then return T.heard(who, rest) end
-  if kind == "O" then if rest:sub(1, 3) == "=B;" then return T.news(who, rest:sub(4)) end; if rest:sub(1, 2) == "=R" then return T.awayHeard(who, rest) end; if rest:sub(1, 1) == "=" then return T.onNext(who, rest) end; return T.batchHeard(who, rest) end
+  if kind == "O" then if rest:sub(1, 3) == "=B;" then return T.news(who, rest:sub(4)) end; if rest:sub(1, 3) == "=D;" then return T.dropHeard(who, rest:sub(4)) end; if rest:sub(1, 2) == "=R" then return T.awayHeard(who, rest) end; if rest:sub(1, 1) == "=" then return T.onNext(who, rest) end; return T.batchHeard(who, rest) end
   if kind == "F" then return T.passHeard(who, rest) end
   if kind == "B" then return T.news(who, rest) end
   if kind == "E" then return T.heardUse(who, rest) end
@@ -1226,6 +1226,7 @@ function after.CHAT_MSG_SYSTEM(text)
 end
 function after.LOOT_SLOT_CLEARED(slot) if not isSecret(slot) then T.given(slot) end end
 function after.LOOT_OPENED()
+  for _, sec in ipairs({0, 0.7, 2}) do C_Timer.After(sec, function() pcall(T.dropSeen) end) end      -- twice more: a new item can have no name at first
   -- an item this PC has never seen has no name in the first moment: look again a little later
   if T.on() then local mine = {}; T.look3 = mine; for _, sec in ipairs({0.7, 2, 4}) do C_Timer.After(sec, function() if T.look3 == mine and (GetNumLootItems() or 0) > #(T.window or {}) then T.loot() end end) end end
   if T.on() then C_Timer.After(0.5, T.hand) end

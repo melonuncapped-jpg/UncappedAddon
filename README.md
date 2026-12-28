@@ -53,6 +53,7 @@ The guild addon of **Uncapped** (World of Warcraft: Forever).
 - **Raiding right now:** while a guild raid is running, everyone else with the addon sees its progress: bosses down, wipes and the last pull. Sent after each pull, without names of who died or did what.
 - **Bosses and your BiS:** every raid boss with its drops. BiS and Strong for your spec are marked, with what you already have and who reserved it.
 - **Next raids:** when the next raids are and who signed up, from the guild's Raid-Helper sign-ups on uncapped.win. An officer pastes them once, everyone gets them. You get a pop-up 1 hour and 15 minutes before a raid you signed up for. You can turn it off in the Me tab.
+- **Who a drop is BiS for:** when somebody in your raid opens a boss, everyone in that raid with the addon sees the drops and who in the group has them as BiS (or Strong) on uncapped.win. Only you see it, only in your own raid. It never says who won. You can turn it off in the Me tab.
 - **Boss news:** off by default. If you turn it on in the Me tab, you get a small pop-up and a chat line with the drops when another guild raid kills a boss. It does not say who won them. Without it you can still look at the Runs tab.
 - **Updates:** if a guild member has a newer version, yours tells you and gives you the link. Officers can ask everyone with an old version to update.
 - **Guild tab:** shows everyone's professions, item level and weekly dungeon quest, and marks enchanters. Point at a name to see their boss kills.

@@ -173,13 +173,23 @@ function T.journal(raid)
   for i, k in ipairs(best and best.bosses or {}) do for _, o in ipairs(list) do if not order[o.n] and sameBoss(o.n, k.name) then order[o.n] = i end end end
   local last = {["Trash"] = 900, ["Boss not known yet"] = 901}; table.sort(list, function(p, q) local x, y = last[p.n] or order[p.n] or 500, last[q.n] or order[q.n] or 500; if x ~= y then return x < y end; return p.n < q.n end); journal[raid] = list; return list
 end
+-- the list has the finished tier pieces, the boss drops the token: "Corrupted Helm of the Sentinel" counts for everyone whose tier helm is on the list
+local FAMILY = {Harbinger = "Warrior Shaman Warlock", Sentinel = "Paladin Rogue Priest", Warden = "Hunter Mage Druid"}
+local PIECE = {Helm = "Head", Pauldrons = "Shoulders", Chestguard = "Chest", Gloves = "Hands", Leggings = "Legs", Boots = "Feet"}
+function T.entry(id)
+  local b = T.bis(); local x = b and b.items[id]; if not x or next(x.s) then return x end; b.tokens = b.tokens or {}; if b.tokens[id] then return b.tokens[id] end
+  local slot, family = (T.name(id) or ""):match("^Corrupted (%a+) of the (%a+)"); slot, family = PIECE[slot or ""], FAMILY[family or ""]; if not slot or not family then return x end
+  local o = {place = x.place, s = {}, piece = {}}
+  for i, y in pairs(b.items) do if y.place[1] == x.place[1] and y.place[2]:lower():find("token", 1, true) and T.slot(i) == slot then for s, t in pairs(y.s) do if family:find(s:match("(%a+)$") or "?", 1, true) and (not o.s[s] or t == "b" or t == "s" and o.s[s] == "p") then o.s[s], o.piece[s] = t, i end end end end
+  if next(o.s) then b.tokens[id] = o end; return o
+end
 -- what a drop is for me: b = BiS, s = Strong, nil. And if I have it already
-function T.forMe(id) local b = T.bis(); local _, full = T.specOf(C.me()); local x = b and b.items[id]; local t = x and full and x.s[full] or nil; return t ~= "p" and t or nil, T.have and T.have(id) or nil end
+function T.forMe(id) local _, full = T.specOf(C.me()); local x = T.entry(id); local t = x and full and x.s[full] or nil; return t ~= "p" and t or nil, T.have and (T.have(id) or t and x.piece and T.have(x.piece[full])) or nil end
 function T.countBis(ids) local n, own, strong = 0, 0, 0; for _, id in ipairs(ids) do local t, have = T.forMe(id); if t == "b" then n = n + 1; if have then own = own + 1 end elseif t == "s" and not have then strong = strong + 1 end end; return n, own, strong end
 T.TIER = TIER
 -- "BiS: Disc Priest, ..." for one item. mine = is it on the list of your own spec
 function T.bisLine(id)
-  local b = T.bis(); local x = b and b.items[id]; if not x then return end; local by, _, mine = {b = {}, s = {}, p = {}}, T.specOf(C.me()); for s, t in pairs(x.s) do table.insert(by[t], s) end; for _, l in pairs(by) do table.sort(l) end
+  local x = T.entry(id); if not x then return end; local by, _, mine = {b = {}, s = {}, p = {}}, T.specOf(C.me()); for s, t in pairs(x.s) do table.insert(by[t], s) end; for _, l in pairs(by) do table.sort(l) end
   return by, x, mine and x.s[mine]
 end
 function T.bisFor(spec, tier) local b, o = T.bis(), {}; for id, x in pairs(b and b.items or {}) do if x.s[spec] == tier then o[#o + 1] = {id = id, slot = T.slot(id), place = x.place} end end; table.sort(o, function(a, c) local p, q = ORDER[a.slot] or 99, ORDER[c.slot] or 99; if p ~= q then return p < q end; return a.id < c.id end); return o end
@@ -193,6 +203,48 @@ local function onTooltip(tip, data)
 end
 if TooltipDataProcessor and TooltipDataProcessor.AddTooltipPostCall and Enum and Enum.TooltipDataType then pcall(TooltipDataProcessor.AddTooltipPostCall, Enum.TooltipDataType.Item, function(tip, data) if tip == GameTooltip or tip == ItemRefTooltip then pcall(onTooltip, tip, data) end end)
 elseif GameTooltip and GameTooltip.HookScript then pcall(GameTooltip.HookScript, GameTooltip, "OnTooltipSetItem", function(tip) pcall(onTooltip, tip) end) end
+
+---------------------------------------------------------------- a drop in your raid: who in the group is it BiS for
+-- Only the people in that raid. The first copy that opens the body tells the others: O;=D;item.item. It says who it is BiS for, never who won it.
+local function wears(n, id) local c = n == C.me() and C.unpackCard(C.myCard()) or C.db().mates[n]; for i in ((c and c.ge) or ""):gmatch("%d+:(%d+):?%d*") do if tonumber(i) == id then return true end end; return false end
+local function listSpec(n)                   -- the spec on uncapped.win. Not on it yet: the spec of the person's card
+  local b = T.bis(); if b.who[n] then return b.who[n] end; local c = n == C.me() and C.unpackCard(C.myCard()) or C.db().mates[n]; if not c or not c.sp or not c.c then return end
+  local want = (c.sp .. " " .. c.c):lower(); for _, s in ipairs(b.specs) do if s:lower() == want then return s end end
+end
+function T.wanted(id)                        -- names in the group: BiS, Strong, and who wears it already
+  local x = T.entry(id); if not x then return end
+  local o, all = {b = {}, s = {}, w = {}, q = 0}, {C.me()}; for _, u in ipairs(T.others()) do local n = C.short(UnitName(u)); if n and not isSecret(n) then all[#all + 1] = n end end
+  for _, n in ipairs(all) do local s = listSpec(n); local t = s and x.s[s]; if not s then o.q = o.q + 1 elseif t == "b" or t == "s" then if wears(n, id) or x.piece and wears(n, x.piece[s]) then if t == "b" then table.insert(o.w, n) end else table.insert(o[t], n) end end end
+  table.sort(o.b); table.sort(o.s); return o
+end
+local function short3(l, max) local o = {}; for i, n in ipairs(l) do if i <= max then o[i] = n == C.me() and GOOD .. "you|r" or WHITE .. (n:match("^%S+") or n) .. "|r" end end; return table.concat(o, ", ") .. (#l > max and GRAY .. " +" .. #l - max .. "|r" or "") end
+local function forWhom(w, max)
+  if #w.b > 0 then return GOLD .. "BiS: |r" .. short3(w.b, max) end; if #w.s > 0 then return ACCENT .. "Strong: |r" .. short3(w.s, max) end
+  return GRAY .. (#w.w > 0 and "Everyone with it as BiS has it" or "Nobody's BiS here" .. (w.q > 0 and ", " .. w.q .. " without a spec" or "")) .. "|r"
+end
+local dropped = {}                           -- item -> how many bosses were down when it was shown
+function T.showDrops(ids)                    -- true = something new
+  local run, dungeon = C.rec(); if not run or dungeon then return false end; local at, new = #run.bosses, {}
+  for _, id in ipairs(ids) do local key = run.start .. ":" .. id; if dropped[key] ~= at then new[#new + 1] = id end end; if #new == 0 then return false end
+  for _, id in ipairs(new) do dropped[run.start .. ":" .. id] = at; pcall(C_Item.RequestLoadItemDataByID, id) end
+  if C.db().nodrops or not T.bis() then return true end
+  local function show(tries)
+    local rows, late = {}, false; for _, id in ipairs(new) do local w = T.wanted(id); if w then local _, link = (C_Item.GetItemInfo or GetItemInfo)(id); if not link then late = true end; rows[#rows + 1] = {id = id, link = link or T.name(id) or "item " .. id, w = w, o = #w.b > 0 and 0 or #w.s > 0 and 1 or 2, me = 1}; for _, n in ipairs(w.b) do if n == C.me() then rows[#rows].me = 0 end end end end
+    if late and tries < 6 then C_Timer.After(0.5, function() show(tries + 1) end); return end; if #rows == 0 then return end
+    table.sort(rows, function(a, b) if a.o ~= b.o then return a.o < b.o end; if a.me ~= b.me then return a.me < b.me end; return a.id < b.id end)
+    local l, mine = {}, false; for i, r in ipairs(rows) do mine = mine or r.me == 0; C.say(r.link .. "  " .. forWhom(r.w, 8)); if i <= 4 then l[#l + 1] = "|T" .. T.itemIcon(r.id) .. ":13:13:0:0:64:64:5:59:5:59|t " .. r.link:gsub("|h%[(.-)%]|h", "|h%1|h"); l[#l + 1] = "      " .. forWhom(r.w, 4) end end
+    if #rows > 4 then l[#l + 1] = GRAY .. "and " .. #rows - 4 .. " more, see your chat|r" end
+    T.addToast({title = mine and GOLD .. "Your BiS dropped!|r" or WHITE .. (#rows == 1 and "A drop" or #rows .. " drops") .. "|r", text = table.concat(l, "\n"), lines = #l, icon = T.itemIcon(rows[1].id), time = 15}, true)
+  end
+  show(0); return true
+end
+function T.dropSeen()                        -- this copy opened a body
+  local run, dungeon = C.rec(); if not run or dungeon then return end; local ids, seen = {}, {}
+  for i = 1, GetNumLootItems() or 0 do local link = GetLootSlotLink(i); local id = T.good(link); if id and not seen[id] and not T.isMat(link) and #ids < 12 then seen[id] = true; ids[#ids + 1] = id end end
+  if #ids == 0 or not T.showDrops(ids) then return end
+  local tries, text = 0, "O;=D;" .. table.concat(ids, "."); local function go() tries = tries + 1; local to = T.runChannel(); if to and C.send(to, text) ~= "ok" and tries < 20 then C_Timer.After(3, go) end end; go()
+end
+function T.dropHeard(who, rest) if not T.member(who) or not rest:find("^[%d%.]+$") then return end; local ids = {}; for x in rest:gmatch("%d+") do if #ids < 12 then ids[#ids + 1] = tonumber(x) end end; T.showDrops(ids) end
 
 ---------------------------------------------------------------- raid times and who signed up, from uncapped.win (it reads the Raid-Helper sign-ups)
 -- UNN1~made~id^start^title^raid^leader^size^name:role:status:class,...;...~checksum. An officer pastes it, officers' copies hand it out:

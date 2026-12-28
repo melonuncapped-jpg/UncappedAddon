@@ -322,7 +322,7 @@ local STAR, BOLT = "|TInterface\\TargetingFrame\\UI-RaidTargetingIcon_1:13:13:0:
 local function reserved(raid, id) local l = T.current(); return l and T.sameRaid(l.raid, raid) and l.sr[id] or {} end
 function P.boss(raid, o)
   local rows, me = {}, C.me(); local b = T.bis()
-  for _, id in ipairs(o.ids) do local t, have = T.forMe(id); local x, sr, by, mineSR = b.items[id] or {s = {}}, reserved(raid, id), {}, false; for s, k in pairs(x.s) do if k == "b" then by[#by + 1] = s end end; table.sort(by); for _, n in ipairs(sr) do mineSR = mineSR or n == me end
+  for _, id in ipairs(o.ids) do local t, have = T.forMe(id); local x, sr, by, mineSR = T.entry(id) or {s = {}}, reserved(raid, id), {}, false; for s, k in pairs(x.s) do if k == "b" then by[#by + 1] = s end end; table.sort(by); for _, n in ipairs(sr) do mineSR = mineSR or n == me end
     local n = T.name(id); if not n then pcall(C_Item.RequestLoadItemDataByID, id) end; local slot = T.slot(id); local first = {}; for i, w in ipairs(sr) do first[i] = i <= 3 and w:match("^%S+") or nil end
     local mark = t == "b" and STAR .. GOLD .. "BiS for you|r" or t == "s" and ACCENT .. "Strong for you|r" or ""; local note = have and GOOD .. "you have it|r" or mineSR and GOOD .. "you reserved it|r" or ""
     local more = #sr > 0 and "SR: " .. table.concat(first, ", ") .. (#sr > 3 and " +" .. #sr - 3 or "") or #by > 0 and "BiS: " .. table.concat(by, ", ", 1, math.min(#by, 3)) .. (#by > 3 and " +" .. #by - 3 or "") or ""
@@ -441,6 +441,7 @@ local function settings()
   s("Look", "The logo at the top does the same", simple() and "Simple" or "Terminal", function() U.switch() end)
   s("BiS on item tooltips", "Point at an item to see who it is BiS for", db.map.notip and "off" or "on", function() db.map.notip = not db.map.notip or nil end)
   s("Raid alerts", "1 hour and 15 minutes before a raid you signed up for", db.map.noalert and "off" or "on", function() db.map.noalert = not db.map.noalert or nil end)
+  s("Who a drop is BiS for", "A pop-up in your own raid when a boss is looted", db.nodrops and "off" or "on", function() db.nodrops = not db.nodrops or nil end)
   s("Boss news", "A pop-up and a chat line when another guild raid kills a boss", db.news and "on" or "off", function() db.news = not db.news or nil end)
   s("Map icon", "The round button at the minimap", db.map.off and "off" or "on", function() db.map.off = not db.map.off or nil; T.mini() end)
   s("This character", "Records and shares. Off = it does nothing at all", db.on[me] and "on" or "off", function() if db.on[me] then db.off[me] = true; db.on[me] = nil else db.off[me] = nil; db.on[me] = true; pcall(T.wake) end end)
