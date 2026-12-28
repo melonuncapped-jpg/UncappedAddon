@@ -1,4 +1,4 @@
--- Uncapped Addon 0.24.6 (test version)
+-- Uncapped Addon 0.25.0 (test version)
 -- The guild addon of <Uncapped>. Works by itself, there is nothing to press.
 -- * In a raid it writes down bosses, pulls, who was there, drops, and who the loot was handed to. Dungeons are saved the same way, but only on this PC: they are never shared or sent.
 -- * Damage, healing and deaths per boss come from the game's own meter. They stay on this PC: nothing sends them and the website does not read them.
@@ -10,7 +10,7 @@
 -- Always on for every character in <Uncapped>, unless it is turned off in the Me tab. Outside <Uncapped> the addon is closed.
 -- /uncapped = open the window. The new window is in Window.lua, recipes and the BiS list are in Book.lua. /uncapped old = the window from 0.15
 
-local ADDON, VERSION, PREFIX, GUILD = "UncappedAddon", "0.24.6", "UNCAPPED3", "Uncapped"
+local ADDON, VERSION, PREFIX, GUILD = "UncappedAddon", "0.25.0", "UNCAPPED3", "Uncapped"
 local db, whoami
 local _, T = ...; T = T or {}   -- shared with Book.lua and Window.lua: practice runs, rolls, kill counters, weekly quest. T.on() = we are in a practice run right now
 local say = function(t) print("|cffd7b8ff[Uncapped Addon]|r " .. t) end
@@ -394,7 +394,7 @@ function record.ENCOUNTER_LOOT_RECEIVED(boss, _, link, _, who)
 end
 function record.CHAT_MSG_LOOT(text)
   if isSecret(text) then rec.hidden = (rec.hidden or 0) + 1; return end
-  local link, who = chatLoot(text); if not link then return end
+  local link, who = chatLoot(text); if not link then return end; if who then T.handedOut(tonumber(link:match("item:(%d+)")), who) end
   local b = lastKill(); addLoot(b and now() - b.t < 900 and b or rec, "chat", link, who)
 end
 ---------------------------------------------------------------- the loot trail: who handed what to whom
@@ -543,13 +543,13 @@ function T.push() if not T.officer(whoami) or newer or not T.quiet() then return
   local state = send("GUILD", "U;" .. VERSION); if state ~= "ok" then say("the game didn't let me send that right now. Try again in a minute."); return end
   db.pushed = VERSION; T.asked = GetTime(); say(VERSION .. " is out for everyone now. People with an older version get a message, the others when they log in."); plan(2, 5) end
 function T.remind() if not T.officer(whoami) or newer or T.quiet() then return end; if GetTime() - (T.asked or -9999) < 600 then say("already asked in the last 10 minutes."); return end; if send("GUILD", "U;" .. VERSION) == "ok" then T.asked = GetTime(); say("asked everyone with an old version to update to " .. VERSION .. ".") end; plan(2, 5) end
-function T.link()                            -- a box to copy the address from, an addon can't open a browser
+function T.link(to)                          -- a box to copy the address from, an addon can't open a browser
   local f = T.linker; if not f then
     f = CreateFrame("Frame", "UncappedAddonLink", UIParent, "BackdropTemplate"); T.linker = f; f:SetSize(430, 74); f:SetPoint("CENTER", 0, 120); f:SetFrameStrata("DIALOG"); T.flat(f, 0.078, 0.071, 0.11, 0.98); tinsert(UISpecialFrames, "UncappedAddonLink")
     local t = f:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall"); t:SetPoint("TOPLEFT", 12, -12); t:SetText(WHITE .. "Press Ctrl+C, then paste it in your browser. Esc closes this.|r")
     local e = CreateFrame("EditBox", nil, f, "BackdropTemplate"); e:SetSize(406, 26); e:SetPoint("BOTTOM", 0, 12); T.flat(e, 0.169, 0.129, 0.251, 1); e:SetFontObject("GameFontHighlightSmall"); e:SetTextInsets(8, 8, 0, 0); e:SetAutoFocus(false); e:SetScript("OnEscapePressed", function() f:Hide() end); f.e = e
   end
-  f.e:SetText("https://" .. URL); f:Show(); f.e:SetFocus(); f.e:HighlightText()
+  f.e:SetText("https://" .. (type(to) == "string" and to or URL)); f:Show(); f.e:SetFocus(); f.e:HighlightText()
 end
 -- one text from uncapped.win can hold the raids, the BiS list and soft reserve lists
 function T.paste(text)
@@ -621,7 +621,7 @@ local function onMessage(text, channel, sender)
   if kind == "Y" or kind == "Z" or kind == "X" then return onRaid(kind, who, rest) end
   if kind == "S" or kind == "Q" or kind == "L" then return onList(kind, who, rest) end
   if kind == "V" then return T.heard(who, rest) end
-  if kind == "O" then if rest:sub(1, 3) == "=B;" then return T.news(who, rest:sub(4)) end; if rest:sub(1, 3) == "=D;" then return T.dropHeard(who, rest:sub(4)) end; if rest == "=Q" then return T.progressAgain() end; if rest:sub(1, 3) == "=K;" then return T.killsHeard(who, rest) end; if rest:sub(1, 2) == "=R" then return T.awayHeard(who, rest) end; if rest:sub(1, 1) == "=" then return T.onNext(who, rest) end; return T.batchHeard(who, rest) end
+  if kind == "O" then if rest:sub(1, 3) == "=B;" then return T.news(who, rest:sub(4)) end; if rest:sub(1, 3) == "=D;" then return T.dropHeard(who, rest:sub(4)) end; if rest:sub(1, 3) == "=L;" then return T.lootFirst(who, rest:sub(4)) end; if rest == "=Q" then return T.progressAgain() end; if rest:sub(1, 3) == "=K;" then return T.killsHeard(who, rest) end; if rest:sub(1, 2) == "=R" then return T.awayHeard(who, rest) end; if rest:sub(1, 1) == "=" then return T.onNext(who, rest) end; return T.batchHeard(who, rest) end
   if kind == "F" then return T.passHeard(who, rest) end
   if kind == "B" then return T.news(who, rest) end
   if kind == "E" then return T.heardUse(who, rest) end
@@ -870,8 +870,24 @@ function T.loot()                            -- LOOT_OPENED: does the item wait 
   T.toldWhy = nil; T.window = {}; local cand
   for i = 1, GetNumLootItems() do local link = GetLootSlotLink(i); local id = good(link); if id then local ok3, from = pcall(function() return (GetLootSourceInfo(i)) end); T.window[#T.window + 1] = {i = link, from = ok3 and not isSecret(from) and type(from) == "string" and from or nil}; if GetMasterLootCandidate then local ok, c = pcall(GetMasterLootCandidate, i, 1); cand = cand or (ok and look(c) or "error") end end end
   local names = {}; for i, l in ipairs(T.window) do names[i] = l.i:match("%[(.-)%]") or "?" end; T.step("loot: " .. (GetNumLootItems() or 0) .. " slots, " .. #T.window .. " to look at: " .. table.concat(names, ", "))
+  T.bodies = T.bodies or {}; for _, l in ipairs(T.window) do if l.from then T.bodies[l.from] = true end end; T.tellFirst()
   if #T.window > 0 then rec.window = rec.window or {}; if #rec.window < 60 then rec.window[#rec.window + 1] = {t = now(), m = T.method(), n = #T.window, c = cand or "no function"} end; refresh(); if not T.auto(cand) then T.remindRoll() end end
 end
+-- practice runs: rolls start when the LOOT MASTER opens the body. Somebody else saw the drops first: tell the loot master. O;=L;body;how many;first item
+function T.tellFirst()
+  if not T.on() or T.lootMaster() ~= false then return end; local n, from, name = 0
+  for _, l in ipairs(T.window) do local id = tonumber(l.i:match("item:(%d+)")); local ok, q = pcall(C_Item.GetItemQualityByID, id); if l.from and (#T.reserved(id) > 0 or ok and not isSecret(q) and q and q >= 3) then n = n + 1; from, name = from or l.from, name or l.i:match("%[(.-)%]") end end
+  T.said1 = T.said1 or {}; if n == 0 or T.said1[from] then return end; T.said1[from] = true; local tries = 0
+  local function go() tries = tries + 1; if T.on() and send(T.runChannel() or "PARTY", ("O;=L;%s;%d;%s"):format(from, n, (name or "?"):gsub("[;|]", ""):sub(1, 60))) ~= "ok" and tries < 40 then C_Timer.After(3, go) end end; go()
+end
+function T.lootFirst(who, rest)
+  local from, n, name = rest:match("^([^;]+);(%d+);(.*)$"); n = tonumber(n); if not n or not T.on() or not T.member(who) or T.lootMaster() ~= true or not isOfficer(whoami) or db.map.noauto then return end
+  T.bodies = T.bodies or {}; C_Timer.After(12, function() if T.bodies[from] then return end; T.bodies[from] = true; T.step(who .. " saw " .. name .. " first")
+    say(GOLD .. who .. " sees " .. name .. (n > 1 and " and " .. n - 1 .. " more" or "") .. ".|r Open that body, then the rolls start.")
+    T.addToast({title = GOLD .. "Loot you haven't opened yet|r", text = GRAY .. name .. (n > 1 and " and " .. n - 1 .. " more" or "") .. "\nOpen that body, then the rolls start.|r", lines = 2, time = 12}) end)
+end
+-- the game lets no addon message through during a boss fight
+function T.bossFight() local ok, v = pcall(function() return IsEncounterInProgress and IsEncounterInProgress() end); if ok and not isSecret(v) and v then return true end; ok, v = pcall(function() return C_ChatInfo.InChatMessagingLockdown and C_ChatInfo.InChatMessagingLockdown() end); return ok and not isSecret(v) and v and true or false end
 -- an officer opened the loot of a practice run: one click to the page where the rolls start
 T.reminded = -999
 function T.remindRoll()
@@ -1071,7 +1087,7 @@ function T.hand()
     if slot then
       local to, some; for i = 1, 40 do local ok, a, b = pcall(GetMasterLootCandidate, slot, i); local n = ok and short(a, b); if n then some = true; if n == x.who or T.member(n) == x.who then to = i; break end end end
       if to then
-        x.tries = x.tries + 1; T.giving = {x = x, slot = slot}; local mine = T.giving; local ok, err = pcall(GiveMasterLoot, slot, to); save("Give to the winner", ok and "ok" or "blocked", clean(err))
+        x.tries = x.tries + 1; T.giving = {x = x, slot = slot}; T.gave = T.gave or {}; T.gave[x.id] = GetTime(); local mine = T.giving; local ok, err = pcall(GiveMasterLoot, slot, to); save("Give to the winner", ok and "ok" or "blocked", clean(err))
         C_Timer.After(4, function() if T.giving == mine then T.giving = nil; if x.tries >= 2 then x.tries = 3; T.stuck(x, "the game didn't let it through. Full bags, too far away, or they already have it.") end; T.hand() end end); return
       elseif some then T.stuck(x, "they are too far away or can't get loot from this one.")
       elseif not x.list then x.list = true; if LootSlot then pcall(LootSlot, slot) end; C_Timer.After(0.7, function() if MasterLooterFrame and MasterLooterFrame.Hide then pcall(MasterLooterFrame.Hide, MasterLooterFrame) end; T.hand() end); return      -- the game fills the list of names when it is opened once
@@ -1103,6 +1119,11 @@ end
 -- First only the people who reserved it. Nobody rolled = open for everybody. The winner gets it from the loot master's copy (T.hand).
 do local queue, started, running, driving = {}, {}, false, false
 function T.manual(id) if driving then return end; for i, x in ipairs(queue) do if x.id == id and not x.asked and not x.v then table.remove(queue, i); return end end end
+-- somebody got it already (handed out by hand): no roll for it
+function T.handedOut(id, who)
+  if who == whoami or (T.gave and T.gave[id] and GetTime() - T.gave[id] < 20) then return end
+  for i, x in ipairs(queue) do if x.id == id and not x.asked and not x.v then table.remove(queue, i); T.step("no roll, " .. who .. " has it: " .. x.name); say(GRAY .. "No roll for " .. x.name .. ", it was handed out already.|r"); return end end
+end
 local function here(id) for _, n in ipairs(T.reserved(id)) do if T.member(n) then return true end end; return false end
 local function step()
   if db.map.noauto then queue, running = {}, false; return end
@@ -1111,6 +1132,7 @@ local function step()
     if T.off > 45 then T.off = nil; queue, running = {}, false; T.step("gave up"); say(WARN .. "The rolls stopped: " .. T.whyNot() .. ". Open the loot again to start them.|r"); return end; C_Timer.After(2, step); return end; T.off = nil
   if T.open then C_Timer.After(1, step); return end
   local x = queue[1]; if not x then running = false; return end
+  if not x.v and not x.asked and T.bossFight() then if not T.held then T.held = true; T.step("waiting: boss fight"); say(GOLD .. #queue .. (#queue == 1 and " roll waits" or " rolls wait") .. " until the boss fight is over.|r") end; C_Timer.After(3, step); return end; T.held = nil
   if x.v or (not x.asked and T.fast("0.20.0")) then          -- all at once
     if x.v then local rest = {}
       for _, y in ipairs(queue) do local v = y.v; y.v = nil

@@ -144,7 +144,7 @@ local function readBis(text)
   local f = {}; for x in (body .. "~"):gmatch("([^~]*)~") do f[#f + 1] = x end; if #f ~= 6 then return nil end
   local b = {made = tonumber(f[2]) or 0, text = text, specs = {}, items = {}, who = {}}; for x in f[3]:gmatch("[^,]+") do b.specs[#b.specs + 1] = x end
   local places = {}; for x in (f[4] .. ";"):gmatch("([^;]*);") do local raid, boss = x:match("^(.-)%^(.*)$"); places[#places + 1] = {raid or x, boss or ""} end
-  for n, k in f[5]:gmatch("([^:,]+):(%d+)") do b.who[n] = b.specs[k + 1] end
+  for n, k in f[5]:gmatch("([^:,]+):(%d+)") do b.who[n] = b.specs[k + 1] end; b.link = {}; for n in f[5]:gmatch("([^:,]+):%d+%*") do b.link[n] = true end      -- * = connected to Discord on uncapped.win
   for id, p, list in f[6]:gmatch("(%w+):(%d+):(%w*)") do local x = {place = places[p + 1] or {"", ""}, s = {}}; for k, t in list:gmatch("(%d+)(%a)") do x.s[b.specs[k + 1] or "?"] = t end; b.items[tonumber(id, 36)] = x end
   return b
 end
@@ -253,6 +253,21 @@ function T.dropSeen()                        -- this copy opened a body
   local tries, text = 0, "O;=D;" .. table.concat(ids, "."); local function go() tries = tries + 1; local to = T.runChannel(); if to and C.send(to, text) ~= "ok" and tries < 20 then C_Timer.After(3, go) end end; go()
 end
 function T.dropHeard(who, rest) if not T.member(who) or not rest:find("^[%d%.]+$") then return end; local ids = {}; for x in rest:gmatch("%d+") do if #ids < 12 then ids[#ids + 1] = tonumber(x) end end; T.showDrops(ids) end
+
+---------------------------------------------------------------- connect your Discord on uncapped.win: needed for soft reserves
+-- true = one of your characters is connected, false = the list says no, nil = the list doesn't know
+function T.connected() local b = T.bis(); if not b or not next(b.link) then return nil end; if b.link[C.me()] then return true end; for n in pairs(C.db().on) do if b.link[n] then return true end end; return false end
+function T.needLink()
+  local db = C.db(); if not db or not C.active() or (UnitLevel("player") or 0) < 60 then return false end; local c = T.connected(); if c then return false end
+  local said = db.map.linked; return not said or (c == false and now() - said > 7 * 86400)      -- "I did it" counts, an officer still has to approve it
+end
+function T.copySite() T.link("uncapped.win/#me") end
+function T.linkReminder()                    -- one small pop-up, every third day at most
+  local db = C.db(); if not T.needLink() or now() - (db.linkAt or 0) < 3 * 86400 or IsInInstance() or InCombatLockdown() then return end; db.linkAt = now()
+  C.say(GOLD .. "Connect your Discord on uncapped.win.|r " .. GRAY .. "You need it for soft reserves, they are coming soon.|r")
+  T.addToast({title = GOLD .. "Connect your Discord|r", text = GRAY .. "On uncapped.win, once. You need it for\nsoft reserves, coming soon. Click for the link.|r", lines = 2, time = 15, click = T.copySite})
+end
+C_Timer.After(100, function() pcall(T.linkReminder) end)
 
 ---------------------------------------------------------------- raid times and who signed up, from uncapped.win (it reads the Raid-Helper sign-ups)
 -- UNN1~made~id^start^title^raid^leader^size^name:role:status:class,...;...~checksum. An officer pastes it, officers' copies hand it out:

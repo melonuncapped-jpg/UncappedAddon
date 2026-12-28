@@ -393,6 +393,7 @@ function P.runs()
   local parts, l, run, dungeon, me = {}, T.current(), nil, nil, C.me(); run, dungeon = C.rec(); local live = run and not dungeon or T.on()
   if l and (not live and l.pull < C.now() - 6 * 3600 or l.id:sub(1, 1) ~= "t" and not next(l.sr)) then l = nil end      -- old, or nobody reserved anything
   if l and not live and l.id:sub(1, 1) == "t" then for _, d in ipairs(C.db().dungeons) do if d.practice == l.id and C.now() - (d.last or 0) > 1200 then l = nil; break end end end      -- a practice run that is over
+  if not live then parts[1] = P.connect() end
   if not live then local al = awayList(); if al then parts[#parts + 1] = al end; nextParts(parts) end
   if l or live then
     local mine, ids, have, others = {}, {}, {}, {}; for id, who in pairs(l and l.sr or {}) do for _, n in ipairs(who) do have[n] = true; if n == me then ids[#ids + 1] = id; others[id] = #who - 1 end end end; table.sort(ids); local picked = 0; for _ in pairs(have) do picked = picked + 1 end
@@ -457,7 +458,15 @@ local function settings()
   rows[#rows + 1] = {name = "What it saves and shares", sub = "Everything, in plain words", click = function() U.open(P.about) end, cells = {WHITE .. "What it saves and shares|r", GRAY .. "everything, in plain words|r", ACCENT .. "read|r"}}
   if C.isOfficer(me) and T.quiet() and not C.newer() then local sure = T.sure and GetTime() - T.sure < 8; s("Send " .. C.VERSION .. " to everyone", "Test version. Nobody is told about it until you press this", sure and "press again" or "send", function() if sure then T.sure = nil; T.push() else T.sure = GetTime() end end) end
   if C.isOfficer(me) and T.behind() > 0 and not C.newer() then rows[#rows + 1] = {name = "Ask people to update", sub = T.behind() .. " have an older version", click = T.remind, cells = {WHITE .. "Ask people to update|r", GRAY .. T.behind() .. " have an older version|r", ACCENT .. "ask|r"}} end
+  rows[#rows + 1] = {name = "How it used to look!", sub = "Melon's first version, still in here", click = function() win:Hide(); T.oldWindow() end, cells = {WHITE .. "How it used to look!|r", GRAY .. "Melon's first version, still in here|r", ACCENT .. "open|r"}}
   return {t = "list", rows = rows}
+end
+-- shows until your Discord is connected on uncapped.win
+function P.connect()
+  if not T.needLink() then return end; local ask = function() C.db().map.linked = C.now(); C.say("Thanks! An officer approves it once, then you are set."); U.draw() end
+  return {t = "list", title = "Connect your Discord", right = "for soft reserves, coming soon", cols = {{"", w = 260}, {"", w = 340}, {"", w = 158, right = true}}, rows = {
+    {name = "Sign up on uncapped.win", sub = "Once. An officer approves your character", r = ACCENT .. "Copy the link|r", click = T.copySite, cells = {WHITE .. "Sign up on uncapped.win|r", GRAY .. "once, an officer approves your character|r", ACCENT .. "copy the link|r"}},
+    {name = "Done already?", sub = "This goes away", r = ACCENT .. "I did it|r", click = ask, cells = {WHITE .. "Done already?|r", GRAY .. "this goes away|r", ACCENT .. "I did it|r"}}}}
 end
 -- people from your dungeons, with your own mark and note. Only on this PC
 local function note(n, m)
@@ -513,6 +522,7 @@ function P.me()
   local nums = {{tostring(w.dungeons), "dungeons this week"}, {tostring(w.bosses), "bosses this week"}}; if best then nums[3] = {C.clock(best), "fastest " .. name} end; if w.deaths > 0 and #nums < 3 then nums[3] = {tostring(w.deaths), "deaths this week"} end
   local left = {"This week", "", rows = {{cells = {WHITE .. "Dungeons|r", GOLD .. w.dungeons .. "|r"}}, {cells = {WHITE .. "Bosses down|r", GOLD .. w.bosses .. "|r"}}, {cells = {WHITE .. "Deaths|r", (w.deaths > 0 and WARN or GRAY) .. w.deaths .. "|r"}}}}; if best then left.rows[4] = {cells = {WHITE .. "Fastest " .. name .. "|r", WHITE .. C.clock(best) .. "|r"}} end
   local set = settings(); local parts = {{t = "hero", title = me or "?", sub = "Your runs and cooldowns stay on your PC."}, {t = "nums", nums = nums, pair = {left, side}}, {t = "list", plain = true, title = "Cooldowns", rows = rows}}
+  local con = P.connect(); if con then table.insert(parts, 2, con) end
   if #cds == 0 then parts[#parts + 1] = {t = "note", h = 26, note = "Crafting cooldowns show up after you open your profession window once."} end
   local list = runList(false, 5); parts[#parts + 1] = #list.rows > 0 and list or {t = "note", h = 28, note = "No dungeons yet. Walk into one and it starts by itself."}
   parts[#parts + 1] = P.yours()

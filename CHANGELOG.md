@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.25.0 (test version), Dec 28, 2026
+- Reminder to connect your Discord on uncapped.win, with the link to copy. You need it for soft reserves, which are coming soon. A card on Runs and Me, and one small pop-up every third day at most. It goes away when you are connected, or when you press "I did it".
+- Me, Settings, last line: "How it used to look!" opens Melon's first version. /uncapped old still works too.
+- Practice runs: rolls wait until a boss fight is over and say so. Before, they could give up.
+- Practice runs: an item that was handed out already isn't rolled for anymore.
+- Practice runs: somebody else sees the loot first? The loot master gets a message to open that body, so no drop is missed.
+
 ## 0.24.6 (test version), Dec 27, 2026
 - Raiding right now: the epics that dropped are filled in too when a kill message got lost. The raid needs one person with this version.
 - Kill messages keep trying for 15 minutes instead of 3. Nobody sees any of it, no pop-ups and no chat lines.
