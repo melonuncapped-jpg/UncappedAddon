@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.28.0 (test version), Dec 28, 2026
+- New window, bigger and cleaner. The menu is always on the left, the info on the right.
+- The bar on top never scrolls away: Back, where you are, and the search. Back goes to the page you came from, like in a browser.
+- Past raids, My runs, Bosses and loot, Who can craft: the list stays next to what you opened.
+- Next raid shows everything on one page: who signed up by role, who is online, your BiS in there, and if you are ready (enchants, durability).
+- New: Who can craft. Every profession, who has it, and the recipes we know.
+- New: Copy for the website. Open a raid you were in, copy it, paste it on uncapped.win (Loot Log, Add a raid).
+- The guild list is one table now. Click a column to sort it.
+- Both looks have the new window. The logo still switches between them.
+
 ## 0.27.0 (test version), Dec 28, 2026
 - Officers' copies save the guild list for uncapped.win: rank names, level, class, last online, professions. No notes, no zones, nothing is sent in game.
 

@@ -1,16 +1,21 @@
 -- Uncapped Addon: the window. Two looks, same pages: Simple (for everyone) and Terminal (for people who like tables). The logo switches between them.
+-- Left: the menu, always there. Some menu points have a list in the middle (M.raids, ...), what you pick opens on the right.
 -- A page is a list of parts (P.guild, P.runs, ...). Each look draws the same parts in its own way.
 local ADDON, T = ...
 local C = T.core
 local GRAY, WHITE, GOOD, WARN, ACCENT, GOLD = C.GRAY, C.WHITE, C.GOOD, C.WARN, C.ACCENT, C.GOLD
 local EPIC = "|cffb65cf5"
 local U = {}; T.ui = U
-local W, H = 760, 520
+local W, H = 1000, 640
+local TOP, MENU, MID = 50, 172, 236           -- height of the bar on top, width of the menu, width of the list in the middle
+local PW = W - MENU - 1                      -- width of the page right now
 local PATH = "Interface\\AddOns\\" .. ADDON .. "\\"
 local BG, CARD, FIELD, LINE, HOVER = {0.078, 0.071, 0.11}, {0.118, 0.102, 0.169}, {0.133, 0.118, 0.188}, {0.184, 0.161, 0.259}, {0.157, 0.137, 0.222}
-local win, body, box, tab, q, off, lay, total = nil, nil, nil, "guild", nil, 0, {}, 0
-local stack, sort = {}, {}                   -- pages opened on top of a tab, and the column a table is sorted by
-local P = {}
+local win, body, box, tab, q, off, lay, total = nil, nil, nil, "runs", nil, 0, {}, 0
+local stack, sort = {}, {}                   -- pages opened on top of a menu point, and the column a table is sorted by
+local hist = {}                              -- where Back goes
+local mid = {off = 0, rows = {}, list = {}}  -- the list in the middle
+local P, M = {}, {}
 local function simple() return C.db().map.look ~= "term" end
 local function date2(t) return date("%a, %b %d", t) end
 local QUAL = {[0] = "|cff9d9d9d", [1] = "|cffffffff", [2] = "|cff1eff00", [3] = "|cff3d8eff", [5] = "|cffff8000"}
@@ -84,12 +89,16 @@ end
 function make.h2(f) f.a, f.r = text(f, "SemiBold", 11.5), text(f, "Regular", 11.5, "RIGHT") end
 function paint.h2(f, d, w) f.a:SetText(GRAY .. d.title .. "|r"); f.r:SetText((d.click and ACCENT or GRAY) .. (d.right or "") .. "|r"); put(f.a, f, 4, 10, w * 0.6, 14); put(f.r, f, w * 0.6, 10, w * 0.4 - 4, 14) end
 function make.hero(f) f.icon = f:CreateTexture(nil, "ARTWORK"); f.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92); f.a, f.b = text(f, "Bold", 21), text(f, "Regular", 12.5); f.btn = button(f) end
-function paint.hero(f, d, w) local x = 4; f.icon:SetShown(d.icon ~= nil); if d.icon then f.icon:SetTexture(d.icon); put(f.icon, f, 4, 12, 44, 44); x = 62 end; f.a:SetText(d.title); f.b:SetText(GRAY .. (d.sub or "") .. "|r"); put(f.a, f, x, 11, w - x - 90, 26); put(f.b, f, x, 38, w - x - 90, 16)
-  f.btn:SetShown(d.btn ~= nil); if d.btn then f.btn.fn = d.btn[2]; f.btn.label(d.btn[1], 80); f.btn:ClearAllPoints(); f.btn:SetPoint("RIGHT", f, "RIGHT", -4, 0) end end
-function make.back(f) f.a = text(f, "SemiBold", 12.5); f.light = function(on) f.a:SetAlpha(on and 1 or 0.85) end end
-function paint.back(f, d, w) f.a:SetText(ACCENT .. "‹  Back|r"); put(f.a, f, 4, 8, 120, 16) end
-function make.nums(f) f.v, f.l = {}, {}; for i = 1, 4 do f.v[i], f.l[i] = text(f, "Bold", 24), text(f, "Regular", 11.5) end end
-function paint.nums(f, d, w) for i = 1, 4 do local x = d.nums[i]; f.v[i]:SetShown(x ~= nil); f.l[i]:SetShown(x ~= nil); if x then f.v[i]:SetText(x[1]); f.l[i]:SetText(GRAY .. x[2] .. "|r"); put(f.v[i], f, 4 + (i - 1) * 145, 4, 140, 28); put(f.l[i], f, 4 + (i - 1) * 145, 34, 140, 14) end end end
+function paint.hero(f, d, w) local x = 4; f.icon:SetShown(d.icon ~= nil); if d.icon then f.icon:SetTexture(d.icon); put(f.icon, f, 4, 9, 42, 42); x = 62 end; f.a:SetText(d.title); f.b:SetText(GRAY .. (d.sub or "") .. "|r"); local bw = d.btn and (d.btn[3] or 80) + 10 or 4; put(f.a, f, x, 8, w - x - bw, 26); put(f.b, f, x, 35, w - x - bw, 16)
+  f.btn:SetShown(d.btn ~= nil); if d.btn then f.btn.fn = d.btn[2]; f.btn.label(d.btn[1], d.btn[3] or 80); f.btn:ClearAllPoints(); f.btn:SetPoint("RIGHT", f, "RIGHT", -4, 0) end end
+-- a number in its own box
+function make.tile(f) f.bg = rounded(f); f.v, f.l = text(f, "Bold", 16), text(f, "Regular", 11) end
+function paint.tile(f, d, w, h) f.bg.set(0, 0, w, h, 9); f.bg.color(CARD); f.l:SetText(GRAY .. d[2] .. "|r"); f.v:SetText(d[1]); put(f.l, f, 11, 7, w - 18, 13); put(f.v, f, 11, 21, w - 18, 20) end
+-- names in columns: a card with a title, and one line per name on top of it
+function make.gbg(f) f.bg = rounded(f); f.a = text(f, "SemiBold", 11.5) end
+function paint.gbg(f, d, w, h) f.bg.set(0, 0, w, h, 9); f.bg.color(CARD); f.a:SetText(GRAY .. d.title .. "|r"); put(f.a, f, 11, 8, w - 18, 14) end
+function make.gn(f) f.me = rounded(f); f.dot = f:CreateTexture(nil, "ARTWORK"); f.dot:SetTexture(PATH .. "dot.tga"); f.a = text(f, "Regular", 12); f.light = function(on) f.a:SetAlpha(on and 0.7 or 1) end end
+function paint.gn(f, d, w, h) f.me.show(false); if d.me then f.me.set(5, 0, w - 10, h, 5); f.me.color({0.29, 0.184, 0.5}) end; put(f.dot, f, 11, h / 2 - 3, 6, 6); if d.on then f.dot:SetVertexColor(0.373, 0.839, 0.545) else f.dot:SetVertexColor(0.29, 0.267, 0.376) end; f.a:SetText(d.name); put(f.a, f, 23, h / 2 - 8, w - 30, 16) end
 function make.night(f) f.bg = rounded(f); f.more = text(f, "Regular", 11.5); f.s, f.a, f.b, f.m = text(f, "SemiBold", 11.5), text(f, "Bold", 24), text(f, "Regular", 12.5), text(f, "Regular", 11); f.x = {}; for i = 1, 3 do f.x[i] = text(f, "SemiBold", 13) end; f.btn = button(f) end
 function paint.night(f, d, w, h)
   f.bg.set(0, 0, w, h, 13); f.bg.color({0.227, 0.145, 0.376}, {0.141, 0.106, 0.227}); f.s:SetText("|cffd5bcff" .. d.small .. "|r"); f.a:SetText(d.title); f.b:SetText("|cffc5bbdb" .. d.sub .. "|r"); put(f.s, f, 18, 14, w - 36, 14); put(f.a, f, 18, 30, w - 36, 29); put(f.b, f, 18, 61, w - 36, 16)
@@ -101,8 +110,11 @@ end
 function make.pills(f) f.b = {}; for i = 1, 14 do f.b[i] = button(f, 11.5) end end
 function paint.pills(f, d) for i = 1, 14 do local b, p = f.b[i], d.pills[i]; b:SetShown(p ~= nil); if p then b.fn = p.fn; b.label(p.t, p.w, p.on and {0.353, 0.227, 0.6} or CARD, p.on and {1, 1, 1} or {0.72, 0.68, 0.82}); b:ClearAllPoints(); b:SetPoint("TOPLEFT", f, "TOPLEFT", p.x, -p.y) end end end
 local function layPills(p, w) local x, y = 0, 4; for _, b in ipairs(p.pills) do local n = 0; for _ in b.t:gmatch("[^\128-\191]") do n = n + 1 end; b.w = math.floor(n * 6.8 + 22); if x > 0 and x + b.w > w then x, y = 0, y + 31 end; b.x, b.y = x, y; x = x + b.w + 6 end; return y + 32 end
-function make.sline(f) f.bg = rounded(f); f.a, f.r = text(f, "Regular", 12), text(f, "Regular", 12, "RIGHT"); f.light = function(on) f.bg.color(on and HOVER or CARD) end end
-function paint.sline(f, d, w, h) f.bg.set(0, 0, w, h, 10, d.first or false, d.last or false); f.bg.color(CARD); f.a:SetText(d.a or ""); f.r:SetText(d.r or ""); local r = d.r and d.r ~= "" and (d.wide or 235) or 0; put(f.a, f, 12, h / 2 - 8, w - 28 - r, 16); put(f.r, f, w - 12 - r, h / 2 - 8, r, 16) end
+-- one line of a table in the Simple look
+function make.ts(f) make.tr(f); for i = 1, 9 do font(f.c[i], "Regular", 12) end end
+function make.ths(f) make.th(f); for i = 1, 9 do font(f.c[i], "SemiBold", 11) end end
+function make.sline(f) f.bg = rounded(f); f.a, f.r = text(f, "Regular", 12), text(f, "Regular", 12, "RIGHT"); f.light = function(on) f.bg.color(on and HOVER or f.base or CARD) end end
+function paint.sline(f, d, w, h) f.bg.set(0, 0, w, h, 8, d.first or false, d.last or false); f.base = d.boss and {0.173, 0.133, 0.275} or CARD; f.bg.color(f.base); font(f.a, d.boss and "SemiBold" or "Regular", 12); f.a:SetText(d.a or ""); f.r:SetText(d.r or ""); local r = d.r and d.r ~= "" and (d.wide or 235) or 0; put(f.a, f, 12, h / 2 - 8, w - 28 - r, 16); put(f.r, f, w - 12 - r, h / 2 - 8, r, 16) end
 function make.note(f) f.a = text(f, "Regular", 12.5); f.a:SetWordWrap(true); f.a:SetJustifyV("TOP") end
 function paint.note(f, d, w, h) font(f.a, simple() and "Regular" or "term", simple() and 12.5 or 13); f.a:SetText(GRAY .. d.note .. "|r"); put(f.a, f, simple() and 4 or 10, 8, w - 20, h - 8) end
 
@@ -114,7 +126,7 @@ local function place(f, cols, w, y) local x = 0; for i = 1, 9 do local c = cols[
 function make.th(f) f.bg = fill(f, BG); f.bg:SetAllPoints(); f.line = fill(f, LINE, "ARTWORK"); cells(f, 12); f.hit = {}; for i = 1, 9 do local b = CreateFrame("Button", nil, f); b:SetHeight(20); b:SetScript("OnClick", function() if f.d and f.d.pick then f.d.pick(i) end end); f.hit[i] = b end end
 function paint.th(f, d, w, h) place(f, d.cols, w, 4); put(f.line, f, 0, h - 1, w, 1); local x = 0; for i = 1, 9 do local c = d.cols[i]; f.hit[i]:SetShown(c ~= nil and d.pick ~= nil); if c then f.c[i]:SetText((d.by == i and ACCENT or "|cff8d86a3") .. c[1] .. "|r"); put(f.hit[i], f, x, 0, c.w); x = x + c.w end end end
 function make.tr(f) f.bg = fill(f, CARD); f.bg:SetAllPoints(); cells(f, 13); f.dot = f:CreateTexture(nil, "ARTWORK"); f.dot:SetTexture(PATH .. "dot.tga"); f.light = function(on) if on then f.bg:SetColorTexture(0.173, 0.137, 0.251, 1) elseif f.odd then f.bg:SetColorTexture(0.09, 0.078, 0.122, 1) else f.bg:SetColorTexture(0.118, 0.102, 0.169, 1) end end end
-function paint.tr(f, d, w) f.odd = d.odd; f.light(false); place(f, d.cols, w, 3); for i = 1, 9 do if d.cols[i] then f.c[i]:SetText(d.cells[i] or "") end end; f.dot:SetShown(d.dot ~= nil); if d.dot ~= nil then put(f.dot, f, 11, 7, 7, 7); if d.dot then f.dot:SetVertexColor(0.608, 0.906, 0.659) else f.dot:SetVertexColor(0.4, 0.37, 0.48) end end end
+function paint.tr(f, d, w, h) f.odd = d.odd; f.light(false); place(f, d.cols, w, (h or 21) / 2 - 7.5); for i = 1, 9 do if d.cols[i] then f.c[i]:SetText(d.cells[i] or "") end end; f.dot:SetShown(d.dot ~= nil); if d.dot ~= nil then put(f.dot, f, 11, (h or 21) / 2 - 3.5, 7, 7); if d.dot then f.dot:SetVertexColor(0.608, 0.906, 0.659) else f.dot:SetVertexColor(0.4, 0.37, 0.48) end end end
 
 ---------------------------------------------------------------- from a page to pieces
 local function add(kind, x, y, w, h, d) lay[#lay + 1] = {k = kind, x = x, y = y, w = w, h = h, d = d} end
@@ -122,76 +134,113 @@ local function sorted(p)
   if not p.key then return p.rows end; local by = sort[p.key]; if not by then return p.rows end; local o = {}; for i, r in ipairs(p.rows) do o[i] = r; r.at = i end
   table.sort(o, function(a, b) local x, y = a.s and a.s[by[1]], b.s and b.s[by[1]]; if x == nil or y == nil or type(x) ~= type(y) then if (x ~= nil) ~= (y ~= nil) then return x ~= nil end; return a.at < b.at end; if x ~= y then if by[2] then return x > y end; return x < y end; return a.at < b.at end); return o
 end
-local function drawSimple(parts)
-  local X, w, y = 90, 580, 2
+paint.ts, paint.ths = paint.tr, paint.th
+-- the columns of a table, as wide as the page is
+local function fit(cols, w) local sum, o, x = 0, {}, 0; for _, c in ipairs(cols) do sum = sum + c.w end; for i, c in ipairs(cols) do local cw = i == #cols and w - x or math.floor(c.w * w / sum); if c[1] == "" and c.w <= 24 and i == 1 then cw = c.w end; o[i] = {c[1], w = cw, right = c.right}; x = x + cw end; return o end
+local function tiles(p, x, y, w) local n = #p.nums; local per = n > 4 and 4 or n; local tw = math.floor((w - (per - 1) * 8) / per); for i, d in ipairs(p.nums) do local c, l = (i - 1) % per, math.floor((i - 1) / per); add("tile", x + c * (tw + 8), y + l * 54, tw, 46, d) end; return y + math.ceil(n / per) * 54 end
+local function grid(p, x, y, w) local n, most = #p.groups, 1; for _, g in ipairs(p.groups) do most = math.max(most, #g.rows) end; local gw, h = math.floor((w - (n - 1) * 8) / n), 34 + most * 18
+  for i, g in ipairs(p.groups) do local gx = x + (i - 1) * (gw + 8); add("gbg", gx, y, gw, h, {title = g.title}); for k, d in ipairs(g.rows) do add("gn", gx, y + 26 + (k - 1) * 18, gw, 18, d) end end; return y + h + 8 end
+local function pickCol(p) return p.key and function(i) local s = sort[p.key]; sort[p.key] = s and s[1] == i and {i, not s[2]} or {i, p.cols[i].right or false}; U.draw() end end
+local function drawSimple(parts, X, w, y)
   for _, p in ipairs(parts) do
-    if p.t == "back" then add("back", X, y, w, 28, {click = U.back}); y = y + 28
-    elseif p.t == "hero" then add("hero", X, y, w, 66, p); y = y + 68
-    elseif p.t == "nums" then add("nums", X, y, w, 54, p); y = y + 58
+    if p.t == "hero" then add("hero", X, y, w, 62, p); y = y + 64
+    elseif p.t == "nums" then y = tiles(p, X, y, w)
+    elseif p.t == "grid" then y = grid(p, X, y, w)
+    elseif p.t == "cols" then local half, most = math.floor((w - 12) / #p), y; for i, c in ipairs(p) do most = math.max(most, drawSimple(c, X + (i - 1) * (half + 12), half, y)) end; y = most
     elseif p.t == "pills" then local h = layPills(p, w); add("pills", X, y, w, h, p); y = y + h
     elseif p.t == "note" then add("note", X, y, w, p.h or 40, p); y = y + (p.h or 40)
     elseif p.t == "night" then local h = p.btn and #p.mine < 2 and 134 or 98 + math.max(1, math.min(3, #p.mine)) * 18 + (#p.mine > 3 and 28 or 14); add("night", X, y + 6, w, h, p); y = y + h + 12
+    elseif p.t == "list" and p.table then
+      if p.title then add("h2", X, y, w, 28, p); y = y + 28 end; local cols, by = fit(p.cols, w), p.key and sort[p.key]; if p.cols[2][1] ~= "" then add("ths", X, y, w, 21, {cols = cols, by = by and by[1], pick = pickCol(p)}); y = y + 21 end
+      for i, d in ipairs(sorted(p)) do add("ts", X, y, w, 23, {cols = cols, cells = d.cells, dot = d.dot, odd = i % 2 == 1, click = d.click or d.btn and d.btn[2], link = d.link, tip = d.tip}); y = y + 23 end; y = y + 6
     elseif p.t == "list" and not p.term then
-      if p.title then add("h2", X, y, w, 30, p); y = y + 30 end; local n = p.few and math.min(p.few, #p.rows) or #p.rows
-      for i = 1, n do local r = p.rows[i]; r.first, r.last = i == 1, i == n; local h = (r.sub and r.sub ~= "" or r.rsub and r.rsub ~= "" or r.btn) and 43 or 35; add("row", X, y, w, h, r); y = y + h end; y = y + 4
+      if p.title then add("h2", X, y, w, 28, p); y = y + 28 end; local n = p.few and math.min(p.few, #p.rows) or #p.rows
+      for i = 1, n do local r = p.rows[i]; r.first, r.last = i == 1, i == n; local h = (r.sub and r.sub ~= "" or r.rsub and r.rsub ~= "") and 41 or r.btn and 34 or 29; add("row", X, y, w, h, r); y = y + h end; y = y + 6
     elseif p.t == "lines" then
       local n, open = #p.rows, false
       for i, r in ipairs(p.rows) do
-        if r.head then if i > 1 then y = y + 4 end; add("h2", X, y, w, 30, {title = strip(r[1]), right = strip(r.right), click = r.click}); y = y + 30; open = false
-        else local nxt = p.rows[i + 1]; add("sline", X, y, w, r.boss and 27 or 22, {a = r.stat and r[1] .. "   " .. r[2] or r[1], r = r.stat and r[3] .. (r[3] ~= "" and "   " or "") .. r[4] or r.right, first = not open, last = not nxt or nxt.head or false, click = r.click, link = r.link}); y = y + (r.boss and 27 or 22); open = true end
+        if r.head then if i > 1 then y = y + 4 end; add("h2", X, y, w, 28, {title = strip(r[1]), right = strip(r.right), click = r.click}); y = y + 28; open = false
+        else local nxt = p.rows[i + 1]; if r.boss and open then y = y + 4; open = false end; add("sline", X, y, w, r.boss and 25 or 21, {boss = r.boss, a = r.stat and r[1] .. "   " .. r[2] or r[1], r = r.stat and r[3] .. (r[3] ~= "" and "   " or "") .. r[4] or r.right, first = not open, last = not nxt or nxt.head or nxt.boss or false, click = r.click, link = r.link}); y = y + (r.boss and 25 or 21); open = true end
       end; y = y + 6
     end
   end
-  total = y + 8
+  return y
 end
-local function drawTerm(parts)
-  local y = 0
-  local function rows(x, w, cols, list, y0) for i, r in ipairs(list) do add("tr", x, y0, w, 21, {cols = cols, cells = r.cells or {r.name, r.sub, r.r}, dot = r.dot, odd = i % 2 == 1, click = r.click or r.btn and r.btn[2], link = r.link, tip = r.tip}); y0 = y0 + 21 end; return y0 end
+local function drawTerm(parts, X, w, y)
+  local function rows(x, w2, cols, list, y0) for i, r in ipairs(list) do add("tr", x, y0, w2, 21, {cols = cols, cells = r.cells or {r.name, r.sub, r.r}, dot = r.dot, odd = i % 2 == 1, click = r.click or r.btn and r.btn[2], link = r.link, tip = r.tip}); y0 = y0 + 21 end; return y0 end
   for _, p in ipairs(parts) do
-    if p.t == "back" then add("bar", 0, y, W - 2, 25, {title = "<  back", click = U.back}); y = y + 25
-    elseif p.t == "hero" then add("bar", 0, y, W - 2, 25, {title = strip(p.title), right = p.btn and strip(p.btn[1]):lower() .. "   " .. strip(p.sub) or strip(p.sub), click = p.btn and p.btn[2]}); y = y + 25
-    elseif p.t == "pills" then local h = layPills(p, W - 20); add("pills", 8, y, W - 18, h, p); y = y + h
-    elseif p.t == "note" then add("note", 0, y, W - 2, p.h or 40, p); y = y + (p.h or 40)
-    elseif p.t == "night" then add("bar", 0, y, W - 2, 25, {title = (p.live and "NOW  " or "NEXT RAID  ") .. strip(p.title), right = strip(p.termSub or p.small), live = true}); y = y + 25 end
+    if p.t == "hero" then add("bar", X, y, w, 25, {title = strip(p.title), right = p.btn and strip(p.btn[1]):lower() .. "   " .. strip(p.sub) or strip(p.sub), click = p.btn and p.btn[2]}); y = y + 25
+    elseif p.t == "nums" then y = tiles(p, X + 8, y + 8, w - 16)
+    elseif p.t == "grid" then y = grid(p, X + 8, y + 4, w - 16)
+    elseif p.t == "cols" then local half, most = math.floor((w - 1) / #p), y; for i, c in ipairs(p) do most = math.max(most, drawTerm(c, X + (i - 1) * (half + 1), half, y)) end; y = most
+    elseif p.t == "pills" then local h = layPills(p, w - 16); add("pills", X + 8, y, w - 16, h, p); y = y + h
+    elseif p.t == "note" then add("note", X, y, w, p.h or 40, p); y = y + (p.h or 40)
+    elseif p.t == "night" then add("bar", X, y, w, 25, {title = (p.live and "NOW  " or "NEXT RAID  ") .. strip(p.title), right = strip(p.termSub or p.small), live = true}); y = y + 25 end
     if p.pair then                           -- two small tables side by side
-      local half, most = math.floor((W - 2) / 2), 0
-      for i, s in ipairs(p.pair) do local x, w = (i - 1) * half, i == 1 and half - 1 or W - 2 - half; local cols = {{s[1], w = w - 130}, {s[2] or "", w = 130, right = true}}; add("th", x, y, w, 21, {cols = cols}); most = math.max(most, rows(x, w, cols, s.rows, y + 21)) end; y = most
+      local half, most = math.floor(w / 2), 0
+      for i, s in ipairs(p.pair) do local x, w2 = X + (i - 1) * half, i == 1 and half - 1 or w - half; local cols = {{s[1], w = w2 - 130}, {s[2] or "", w = 130, right = true}}; add("th", x, y, w2, 21, {cols = cols}); most = math.max(most, rows(x, w2, cols, s.rows, y + 21)) end; y = most
     end
     if p.t == "list" and not p.plain then
-      if p.title then add("bar", 0, y, W - 2, 25, {title = strip(p.title), right = strip(p.right), click = p.click}); y = y + 25 end
-      if p.cols and p.cols[2][1] ~= "" then local by = p.key and sort[p.key]; add("th", 0, y, W - 2, 21, {cols = p.cols, by = by and by[1], pick = p.key and function(i) local s = sort[p.key]; sort[p.key] = s and s[1] == i and {i, not s[2]} or {i, p.cols[i].right or false}; U.draw() end}); y = y + 21 end
-      y = rows(0, W - 2, p.cols or {{"", w = 330}, {"", w = 220}, {"", w = 208, right = true}}, sorted(p), y)
+      if p.title then add("bar", X, y, w, 25, {title = strip(p.title), right = strip(p.right), click = p.click}); y = y + 25 end
+      local cols = fit(p.cols or {{"", w = 330}, {"", w = 220}, {"", w = 208, right = true}}, w); if p.cols and p.cols[2][1] ~= "" then local by = p.key and sort[p.key]; add("th", X, y, w, 21, {cols = cols, by = by and by[1], pick = pickCol(p)}); y = y + 21 end
+      y = rows(X, w, cols, sorted(p), y)
     elseif p.t == "lines" then
-      for i, r in ipairs(p.rows) do if r.head then add("bar", 0, y, W - 2, 25, {title = strip(r[1]), right = strip(r.right), click = r.click}); y = y + 25 else add("tr", 0, y, W - 2, 21, {cols = r.stat and {{"", w = 130}, {"", w = 240}, {"", w = 130}, {"", w = 258}} or {{"", w = 430}, {"", w = 328, right = true}}, cells = r.stat and r or {r[1], r.right}, odd = i % 2 == 1, click = r.click, link = r.link}); y = y + 21 end end
+      for i, r in ipairs(p.rows) do if r.head then add("bar", X, y, w, 25, {title = strip(r[1]), right = strip(r.right), click = r.click}); y = y + 25 else add("tr", X, y, w, 21, {cols = fit(r.stat and {{"", w = 130}, {"", w = 240}, {"", w = 130}, {"", w = 258}} or {{"", w = 430}, {"", w = 328, right = true}}, w), cells = r.stat and r or {r[1], r.right}, odd = i % 2 == 1, click = r.click, link = r.link}); y = y + 21 end end
     end
   end
-  total = y
+  return y
 end
 local function view() return body:GetHeight() end
 function U.paint()
   off = math.max(0, math.min(off, total - view())); for k in pairs(used) do used[k] = 0 end
   for _, x in ipairs(lay) do if x.y + x.h > off and x.y < off + view() then local f = take(x.k); f.d = x.d; f:ClearAllPoints(); f:SetPoint("TOPLEFT", body, "TOPLEFT", x.x, off - x.y); f:SetSize(x.w, x.h); paint[x.k](f, x.d, x.w, x.h); f:Show() end end
   for k, p in pairs(pool) do for i = (used[k] or 0) + 1, #p do p[i].d = nil; p[i]:Hide() end end
-  local much = total > view(); win.thumb:SetShown(much); if much then local h = math.max(24, view() * view() / total); put(win.thumb, win, W - 6, (simple() and 104 or 42) + (view() - h) * off / (total - view()), 3, h) end
+  local much = total > view(); win.thumb:SetShown(much); if much then local h = math.max(24, view() * view() / total); put(win.thumb, win, W - 6, TOP + 6 + (view() - h) * off / (total - view()), 3, h) end
 end
 function U.page()
   local ok, parts
-  if #stack > 0 then ok, parts = pcall(stack[#stack].fn); if ok then table.insert(parts, 1, {t = "back"}) end elseif q then ok, parts = pcall(P.search, q) else ok, parts = pcall(P[tab]) end
-  if not ok then C.save("Window: " .. (q and "search" or tab), "error", C.clean(parts)); parts = {{t = "note", note = WARN .. "This page has a problem: " .. C.clean(parts) .. "|r\nType /uncapped old for the old window."}} end; return parts
+  if #stack > 0 then ok, parts = pcall(stack[#stack].fn) elseif q then ok, parts = pcall(P.search, q) else ok, parts = pcall(P[tab] or P.empty) end
+  if not ok then C.save("Window: " .. (q and "search" or tab), "error", C.clean(parts)); parts = {{t = "note", h = 60, note = WARN .. "This page has a problem: " .. C.clean(parts) .. "|r\nType /uncapped old for the old window."}} end; return parts
 end
-function U.draw() if not win or not win:IsShown() then return end; lay = {}; local parts = U.page(); if simple() then drawSimple(parts) else drawTerm(parts) end; U.chrome(); U.paint() end
+local function split() return M[tab] ~= nil and not q end
+-- the list in the middle. The first line opens by itself
+local function midList()
+  mid.list, mid.on = {}, split(); if not mid.on then return end
+  local ok, l = pcall(M[tab]); if not ok then C.save("Window: list " .. tab, "error", C.clean(l)); l = {} end; local y = 6
+  for _, d in ipairs(l) do d.y, d.h = y, d.head and 26 or 41; y = y + d.h; mid.list[#mid.list + 1] = d; if not d.head then d.k = strip(d.name) .. strip(d.sub) end end; mid.total = y + 6
+  if #stack == 0 then for _, d in ipairs(l) do if d.click and not d.head then mid.sel = d.k; mid.quiet = true; pcall(d.click); mid.quiet = false; break end end end
+end
+function U.draw()
+  if not win or not win:IsShown() or mid.quiet then return end
+  midList(); PW = W - MENU - 1 - (mid.on and MID or 0); lay = {}; local parts = U.page(); total = 6 + (simple() and drawSimple(parts, 16, PW - 32, 6) or drawTerm(parts, 0, PW - 2, 0)); mid.title = parts[1] and parts[1].t == "hero" and parts[1].title or nil; U.chrome(); U.paint(); U.paintMid()
+end
 local waiting
 function U.refresh() if win and win:IsShown() and not waiting then waiting = true; C_Timer.After(1, function() waiting = false; U.draw() end) end end
 function U.shown() return win ~= nil and win:IsShown() end
 function U.redraw() if U.shown() and #stack > 0 and stack[#stack].run then U.draw() end end
-function U.go(t) tab, q, stack, off = t, nil, {}, 0; box:SetText(""); box:ClearFocus(); U.draw() end
-function U.open(fn, run) stack[#stack + 1] = {fn = fn, run = run, off = off}; off = 0; U.draw() end
-function U.back() local s = table.remove(stack); off = s and s.off or 0; U.draw() end
-function U.ask(t) stack, off = {}, 0; q = t; box:SetText(t); U.draw() end
--- one run: its own page in the Simple look, the side window in the Terminal
+-- Back goes to the page before, like in a browser
+local function keep() if mid.quiet then return end; local s = {}; for i, x in ipairs(stack) do s[i] = x end; hist[#hist + 1] = {tab = tab, q = q, stack = s, off = off, sel = mid.sel, moff = mid.off}; if #hist > 40 then table.remove(hist, 1) end end
+function U.go(t) if win and (t ~= tab or q or #stack > 0 and not M[tab] or #stack > 1) then keep() end; if t ~= tab then mid.off = 0 end; tab, q, stack, off, mid.sel = t, nil, {}, 0, nil; box:SetText(""); box:ClearFocus(); U.draw() end
+function U.open(fn, run) if not mid.quiet and not mid.pick then keep() end; stack[#stack + 1] = {fn = fn, run = run}; off = 0; U.draw() end
+function U.back()
+  local h = table.remove(hist); if not h then stack, q, off = {}, nil, 0; box:SetText(""); U.draw(); return end
+  tab, q, stack, off, mid.sel, mid.off = h.tab, h.q, h.stack, h.off, h.sel, h.moff; box:SetText(q or ""); box:ClearFocus(); U.draw()
+end
+function U.ask(t) keep(); stack, off = {}, 0; q = t; box:SetText(t); U.draw() end
+-- a raid as text for uncapped.win (Loot Log, Add a raid). The same things the site reads from the file, nothing else: no damage, healing, deaths or potions
+local function lua(v) local t = type(v); if t == "table" then local o = {}; for k, x in pairs(v) do local e = lua(x); if e then o[#o + 1] = (type(k) == "number" and "[" .. k .. "]" or '["' .. tostring(k) .. '"]') .. "=" .. e end end; return "{" .. table.concat(o, ",") .. "}" elseif t == "number" or t == "boolean" then return tostring(v) elseif t == "string" then return '"' .. v:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|H(item:%d+)[^|]*|h(%[.-%])|h", "%1:%2"):gsub("|r", ""):gsub("|", ""):gsub("[\\\"]", "\\%1"):gsub("%c", " ") .. '"' end end
+local function some(x, keys) local o = {}; for k in keys:gmatch("%a+") do o[k] = x[k] end; return o end
+function T.siteText(r)
+  local m = some(r, "raid lockout size start"); m.bosses, m.loot, m.trail, m.lists = {}, {}, {}, r.lists; local function loot(l) local o = {}; for i, x in ipairs(l or {}) do o[i] = some(x, "i w r k h") end; return o end
+  for i, b in ipairs(r.bosses or {}) do local x = some(b, "e name ok t len m"); x.here, x.loot = {}, loot(b.loot); for k, h in ipairs(b.here or {}) do x.here[k] = type(h) == "table" and some(h, "n c r") or h end; m.bosses[i] = x end
+  m.loot = loot(r.loot); for i, x in ipairs(r.trail or {}) do m.trail[i] = some(x, "i f w de t") end; return "UncappedAddonDB = " .. lua({raids = {m}})
+end
+local function mineRaid(r) if r.from then return false end; for _, x in ipairs(C.db().raids or {}) do if x == r then return true end end; return false end
+-- one run opens on the right
 function U.run(r, boss)
-  if not U.shown() or not simple() then return false end; T.setView(r, boss)
-  local function page() T.setView(r); return {{t = "hero", title = r.raid, sub = date("%a, %b %d, %H:%M", r.start) .. (r.from and ", from " .. r.from or "")}, {t = "lines", rows = T.lines()}} end
+  if not U.shown() then return false end; T.setView(r, boss)
+  local function page() T.setView(r); local nums, rest = {}, {}; for _, d in ipairs(T.lines()) do if d.stat and #rest == 0 then for i = 1, 3, 2 do if d[i] ~= "" then nums[#nums + 1] = {d[i + 1], strip(d[i])} end end else rest[#rest + 1] = d end end
+    local parts = {{t = "hero", title = r.raid, sub = date("%a, %b %d, %H:%M", r.start) .. (r.from and ", from " .. r.from or ""), btn = mineRaid(r) and {"Copy for the website", function() T.link(T.siteText(r), "Press Ctrl+C. Then uncapped.win, Loot Log, Add a raid, and paste it there. Esc closes this.") end, 158} or nil}}; if #nums > 0 then parts[2] = {t = "nums", nums = nums} end; parts[#parts + 1] = {t = "lines", rows = rest}; return parts end
   U.open(page, true); return true
 end
 
@@ -218,8 +267,7 @@ function P.guild()
   local total2 = 0; for _, n in ipairs(names) do if not pick or pick == HAS and has(n) or g[n] and g[n].title == pick then total2 = total2 + 1; local r = personRow(n, g); if r.on then on[#on + 1] = r else offl[#offl + 1] = r end end end; for _, r in ipairs(on) do all[#all + 1] = r end; for _, r in ipairs(offl) do all[#all + 1] = r end
   local parts = {}; if #ranks > 0 then parts[1] = {t = "pills", pills = pills} end
   if pick == HAS then parts[#parts + 1] = {t = "note", h = 30, note = with .. " of " .. #names .. " characters have the addon" .. (C.isOfficer(C.me()) and old > 0 and ", " .. old .. " with an older version" or "") .. ". Seen while you were online, in the last 14 days."} end
-  if #on > 0 or not pick then parts[#parts + 1] = {t = "list", plain = true, title = "Online now", right = #on .. " of " .. total2, rows = on} end; if #offl > 0 then parts[#parts + 1] = {t = "list", plain = true, title = "Offline", rows = offl} end
-  parts[#parts + 1] = {t = "list", term = true, key = "guild", cols = GCOLS, rows = all}; return parts
+  parts[#parts + 1] = {t = "list", table = true, key = "guild", title = #on .. " of " .. total2 .. " online", right = "click a column to sort, a name to open it", cols = GCOLS, rows = all}; return parts
 end
 local function gear(c) local o, by = {}, T.bis(); for slot, id, ench in (c.ge or ""):gmatch("(%d+):(%d+):?(%d*)") do slot, id = tonumber(slot), tonumber(id); if slot ~= 4 then local n = T.name(id); if not n then pcall(C_Item.RequestLoadItemDataByID, id) end
     o[#o + 1] = {icon = T.itemIcon(id), name = n and item(id, n) or GRAY .. "item " .. id .. "|r", r = GRAY .. T.slot(id) .. "|r", link = "item:" .. id, cells = {"|T" .. T.itemIcon(id) .. ":14:14:0:0:64:64:5:59:5:59|t " .. (n and item(id, n) or GRAY .. "item " .. id .. "|r"), GRAY .. T.slot(id) .. "|r", ench ~= "" and ench ~= "0" and GOOD .. "enchanted|r" or ""}} end end; return o end
@@ -257,7 +305,7 @@ local function bisRow(x, spec) local n, got = T.name(x.id), T.haveText(x.id); lo
 function P.bis(spec)
   local parts = {{t = "hero", title = spec, sub = "BiS list from " .. date("%b %d", T.bis().made) .. ", the same as on uncapped.win"}}
   local got, all = T.haveOf(spec); parts[2] = {t = "note", h = 26, note = "You have " .. got .. " of " .. all .. " BiS items. Only you can see that."}
-  for _, k in ipairs({"b", "s", "g", "p"}) do local rows = {}; for i, x in ipairs(T.bisFor(spec, k)) do rows[i] = bisRow(x) end; if #rows > 0 then parts[#parts + 1] = {t = "list", title = T.TIER[k], right = tostring(#rows), cols = {{"Slot", w = 90}, {"Item", w = 270}, {"From", w = 288}, {"You", w = 110, right = true}}, rows = rows} end end
+  for _, k in ipairs({"b", "s", "g", "p"}) do local rows = {}; for i, x in ipairs(T.bisFor(spec, k)) do rows[i] = bisRow(x) end; if #rows > 0 then parts[#parts + 1] = {t = "list", table = true, title = T.TIER[k], right = tostring(#rows), cols = {{"Slot", w = 90}, {"Item", w = 270}, {"From", w = 288}, {"You", w = 110, right = true}}, rows = rows} end end
   return parts
 end
 local function noBis() local got, all = T.coming(); return got and "The BiS list is on its way: " .. math.floor(got / all * 100) .. "%." or "No BiS list yet. An officer copies it from uncapped.win and pastes it in this search box." end
@@ -280,7 +328,7 @@ function P.search(t)
   end
   local g, who, names = T.roster(), {}, {}; for n in pairs(g) do names[n] = true end; for n in pairs(C.db().mates) do names[n] = true end; for n in pairs(names) do if n:lower():find(low, 1, true) then who[#who + 1] = personRow(n, g) end end
   table.sort(who, function(a, b) if a.on ~= b.on then return a.on end; return a.n < b.n end); while #who > 8 do table.remove(who) end
-  if #who > 0 then table.insert(parts, 1, {t = "list", title = "People", cols = GCOLS, rows = who}) end
+  if #who > 0 then table.insert(parts, 1, {t = "list", table = true, title = "People", cols = GCOLS, rows = who}) end
   local specs = {}; for _, s in ipairs(T.specs(t)) do specs[#specs + 1] = {name = s, sub = "BiS list", r = GRAY .. #T.bisFor(s, "b") .. " BiS|r", click = function() U.open(function() return P.bis(s) end) end, cells = {WHITE .. s .. "|r", GRAY .. "BiS list|r", GRAY .. #T.bisFor(s, "b") .. " BiS|r"}} end
   if #specs > 0 then table.insert(parts, #who > 0 and 2 or 1, {t = "list", title = "BiS lists", rows = specs}) end
   local items, worn = {}, {}; local b = T.bis()
@@ -367,22 +415,31 @@ end
 local function awayList() local rows = {}; for _, x in ipairs(T.awayRaids()) do local title, down, last = awayText(x); local wipes = (x.wipes or 0) > 0 and x.wipes .. (x.wipes == 1 and " wipe" or " wipes") or ""; rows[#rows + 1] = {name = title, sub = last, r = GOOD .. down .. "|r", rsub = wipes, cells = {WHITE .. title .. "|r", GRAY .. last .. "|r", GOOD .. down .. "|r"}, click = function() U.open(function() return P.away(x) end) end} end
   return #rows > 0 and {t = "list", title = "Raiding right now", cols = {{"Raiding right now", w = 270}, {"", w = 348}, {"", w = 140, right = true}}, rows = rows} or nil end
 -- one raid that is coming up: who signed up, by role, and who is online right now
-function P.raid(r)
-  local g, me, parts = T.roster(), T.mySpot(r), {}; local left = T.inTime(r.pull)
-  parts[1] = {t = "hero", title = r.title, sub = T.raidDay(r.pull) .. (left ~= "" and ", " .. left or "") .. (r.raid ~= "" and ", " .. r.raid or "") .. (r.lead ~= "" and ", led by " .. r.lead or "")}
-  parts[2] = {t = "note", h = 30, note = me and GOOD .. "You signed up as " .. T.ROLE[me.r] .. (me.s == "l" and ", late" or me.s == "t" and ", tentative" or me.s == "b" and ", bench" or "") .. ".|r" or GRAY .. "You are not on this sign-up. If you are, log in on uncapped.win once and pick your character.|r"}
-  local function group(title, ok) local rows, on = {}, 0; for _, p in ipairs(r.who) do if ok(p) then local x = g[p.n]; local here = p.n == C.me() or x and x.on; if here then on = on + 1 end; local mark = here and GOOD .. "online|r" or x and GRAY .. "offline|r" or GRAY .. "-|r"; local note = p.s == "l" and "late" or p.s == "t" and "tentative" or ""
-      rows[#rows + 1] = {name = C.classed(p.n, x and x.c or p.c) .. ((p.n == C.me() or C.db().mates[p.n]) and BOLT or ""), sub = note ~= "" and note or nil, r = mark, cells = {C.classed(p.n, x and x.c or p.c), GRAY .. note .. "|r", mark}, click = x and function() U.open(function() return P.person(p.n) end) end or nil} end end
-    if #rows > 0 then parts[#parts + 1] = {t = "list", title = title .. " (" .. #rows .. ")", right = on .. " online", cols = {{title, w = 330}, {"", w = 228}, {"", w = 200, right = true}}, rows = rows} end end
-  for _, k in ipairs({"T", "H", "M", "R"}) do group(({T = "Tanks", H = "Healers", M = "Melee", R = "Ranged"})[k], function(p) return p.r == k and p.s ~= "b" end) end; group("Bench", function(p) return p.s == "b" end)
-  if #r.who == 0 then parts[#parts + 1] = {t = "note", note = "Nobody signed up yet."} end; return parts
+-- what is left for you in a raid, best first by boss
+local function wants(raid) local o = {}; for _, name in ipairs(T.RAIDS) do if T.sameRaid(name, raid) or (raid or ""):find(name:match("^%w+"), 1, true) then for _, b in ipairs(T.journal(name)) do for _, id in ipairs(b.ids) do local t, have = T.forMe(id); if t == "b" and not have then o[#o + 1] = {id = id, boss = b.n, raid = name, o = b} end end end end end; return o end
+local function readyRows()
+  local c, rows = C.unpackCard(C.myCard()), {}; local function a(name, v, tip) rows[#rows + 1] = {name = name, r = v, tip = tip, plain = true, cells = {WHITE .. name .. "|r", "", v}} end
+  local miss, du = tonumber(c.me), tonumber(c.du); a("Enchants", not miss and GRAY .. "?|r" or miss > 0 and WARN .. miss .. " missing|r" or GOOD .. "all done|r"); a("Durability", not du and GRAY .. "?|r" or (du < 40 and WARN or du < 90 and WHITE or GOOD) .. du .. "%|r"); if c.il then a("Item level", WHITE .. c.il .. "|r") end
+  a("This addon", C.newer() and WARN .. C.newer() .. " is out|r" or GOOD .. "newest|r"); if T.needLink() then a("Discord", WARN .. "not connected|r") end; return rows
 end
-function T.openRaid(r) if not win or not win:IsShown() then T.toggle() end; if win and win:IsShown() then U.open(function() return P.raid(r) end) end end
+local function raidParts(r)
+  local g, me, left = T.roster(), T.mySpot(r), T.inTime(r.pull); local want = wants(r.raid ~= "" and r.raid or r.title)
+  local groups, on, all = {}, 0, 0; for _, k in ipairs({"T", "H", "M", "R", "B"}) do local rows = {}; for _, p in ipairs(r.who) do if (k == "B") == (p.s == "b") and (k == "B" or p.r == k) then
+      local x = g[p.n]; local here = p.n == C.me() or x and x.on; all = all + 1; if here then on = on + 1 end; rows[#rows + 1] = {name = C.classed(p.n, x and x.c or p.c) .. (p.s == "l" and GRAY .. " late|r" or p.s == "t" and GRAY .. " maybe|r" or ""), on = here, me = p.n == C.me(), click = x and function() U.open(function() return P.person(p.n) end) end or nil} end end
+    if #rows > 0 then groups[#groups + 1] = {title = ({T = "Tanks", H = "Healers", M = "Melee", R = "Ranged", B = "Bench"})[k] .. "  " .. #rows, rows = rows} end end
+  local parts = {{t = "hero", title = r.title, sub = T.raidDay(r.pull) .. (r.raid ~= "" and r.raid ~= r.title and ", " .. r.raid or "") .. (r.lead ~= "" and ", led by " .. r.lead or "")},
+    {t = "nums", nums = {{me and GOOD .. T.ROLE[me.r] .. (me.s == "l" and ", late" or me.s == "t" and ", maybe" or me.s == "b" and ", bench" or "") .. "|r" or GRAY .. "not signed up|r", "You"}, {r.n .. (r.size > 0 and " of " .. r.size or ""), "Signed up"}, {tostring(on), "Online now"}, {left ~= "" and left:gsub("^in ", "") or date("%a, %b %d", r.pull), left == "running" and "Raid" or "Starts"}}}}
+  if #groups > 0 then parts[#parts + 1] = {t = "grid", groups = groups} else parts[#parts + 1] = {t = "note", h = 30, note = "Nobody signed up yet."} end
+  local rows = {}; for i, x in ipairs(want) do if i <= 7 then local n = T.name(x.id); if not n then pcall(C_Item.RequestLoadItemDataByID, x.id) end; local nm = n and item(x.id, n) or GRAY .. "loading|r"; rows[i] = {icon = T.itemIcon(x.id), name = nm, r = GRAY .. x.boss .. "|r", link = "item:" .. x.id, plain = true, click = function() U.open(function() return P.boss(x.raid, x.o) end) end, cells = {nm, "", GRAY .. x.boss .. "|r"}} end end
+  if #want > 7 then rows[8] = {name = ACCENT .. "All " .. #want .. "|r", click = function() U.go("bosses") end, cells = {ACCENT .. "all " .. #want .. "|r"}} end; if #rows == 0 then local _, full = T.specOf(C.me()); rows[1] = {name = GRAY .. (T.bis() and full and "Nothing left in there for you" or "No BiS list for you yet") .. "|r", cells = {GRAY .. "nothing left in there for you|r"}} end
+  parts[#parts + 1] = {t = "cols", {{t = "list", title = "Your BiS in there", right = #want > 0 and #want .. " left" or nil, rows = rows}}, {{t = "list", title = "Are you ready?", rows = readyRows()}}}
+  if not me then parts[#parts + 1] = {t = "note", h = 30, note = "You are not on this sign-up. If you are, log in on uncapped.win once and pick your character."} end; return parts
+end
+P.raid = raidParts
+function T.openRaid(r) if not win or not win:IsShown() then T.toggle() end; if win and win:IsShown() then if tab ~= "runs" or #stack > 0 or q then U.go("runs") end; if T.nextRaids()[1] ~= r then U.open(function() return P.raid(r) end) end end end
 local function nextParts(parts, skip)
   local list, made = T.nextRaids(); local r = list[1]
-  if r and not skip then local me, left = T.mySpot(r), T.inTime(r.pull); local spot = me and GOOD .. T.ROLE[me.r] .. (me.s == "l" and ", late" or me.s == "t" and ", tentative" or me.s == "b" and ", bench" or "") .. "|r" or GRAY .. "Not signed up|r"; local open = function() U.open(function() return P.raid(r) end) end; local many = r.n .. (r.size > 0 and " of " .. r.size or "") .. " signed up"
-    parts[#parts + 1] = {t = "night", live = false, small = T.raidDay(r.pull) .. (left ~= "" and "  ·  " .. left or ""), title = r.title, sub = (r.raid ~= "" and r.raid .. ", " or "") .. many .. (r.lead ~= "" and ", led by " .. r.lead or ""), termSub = left .. ", " .. many, mineTitle = "You", mine = {{spot}}, btn = {"Who's in", open},
-      pair = {{"Next raid", "", rows = {{cells = {WHITE .. "You|r", spot}}, {cells = {WHITE .. "Leader|r", WHITE .. (r.lead ~= "" and r.lead or "-") .. "|r"}}, {cells = {ACCENT .. "see who's in|r"}, click = open}}}, {"Sign-up", "", rows = {{cells = {WHITE .. "Signed up|r", WHITE .. r.n .. (r.size > 0 and " / " .. r.size or "") .. "|r"}}, {cells = {WHITE .. "Starts|r", WHITE .. (left ~= "" and left or T.raidDay(r.pull)) .. "|r"}}}}}} end
+  if r and not skip then for _, x in ipairs(raidParts(r)) do parts[#parts + 1] = x end elseif not skip then parts[#parts + 1] = {t = "hero", title = "No raid planned", sub = "The next raid shows up here when an officer adds it."} end
   local rows = {}; for i, x in ipairs(list) do if (i > 1 or skip and x.pull > C.now()) and (not skip or x.pull > C.now()) and #rows < 5 then local me = T.mySpot(x); local many = x.n .. (x.size > 0 and " of " .. x.size or "") .. " in"
     rows[#rows + 1] = {name = x.title, sub = T.raidDay(x.pull) .. (x.raid ~= "" and ", " .. x.raid or ""), r = many, rsub = me and "you: " .. T.ROLE[me.r] or "", cells = {WHITE .. x.title .. "|r", GRAY .. T.raidDay(x.pull) .. "|r", WHITE .. many .. "|r"}, click = function() U.open(function() return P.raid(x) end) end} end end
   if #rows > 0 then parts[#parts + 1] = {t = "list", title = "Coming up", cols = {{"Coming up", w = 330}, {"When", w = 228}, {"", w = 200, right = true}}, rows = rows} end
@@ -393,8 +450,6 @@ function P.runs()
   local parts, l, run, dungeon, me = {}, T.current(), nil, nil, C.me(); run, dungeon = C.rec(); local live = run and not dungeon or T.on()
   if l and (not live and l.pull < C.now() - 6 * 3600 or l.id:sub(1, 1) ~= "t" and not next(l.sr)) then l = nil end      -- old, or nobody reserved anything
   if l and not live and l.id:sub(1, 1) == "t" then for _, d in ipairs(C.db().dungeons) do if d.practice == l.id and C.now() - (d.last or 0) > 1200 then l = nil; break end end end      -- a practice run that is over
-  if not live then parts[1] = P.connect() end
-  if not live then local al = awayList(); if al then parts[#parts + 1] = al end; nextParts(parts) end
   if l or live then
     local mine, ids, have, others = {}, {}, {}, {}; for id, who in pairs(l and l.sr or {}) do for _, n in ipairs(who) do have[n] = true; if n == me then ids[#ids + 1] = id; others[id] = #who - 1 end end end; table.sort(ids); local picked = 0; for _ in pairs(have) do picked = picked + 1 end
     for i, id in ipairs(ids) do mine[i] = {item(id, T.name(id) or "item " .. id) .. (T.have(id) and GRAY .. "  you have it|r" or ""), others[id], id}; if not T.name(id) then pcall(C_Item.RequestLoadItemDataByID, id) end end
@@ -409,14 +464,14 @@ function P.runs()
     parts[#parts + 1] = {t = "night", live = live, small = live and "Live now" .. (run and #run.bosses > 0 and ", " .. C.downOf(run) .. " down" or "") or when, title = run and live and run.raid or l.raid, sub = l and "Soft reserves are loaded. " .. picked .. (picked == 1 and " raider" or " raiders") .. " picked." or "Recording this raid.", termSub = (live and "live" or when) .. (l and ", SR loaded, " .. picked .. " picked" or ", no SR list"), mineTitle = "Your reserves", mine = #mine > 0 and mine or {{GRAY .. (l and (T.locked(l) and "None|r" or "None yet|r") or "-|r")}}, btn = l and {"See everyone", function() U.open(srPage) end} or nil, pair = {left, ready}}
     local none = l and T.noReserve(l); if none then parts[#parts + 1] = {t = "note", h = 34, note = WARN .. none .. "|r"} end
     if live then local al = awayList(); if al then parts[#parts + 1] = al end end
-    if live and run then local bl = bossList(run.raid); if bl then parts[#parts + 1] = bl end end
-    if live and simple() then local rows = {}; for i, r in ipairs(ready.rows) do rows[i] = {name = strip(r.cells[1]), r = r.cells[2], click = r.click, tip = r.tip} end; parts[#parts + 1] = {t = "list", plain = true, title = "Ready check", rows = rows} end
-    if live and run then local drops = {}; for i = #run.bosses, 1, -1 do for _, x in ipairs(run.bosses[i].loot) do if #drops < 6 and not T.isMat(x.i) then drops[#drops + 1] = {name = C.icon(x.i) .. C.pretty(x.i), sub = run.bosses[i].name, link = x.i, cells = {C.icon(x.i) .. C.pretty(x.i), GRAY .. run.bosses[i].name .. "|r"}} end end end; if #drops > 0 then parts[#parts + 1] = {t = "list", title = "Latest drops", rows = drops} end end
+    if live then
+      local a, b = {}, {}; if run then for _, name in ipairs(T.RAIDS) do if T.sameRaid(run.raid, name) and #T.journal(name) > 0 then local x = P.bosses(name)[2]; x.title = "Bosses and your BiS here"; x.cols = {{"Boss", w = 200}, {"", w = 130}, {"BiS", w = 90, right = true}, {"Strong", w = 90, right = true}}; a[1] = x end end end
+      if simple() then local rows = {}; for i, r in ipairs(ready.rows) do rows[i] = {name = strip(r.cells[1]), r = r.cells[2], click = r.click, tip = r.tip} end; b[1] = {t = "list", title = "Ready check", rows = rows} end
+      local drops = {}; if run then for i = #run.bosses, 1, -1 do for _, x in ipairs(run.bosses[i].loot) do if #drops < 8 and not T.isMat(x.i) then drops[#drops + 1] = {name = C.icon(x.i) .. C.pretty(x.i), sub = run.bosses[i].name, link = x.i, cells = {C.icon(x.i) .. C.pretty(x.i), GRAY .. run.bosses[i].name .. "|r"}} end end end end; if #drops > 0 then b[#b + 1] = {t = "list", title = "Latest drops", rows = drops} end
+      parts[#parts + 1] = #a > 0 and {t = "cols", a, b} or b[1]; if #a == 0 then parts[#parts + 1] = b[2] end
+    end
   end
-  if live then nextParts(parts, true) end
-  if not live then local bl = bossList(); if bl then parts[#parts + 1] = bl end end
-  local list = runList(true, simple() and 6 or 10); if #list.rows == 0 then parts[#parts + 1] = {t = "note", note = "No raids yet. The guild's raids show up here a few minutes after you log in."} else parts[#parts + 1] = list end
-  return parts
+  if not live then local al = awayList(); if al then parts[#parts + 1] = al end end; nextParts(parts, live); return parts
 end
 -- Testing: officers only. A practice run from start to end: is everything ready, open the rolls, and does the loot end up with the winner
 function P.testing()
@@ -461,6 +516,32 @@ local function settings()
   rows[#rows + 1] = {name = "How it used to look!", sub = "Melon's first version, still in here", click = function() win:Hide(); T.oldWindow() end, cells = {WHITE .. "How it used to look!|r", GRAY .. "Melon's first version, still in here|r", ACCENT .. "open|r"}}
   return {t = "list", rows = rows}
 end
+function P.settings() return {{t = "hero", title = "Settings", sub = "Uncapped Addon " .. C.VERSION}, settings()} end
+function P.link() return {{t = "hero", title = "Connect your Discord", sub = "You need it for soft reserves, which are coming soon."}, P.connect() or {t = "note", note = "You are connected. Nothing to do here."}} end
+-- the lists in the middle: a head, or a line with name, sub, r and click
+local function lines(l, list, why) for _, x in ipairs(list and list.rows or {}) do l[#l + 1] = {name = x.name, sub = strip(x.sub) .. (why and x.rsub and ", " .. strip(x.rsub) or ""), r = strip(x.r or ""), click = x.click} end end
+function M.raids() local l, al = {}, awayList(); if al then l[1] = {head = "Raiding right now"}; lines(l, al); l[#l + 1] = {head = "Past raids"} end; lines(l, runList(true, 5000), true); return l end
+function M.mine() local l = {}; lines(l, runList(false, 5000), true); return l end
+function M.met() local l = {}; for _, x in ipairs(T.metList()) do local n, m = x.n, x.m; l[#l + 1] = {name = C.classed(n, m.c), sub = m.note or (m.w or "") .. ", " .. date2(m.at), r = strip(T.metWord(m) or ""), click = function() U.open(function() return P.metOne(n) end) end} end; return l end
+function M.bosses() local l = {}; for _, raid in ipairs(T.RAIDS) do local j = T.journal(raid); if #j > 0 then local p = P.bosses(raid); local left = 0; for _, o in ipairs(j) do local n, own = T.countBis(o.ids); left = left + n - own end
+    l[#l + 1] = {head = raid, right = left > 0 and left .. " BiS left" or nil}; for i, x in ipairs(p[2].rows) do local n, own = T.countBis(j[i].ids); l[#l + 1] = {name = x.name, sub = strip(x.sub), r = n - own > 0 and STAR .. GOLD .. n - own .. "|r" or n > 0 and GOOD .. "done|r" or "", click = x.click} end end end; return l end
+local function jobPeople() local by, all = {}, T.roster(); local names = {}; for n in pairs(all) do names[n] = true end; for n in pairs(C.db().mates) do names[n] = true end; if C.me() then names[C.me()] = true end
+  for n in pairs(names) do for _, j in ipairs(T.jobsOf(n)) do local x = all[n]; local o = by[j[1]]; if not o then o = {}; by[j[1]] = o end; o[#o + 1] = {n = n, skill = tonumber(j[2]) or 0, on = n == C.me() or x and x.on or false, x = x or {}} end end; return by end
+local function letterOf(job) for k, v in pairs(T.LETTER) do if v == job then return k end end end
+function P.craft(job)
+  local l, letter = jobPeople()[job] or {}, letterOf(job); table.sort(l, function(a, b) if a.on ~= b.on then return a.on end; if a.skill ~= b.skill then return a.skill > b.skill end; return a.n < b.n end); local rows, on, know = {}, 0, {}
+  for i, p in ipairs(l) do if p.on then on = on + 1 end; local many = 0; local rec = letter and C.db().recipes[p.n .. "/" .. letter]; if rec then for _ in rec.ids:gmatch("[^%.]+") do many = many + 1 end end; local n = p.n
+    rows[i] = {dot = p.on and true or false, click = many > 0 and function() U.open(function() return P.recipes(n, letter) end) end or function() U.open(function() return P.person(n) end) end, cells = {"", C.classed(n, p.x.c or C.classOf(n)), p.skill > 0 and WHITE .. p.skill .. "|r" or "", many > 0 and ACCENT .. many .. " recipes|r" or GRAY .. "not shared yet|r", p.on and GOOD .. (n == C.me() and "you" or "online") .. "|r" or GRAY .. (p.x.ago and T.ago(p.x.ago) or "offline") .. "|r"}} end
+  if letter then for id, m in pairs(T.makers()) do if m.p == letter then local name = T.recipeName(id); if name then know[#know + 1] = {n = name, icon = T.recipeIcon(id), many = #m} end end end end; table.sort(know, function(a, b) return a.n < b.n end)
+  local rec = {}; for i, x in ipairs(know) do local c = x.many .. (x.many == 1 and " person" or " people"); rec[i] = {name = x.n, icon = x.icon, r = GRAY .. c .. "|r", click = function() U.ask(x.n) end, cells = {WHITE .. x.n .. "|r", "", GRAY .. c .. "|r"}} end
+  local parts = {{t = "hero", title = job, sub = "Click a name for the recipes, or a recipe for who makes it."}, {t = "nums", nums = {{tostring(#l), "People"}, {tostring(on), "Online now"}, {tostring(#know), "Recipes we know"}}}, {t = "list", table = true, title = "Who has it", cols = {{"", w = 24}, {"Who", w = 170}, {"Skill", w = 60, right = true}, {"Recipes", w = 130}, {"Seen", w = 90, right = true}}, rows = rows}}
+  if #rec > 0 then parts[#parts + 1] = {t = "list", title = "Recipes", rows = rec} end; return parts
+end
+function M.craft() local l, by, names = {}, jobPeople(), {}; for j in pairs(by) do names[#names + 1] = j end; table.sort(names); for _, j in ipairs(names) do local on = 0; for _, p in ipairs(by[j]) do if p.on then on = on + 1 end end; l[#l + 1] = {name = j, sub = #by[j] .. (#by[j] == 1 and " person" or " people"), r = on > 0 and GOOD .. on .. " online|r" or "", click = function() U.open(function() return P.craft(j) end) end} end; return l end
+-- when there is nothing to pick from
+local EMPTY = {raids = "No raids yet. The guild's raids show up here a few minutes after you log in.", mine = "No dungeons yet. Walk into one and it starts by itself.", met = "Nobody yet. Everyone in your next dungeon shows up here.", craft = "No professions known yet. They come from people who have the addon."}
+function P.empty() return {{t = "note", h = 60, note = tab == "bosses" and noBis() or EMPTY[tab] or "Nothing here yet."}} end
+function P.mybis() local _, full = T.specOf(C.me()); if not full or not T.bis() then return {{t = "note", h = 60, note = T.bis() and "Your main spec is not on the BiS list yet." or noBis()}} end; return P.bis(full) end
 -- shows until your Discord is connected on uncapped.win
 function P.connect()
   if not T.needLink() then return end; local ask = function() C.db().map.linked = C.now(); C.say("Thanks! An officer approves it once, then you are set."); U.draw() end
@@ -482,7 +563,7 @@ function P.metOne(n)
   local function row(name, sub, r, fn) return {name = name, sub = sub, r = r, click = function() fn(); U.draw() end, plain = true, cells = {WHITE .. name .. "|r", GRAY .. sub .. "|r", r}} end; local on = GOOD .. "yes|r"
   return {{t = "hero", title = C.classed(n, m.c), sub = m.k .. (m.k == 1 and " run" or " runs") .. " together, last " .. (m.w or "?") .. ", " .. date2(m.at) .. (m.g and ", guild" or "")}, {t = "list", title = "Only you see this", rows = {
     row("Cool", "Would run with them again", m.mark == "good" and on or "", function() m.mark = m.mark ~= "good" and "good" or nil end), row("Avoid", "You get a line in your chat when you group with them", m.mark == "bad" and on or "", function() m.mark = m.mark ~= "bad" and "bad" or nil end),
-    row("Note", m.note or "Nothing written yet", ACCENT .. (m.note and "change|r" or "write|r"), function() note(n, m) end), row("Forget", "Takes them off your list", ACCENT .. "forget|r", function() T.met()[n] = nil; U.back() end)}}}
+    row("Note", m.note or "Nothing written yet", ACCENT .. (m.note and "change|r" or "write|r"), function() note(n, m) end), row("Forget", "Takes them off your list", ACCENT .. "forget|r", function() T.met()[n] = nil; stack, mid.sel = {}, nil end)}}}
 end
 function P.metRows(l, few, title)
   local rows = {}; for i = 1, math.min(few, #l) do local n, m = l[i].n, l[i].m; rows[i] = {name = C.classed(n, m.c), sub = m.note or (m.w or "") .. (m.g and ", guild" or ""), r = T.metWord(m), rsub = date2(m.at), click = function() U.open(function() return P.metOne(n) end) end, cells = {C.classed(n, m.c), T.metWord(m), WHITE .. (m.note or "") .. "|r", GRAY .. (m.w or "") .. "|r", GRAY .. date("%m/%d", m.at) .. "|r"}} end
@@ -521,62 +602,75 @@ function P.me()
   rows[#rows + 1] = {name = "Weekly dungeon quest", r = q2}; for _, x in ipairs(locks) do rows[#rows + 1] = {name = x[1] .. "  " .. GRAY .. x[2] .. "|r", r = WHITE .. T.wait(x[3]) .. "|r"} end
   local nums = {{tostring(w.dungeons), "dungeons this week"}, {tostring(w.bosses), "bosses this week"}}; if best then nums[3] = {C.clock(best), "fastest " .. name} end; if w.deaths > 0 and #nums < 3 then nums[3] = {tostring(w.deaths), "deaths this week"} end
   local left = {"This week", "", rows = {{cells = {WHITE .. "Dungeons|r", GOLD .. w.dungeons .. "|r"}}, {cells = {WHITE .. "Bosses down|r", GOLD .. w.bosses .. "|r"}}, {cells = {WHITE .. "Deaths|r", (w.deaths > 0 and WARN or GRAY) .. w.deaths .. "|r"}}}}; if best then left.rows[4] = {cells = {WHITE .. "Fastest " .. name .. "|r", WHITE .. C.clock(best) .. "|r"}} end
-  local set = settings(); local parts = {{t = "hero", title = me or "?", sub = "Your runs and cooldowns stay on your PC."}, {t = "nums", nums = nums, pair = {left, side}}, {t = "list", plain = true, title = "Cooldowns", rows = rows}}
-  local con = P.connect(); if con then table.insert(parts, 2, con) end
-  if #cds == 0 then parts[#parts + 1] = {t = "note", h = 26, note = "Crafting cooldowns show up after you open your profession window once."} end
-  local list = runList(false, 5); parts[#parts + 1] = #list.rows > 0 and list or {t = "note", h = 28, note = "No dungeons yet. Walk into one and it starts by itself."}
-  parts[#parts + 1] = P.yours()
-  if simple() then parts[#parts + 1] = {t = "list", rows = {{name = "Settings", click = function() U.open(function() return {{t = "hero", title = "Settings", sub = "Uncapped Addon " .. C.VERSION}, settings()} end) end}}} else set.title = "Settings"; set.cols = {{"", w = 210}, {"", w = 390}, {"", w = 158, right = true}}; parts[#parts + 1] = set end
-  return parts
+  local cd, week = {}, {}; for i, x in ipairs(rows) do if i <= #cds then cd[#cd + 1] = x else week[#week + 1] = x end end; for _, l in ipairs({cd, week}) do for _, x in ipairs(l) do x.cells = {WHITE .. x.name .. "|r", "", x.r} end end; if #cd == 0 then cd[1] = {name = GRAY .. "Open your profession window once|r", cells = {GRAY .. "open your profession window once|r"}} end
+  local _, full = T.specOf(me); return {{t = "hero", title = me or "?", sub = (full and full .. ". " or "") .. "Your runs and cooldowns stay on your PC."}, {t = "nums", nums = nums}, {t = "cols", {{t = "list", title = "Cooldowns", rows = cd}}, {{t = "list", title = "This week", rows = week}}}, {t = "cols", {{t = "list", title = "Are you ready?", rows = readyRows()}}, {P.yours()}}}
 end
 
 ---------------------------------------------------------------- the frame around it
+-- the menu on the left. who = only for them
+local MENUS = {{head = "RAID"}, {"runs", "Next raid"}, {"bosses", "Bosses and loot"}, {"raids", "Past raids"}, {head = "GUILD"}, {"guild", "Who's in"}, {"craft", "Who can craft"}, {head = "ME"}, {"me", "Overview"}, {"mybis", "My BiS"}, {"mine", "My runs"}, {"met", "People I ran with"}}
+local LOW = {{"link", "Connect Discord", who = function() return T.needLink() end, warn = true}, {"testing", "Testing", who = function() return C.isOfficer(C.me()) end}, {"settings", "Settings"}}
+local function menuText(m) if m[1] == "runs" then local r = T.nextRaids()[1]; return T.on() and "live" or r and date("%a", r.pull) or "" elseif m[1] == "guild" then return tostring((online())) elseif m[1] == "me" then local n = 0; for _, x in ipairs(T.cooldowns()) do if x.ready then n = n + 1 end end; return n > 0 and n .. " ready" or "" elseif m[1] == "mybis" then local _, full = T.specOf(C.me()); if full and T.bis() then local got, all = T.haveOf(full); return all - got > 0 and all - got .. " left" or "" end end; return "" end
 function U.chrome()
-  local s = simple(); local A, Z = win.simple, win.term; A:SetShown(s); Z:SetShown(not s)
-  body:ClearAllPoints(); body:SetPoint("TOPLEFT", win, "TOPLEFT", 1, s and -104 or -42); body:SetSize(W - 2, s and H - 112 or H - 68)
-  for _, t in ipairs(A.tabs) do local me = t.key == tab and not q and not (stack[1] and stack[1].test); t.bg.show(true); t.bg.set(0, 0, 92, 28, 7); t.bg.color(me and {0.231, 0.2, 0.325} or FIELD); t.t:SetTextColor(unpack(me and {1, 1, 1} or {0.643, 0.616, 0.729})) end
-  for _, t in ipairs(Z.tabs) do local me = t.key == tab and not q and not (stack[1] and stack[1].test); if me then t.bg:SetColorTexture(0.639, 0.208, 0.933, 1) else t.bg:SetColorTexture(0.118, 0.102, 0.169, 1) end end
-  if win.look ~= s then win.look = s; box:ClearAllPoints(); font(box, s and "Regular" or "term", s and 14.5 or 13); font(win.hint, s and "Regular" or "term", s and 14.5 or 13)
-    if s then box:SetPoint("TOPLEFT", win, "TOPLEFT", 128, -56); box:SetSize(500, 38) else box:SetPoint("TOPLEFT", win, "TOPLEFT", 368, -9); box:SetSize(344, 24) end; put(win.hint, box, 0, s and 11 or 5, 330, 18) end
-  local typing = box:HasFocus(); win.hint:SetShown(box:GetText() == "" and not typing); A.ring.show(typing); if typing then A.ring.set(88, 54, 584, 42, 13); A.ring.color({0.56, 0.357, 0.84}) end; A.field.set(90, 56, 580, 38, 11); A.field.color(FIELD); A.esc:SetShown(q ~= nil)
-  local v = win.ver; local new = C.newer(); font(v.t, s and "Regular" or "term", s and 11.5 or 12); v.t:SetText(new and WARN .. new .. " is out" .. (s and "" or ", you have " .. C.VERSION) .. "|r" or GRAY .. "v" .. C.VERSION .. "|r"); v:ClearAllPoints(); v.t:ClearAllPoints()
-  if s then v:SetPoint("TOPLEFT", win, "TOPLEFT", 46, -11); v.t:SetPoint("LEFT") else v:SetPoint("TOPLEFT", win, "TOPLEFT", W - 246, -(H - 24)); v.t:SetPoint("RIGHT") end
-  local officer = C.isOfficer(C.me()); win.testS:SetShown(officer and s); win.testT:SetShown(officer and not s)
-  local a, b = online(); Z.foot:SetText(GRAY .. (q and "Esc clears. Click a line to open it." or #stack > 0 and "Click back, or press a tab." or tab == "guild" and a .. " of " .. b .. " online. Click a column to sort, a name to open it." or tab == "runs" and "Click a raid for bosses, rolls, deaths and damage." or "Click the logo to switch to Simple.") .. "|r")
+  local s = simple(); local face, bold = s and "Regular" or "term", s and "SemiBold" or "term"
+  body:ClearAllPoints(); body:SetPoint("TOPLEFT", win, "TOPLEFT", MENU + (mid.on and MID or 0), -TOP - 1); body:SetSize(PW, H - TOP - 9); win.midf:SetShown(mid.on)
+  local label = ""; local function item2(b, m, y) local on = m[1] == tab and not q; if on then label = m[2] end; b.key = m[1]; put(b, win, 8, y, MENU - 16, 30); b.bg.show(true); b.bg.set(0, 0, MENU - 16, 30, 8); b.on = on; b.bg.color(on and {0.235, 0.153, 0.4} or b.hot and FIELD or {0.063, 0.055, 0.09}); if not on and not b.hot then b.bg.show(false) end; b.mark:SetShown(on); font(b.t, on and bold or face, 12.5); b.t:SetText((on and WHITE or m.warn and GOLD or "|cffc6bfdb") .. m[2] .. "|r"); font(b.r, face, 11); local ok, n = pcall(menuText, m); b.r:SetText(GRAY .. (ok and n or "") .. "|r"); b:Show() end
+  local y, k, h = TOP + 8, 0, 0; for _, b in ipairs(win.menu) do b:Hide() end; for _, m in ipairs(MENUS) do if m.head then h = h + 1; font(win.heads[h], bold, 10.5); win.heads[h]:SetText("|cff7d7694" .. m.head .. "|r"); put(win.heads[h], win.side, 18, y + 8, 120, 14); y = y + 26 else k = k + 1; item2(win.menu[k], m, y); y = y + 32 end end
+  y = H - 34; for i = #LOW, 1, -1 do local m = LOW[i]; if not m.who or m.who() then k = k + 1; y = y - 32; item2(win.menu[k], m, y) end end
+  local typing = box:HasFocus(); win.hint:SetShown(box:GetText() == "" and not typing); win.ring.show(typing); if typing then win.ring.set(W - 342, 9, 292, 32, 9); win.ring.color({0.56, 0.357, 0.84}) end; font(box, face, 13); font(win.hint, face, 13)
+  win.backb:SetAlpha(#hist > 0 and 1 or 0.3); font(win.backb.t, bold, 12.5); local sub = (#stack > 0 or q) and mid.title and strip(mid.title) or nil; font(win.crumb, bold, 13.5); win.crumb:SetText(WHITE .. (q and "Search" or label) .. "|r" .. (sub and sub ~= label and GRAY .. "  ›  " .. sub .. "|r" or ""))
+  local new = C.newer(); font(win.ver.t, face, 11); win.ver.t:SetText(new and WARN .. new .. " is out|r" or GRAY .. "v" .. C.VERSION .. "|r")
+end
+-- the lines in the middle, one frame each
+function U.paintMid()
+  if not mid.on then return end; local vh = H - TOP - 9; mid.off = math.max(0, math.min(mid.off, (mid.total or 0) - vh)); local n = 0; local face, bold = simple() and "Regular" or "term", simple() and "SemiBold" or "term"
+  for _, d in ipairs(mid.list) do if d.y + d.h > mid.off and d.y < mid.off + vh then n = n + 1; local b = mid.rows[n]
+      if not b then b = CreateFrame("Button", nil, win.midf); b.bg = rounded(b); b.mark = fill(b, {0.706, 0.361, 1}, "ARTWORK"); b.a, b.b, b.r = text(b, "SemiBold", 12.5), text(b, "Regular", 11), text(b, "Regular", 11, "RIGHT"); mid.rows[n] = b
+        b:SetScript("OnClick", function(self) local x = self.d; if x and x.click then if not self.d.head and #stack > 1 then keep() end; stack, off, mid.sel = {}, 0, x.k; mid.pick = true; x.click(); mid.pick = nil end end)
+        b:SetScript("OnEnter", function(self) if self.d and self.d.click and not self.sel then self.bg.show(true); self.bg.set(0, 0, MID - 14, 39, 8); self.bg.color(CARD) end end); b:SetScript("OnLeave", function(self) if not self.sel then self.bg.show(false) end end) end
+      b.d = d; b.sel = not d.head and d.k == mid.sel; put(b, win.midf, 7, d.y - mid.off, MID - 14, d.h - 2); b.bg.show(false); if b.sel then b.bg.show(true); b.bg.set(0, 0, MID - 14, 39, 8); b.bg.color({0.157, 0.125, 0.227}) end; b.mark:SetShown(b.sel); put(b.mark, b, 0, 8, 3, 23); b.b:SetShown(not d.head)
+      if d.head then font(b.a, bold, 11.5); b.a:SetText(GRAY .. d.head .. "|r"); b.r:SetText(GRAY .. (d.right or "") .. "|r"); put(b.a, b, 9, 8, 130, 14); put(b.r, b, 130, 8, MID - 153, 14)
+      else font(b.a, bold, 12.5); font(b.b, face, 11); font(b.r, face, 11); local rw = d.r ~= "" and 66 or 0; b.a:SetText((d.click and "" or GRAY) .. d.name); b.b:SetText(GRAY .. (d.sub or "") .. "|r"); b.r:SetText(GRAY .. d.r .. "|r"); put(b.a, b, 11, 5, MID - 36 - rw, 16); put(b.b, b, 11, 21, MID - 34, 14); put(b.r, b, MID - 24 - rw, 6, rw, 14) end; b:Show() end end
+  for i = n + 1, #mid.rows do mid.rows[i].d = nil; mid.rows[i]:Hide() end
+  local much = (mid.total or 0) > vh; mid.thumb:SetShown(much); if much then local h = math.max(24, vh * vh / mid.total); put(mid.thumb, win.midf, MID - 5, (vh - h) * mid.off / (mid.total - vh), 3, h) end
 end
 function U.switch() C.db().map.look = simple() and "term" or nil; off = 0; U.draw() end
 local function typed(t)
-  if t:find("UN[CWBN]1[@~]") then local ok, m = pcall(T.paste, t); C.say(ok and m or "that didn't work: " .. C.clean(m)); box:SetText(""); box:ClearFocus(); q = nil
-  else t = t:match("^%s*(.-)%s*$"); q = #t >= 2 and t or nil end; stack, off = {}, 0; U.draw()
+  if t:find("UN[CWBN]1[@~]") then local ok, m = pcall(T.paste, t); C.say(ok and m or "that didn't work: " .. C.clean(m)); box:SetText(""); box:ClearFocus(); q, stack, mid.sel = nil, {}, nil
+  else t = t:match("^%s*(.-)%s*$"); local new = #t >= 2 and t or nil; if new and not q then keep() end; if not new and q then U.back(); return end; q = new; if q then stack = {} end end; off = 0; U.draw()
 end
 local function build()
   win = CreateFrame("Frame", "UncappedAddonWindow", UIParent, "BackdropTemplate"); win:SetSize(W, H); win:SetPoint("CENTER"); win:SetFrameStrata("HIGH"); win:SetMovable(true); win:SetClampedToScreen(true); win:EnableMouse(true); win:RegisterForDrag("LeftButton"); win:SetScript("OnDragStart", win.StartMoving); win:SetScript("OnDragStop", win.StopMovingOrSizing); tinsert(UISpecialFrames, "UncappedAddonWindow"); win:Hide()
-  local s = CreateFrame("Frame", nil, win); s:SetAllPoints(); win.simple = s; s.edge = rounded(s, "BACKGROUND"); s.edge.set(0, 0, W, H, 16); s.edge.color(LINE); local in2 = CreateFrame("Frame", nil, s); in2:SetAllPoints(); in2.bg = rounded(in2, "BACKGROUND"); in2.bg.set(1, 1, W - 2, H - 2, 15); in2.bg.color(BG); s = in2
-  win.simple.ring, win.simple.field = rounded(s, "BORDER"), rounded(s, "ARTWORK"); local mag = s:CreateTexture(nil, "OVERLAY"); mag:SetTexture(PATH .. "search.tga"); mag:SetVertexColor(0.553, 0.525, 0.639); put(mag, s, 104, 67, 16, 16); win.simple.esc = text(s, "Regular", 11, "RIGHT"); win.simple.esc:SetText(GRAY .. "esc|r"); put(win.simple.esc, s, 616, 69, 42, 14)
-  local pill = rounded(s, "ARTWORK"); pill.set(W / 2 - 143, 11, 286, 34, 9); pill.color(FIELD); win.simple.tabs = {}
-  for i, t in ipairs({{"runs", "Runs"}, {"guild", "Guild"}, {"me", "Me"}}) do local b = CreateFrame("Button", nil, s); b.key = t[1]; put(b, s, W / 2 - 140 + (i - 1) * 94, 14, 92, 28); b.bg = rounded(b); b.t = text(b, "SemiBold", 12.5, "CENTER"); b.t:SetPoint("CENTER"); b.t:SetText(t[2]); b:SetScript("OnClick", function() U.go(t[1]) end); win.simple.tabs[i] = b end
-  local z = CreateFrame("Frame", nil, win); z:SetAllPoints(); win.term = z; local e = fill(z, LINE); e:SetAllPoints(); local zb = z:CreateTexture(nil, "BORDER"); zb:SetColorTexture(BG[1], BG[2], BG[3], 1); put(zb, z, 1, 1, W - 2, H - 2); local name = text(z, "term", 14); name:SetText(ACCENT .. "UNCAPPED|r"); put(name, z, 44, 13, 80, 16); z.tabs = {}
-  for i, t in ipairs({{"runs", "Runs"}, {"guild", "Guild"}, {"me", "Me"}}) do local b = CreateFrame("Button", nil, z); b.key = t[1]; put(b, z, 134 + (i - 1) * 67, 9, 68, 24); local l = fill(b, LINE); l:SetAllPoints(); b.bg = b:CreateTexture(nil, "BORDER"); put(b.bg, b, 1, 1, 66, 22); b.t = text(b, "term", 13, "CENTER"); b.t:SetPoint("CENTER"); b.t:SetText(t[2]); b:SetScript("OnClick", function() U.go(t[1]) end); z.tabs[i] = b end
-  local l1 = fill(z, {0.231, 0.2, 0.325}, "ARTWORK"); put(l1, z, 346, 9, 374, 24); local l2 = z:CreateTexture(nil, "OVERLAY"); l2:SetColorTexture(0.051, 0.043, 0.075, 1); put(l2, z, 347, 10, 372, 22); local cz = CreateFrame("Frame", nil, z); cz:SetAllPoints(); local pr = text(cz, "term", 14); pr:SetText(GOLD .. ">|r"); put(pr, cz, 354, 13, 12, 16); local fl = fill(z, LINE, "ARTWORK"); put(fl, z, 1, H - 26, W - 2, 1); z.foot = text(z, "term", 12); put(z.foot, z, 10, H - 20, W - 20, 14)
-  body = CreateFrame("Frame", nil, win); body:SetClipsChildren(true); body:SetFrameLevel(win:GetFrameLevel() + 5); win:EnableMouseWheel(true); win:SetScript("OnMouseWheel", function(_, d) off = off - d * 63; U.paint() end)
+  pcall(function() local w, h = UIParent:GetWidth(), UIParent:GetHeight(); if w > 100 and h > 100 then win:SetScale(math.min(1, (w - 20) / W, (h - 20) / H)) end end)      -- a small screen, or big interface scale
+  win.edge = rounded(win, "BACKGROUND"); win.edge.set(0, 0, W, H, 14); win.edge.color(LINE); local s = CreateFrame("Frame", nil, win); s:SetAllPoints(); win.side = s; s.bg = rounded(s, "BACKGROUND"); s.bg.set(1, 1, W - 2, H - 2, 13); s.bg.color(BG)
+  s.menu = rounded(s, "BORDER"); s.menu.set(1, TOP, MENU - 1, H - TOP - 1, 13, false, true); s.menu.color({0.063, 0.055, 0.09}); for i = 1, 4 do if i == 4 then s.menu.c[i]:SetTexture(nil); s.menu.c[i]:SetColorTexture(0.063, 0.055, 0.09, 1) end end
+  local a, b2 = fill(s, LINE, "ARTWORK"), fill(s, LINE, "ARTWORK"); put(a, s, 1, TOP, W - 2, 1); put(b2, s, MENU, TOP, 1, H - TOP - 1)
+  win.midf = CreateFrame("Frame", nil, win); put(win.midf, win, MENU + 1, TOP + 1, MID - 1, H - TOP - 9); win.midf:SetClipsChildren(true); win.midf:SetFrameLevel(win:GetFrameLevel() + 5); local ml = fill(win.midf, LINE, "ARTWORK"); put(ml, win.midf, MID - 2, 0, 1, H - TOP - 9); mid.thumb = win.midf:CreateTexture(nil, "OVERLAY"); mid.thumb:SetColorTexture(0.35, 0.31, 0.47, 1)
+  body = CreateFrame("Frame", nil, win); body:SetClipsChildren(true); body:SetFrameLevel(win:GetFrameLevel() + 5); win:EnableMouseWheel(true)
+  win:SetScript("OnMouseWheel", function(_, d) if mid.on and win.midf.IsMouseOver and win.midf:IsMouseOver() then mid.off = mid.off - d * 82; U.paintMid() else off = off - d * 63; U.paint() end end)
   local over = CreateFrame("Frame", nil, win); over:SetAllPoints(); over:SetFrameLevel(win:GetFrameLevel() + 8); win.thumb = over:CreateTexture(nil, "OVERLAY"); win.thumb:SetColorTexture(0.35, 0.31, 0.47, 1)
-  box = CreateFrame("EditBox", nil, win); win.box = box; box:SetFrameLevel(win:GetFrameLevel() + 9); box:SetAutoFocus(false); box:SetMaxLetters(0); box:SetTextColor(1, 1, 1); win.hint = box:CreateFontString(nil, "OVERLAY"); font(win.hint, "Regular", 14.5); font(box, "Regular", 14.5); win.hint:SetJustifyH("LEFT"); win.hint:SetText("|cff8d86a3Item, enchant, person or boss|r")
+  -- the menu
+  win.heads = {}; for i = 1, 3 do win.heads[i] = text(s, "SemiBold", 10.5) end; win.menu = {}
+  for i = 1, #MENUS + #LOW do local b = CreateFrame("Button", nil, win); b:SetFrameLevel(win:GetFrameLevel() + 9); b.bg = rounded(b); b.mark = fill(b, {0.706, 0.361, 1}, "ARTWORK"); put(b.mark, b, 0, 7, 3, 16); b.t, b.r = text(b, "Regular", 12.5), text(b, "Regular", 11, "RIGHT"); put(b.t, b, 12, 7, MENU - 68, 16); put(b.r, b, MENU - 72, 8, 46, 14); b:SetScript("OnClick", function(self) U.go(self.key) end); win.menu[i] = b
+    b:SetScript("OnEnter", function(self) self.hot = true; if not self.on then self.bg.show(true); self.bg.set(0, 0, MENU - 16, 30, 8); self.bg.color(FIELD) end end); b:SetScript("OnLeave", function(self) self.hot = nil; if not self.on then self.bg.show(false) end end) end
+  -- the bar on top: logo, Back, where you are, search. It never scrolls away
+  local bk = CreateFrame("Button", nil, win); win.backb = bk; bk:SetFrameLevel(win:GetFrameLevel() + 9); put(bk, win, 50, 11, 74, 28); bk.bg = rounded(bk); bk.bg.set(0, 0, 74, 28, 8); bk.bg.color({0.184, 0.137, 0.314}); bk.t = text(bk, "SemiBold", 12.5, "CENTER"); bk.t:SetPoint("CENTER"); bk.t:SetText("‹  Back"); bk:SetScript("OnClick", function() if #hist > 0 then U.back() end end)
+  bk:SetScript("OnEnter", function() if #hist > 0 then bk.bg.color({0.255, 0.188, 0.42}) end end); bk:SetScript("OnLeave", function() bk.bg.color({0.184, 0.137, 0.314}) end); win.crumb = text(s, "SemiBold", 13.5); put(win.crumb, s, 138, 17, W - 138 - 356, 17)
+  win.ring, win.field = rounded(s, "BORDER"), rounded(s, "ARTWORK"); win.field.set(W - 340, 11, 288, 28, 8); win.field.color(FIELD); local mag = s:CreateTexture(nil, "OVERLAY"); mag:SetTexture(PATH .. "search.tga"); mag:SetVertexColor(0.553, 0.525, 0.639); put(mag, s, W - 330, 18, 14, 14)
+  box = CreateFrame("EditBox", nil, win); win.box = box; box:SetFrameLevel(win:GetFrameLevel() + 9); put(box, win, W - 308, 11, 250, 28); box:SetAutoFocus(false); box:SetMaxLetters(0); box:SetTextColor(1, 1, 1); win.hint = box:CreateFontString(nil, "OVERLAY"); font(win.hint, "Regular", 13); font(box, "Regular", 13); win.hint:SetJustifyH("LEFT"); put(win.hint, box, 0, 6, 250, 16); win.hint:SetText("|cff8d86a3Item, enchant, person or boss|r")
   box:SetScript("OnEditFocusGained", function() T.preload(); U.chrome() end); box:SetScript("OnEditFocusLost", function() U.chrome() end)
-  box:SetScript("OnEscapePressed", function(self) if self:GetText() ~= "" or q then self:SetText(""); q, stack, off = nil, {}, 0; self:ClearFocus(); U.draw() else self:ClearFocus(); win:Hide() end end)
-  box:SetScript("OnEnterPressed", function(self) self:ClearFocus(); if q then for _, x in ipairs(lay) do if (x.k == "row" or x.k == "tr") and x.d.click then x.d.click(); return end end end end)
+  box:SetScript("OnEscapePressed", function(self) if q then self:ClearFocus(); U.back() elseif self:GetText() ~= "" then self:SetText(""); self:ClearFocus(); U.draw() else self:ClearFocus(); win:Hide() end end)
+  box:SetScript("OnEnterPressed", function(self) self:ClearFocus(); if q then for _, x in ipairs(lay) do if (x.k == "row" or x.k == "tr" or x.k == "ts") and x.d.click then x.d.click(); return end end end end)
   local wait = false; box:SetScript("OnTextChanged", function(self, user) if not user or wait then return end; wait = true; C_Timer.After(0.25, function() wait = false; typed(self:GetText() or "") end) end)
-  local logo = CreateFrame("Button", nil, win); logo:SetFrameLevel(win:GetFrameLevel() + 9); logo:SetSize(26, 26); logo:SetPoint("TOPLEFT", win, "TOPLEFT", 12, -8); local lt = logo:CreateTexture(nil, "ARTWORK"); lt:SetTexture(PATH .. "icon.tga"); lt:SetAllPoints(); local lh = logo:CreateTexture(nil, "HIGHLIGHT"); lh:SetTexture(PATH .. "icon.tga"); lh:SetAllPoints(); lh:SetBlendMode("ADD"); lh:SetAlpha(0.35); logo:SetScript("OnClick", U.switch)
+  local logo = CreateFrame("Button", nil, win); logo:SetFrameLevel(win:GetFrameLevel() + 9); logo:SetSize(26, 26); logo:SetPoint("TOPLEFT", win, "TOPLEFT", 14, -12); local lt = logo:CreateTexture(nil, "ARTWORK"); lt:SetTexture(PATH .. "icon.tga"); lt:SetAllPoints(); local lh = logo:CreateTexture(nil, "HIGHLIGHT"); lh:SetTexture(PATH .. "icon.tga"); lh:SetAllPoints(); lh:SetBlendMode("ADD"); lh:SetAlpha(0.35); logo:SetScript("OnClick", U.switch)
   logo:SetScript("OnEnter", function() GameTooltip:SetOwner(logo, "ANCHOR_LEFT"); GameTooltip:ClearLines(); GameTooltip:AddLine(ACCENT .. "Switch to " .. (simple() and "Terminal" or "Simple") .. "|r"); GameTooltip:AddLine(GRAY .. "Same pages, other look|r"); GameTooltip:Show() end); logo:SetScript("OnLeave", function() GameTooltip:Hide() end)
-  local ver = CreateFrame("Button", nil, win); win.ver = ver; ver:SetFrameLevel(win:GetFrameLevel() + 9); ver:SetSize(160, 20); ver.t = text(ver, "Regular", 11.5); ver:SetScript("OnClick", function() if C.newer() then T.link() end end)
+  local ver = CreateFrame("Button", nil, win); win.ver = ver; ver:SetFrameLevel(win:GetFrameLevel() + 9); put(ver, win, 20, H - 26, 140, 16); ver.t = text(ver, "Regular", 11); ver.t:SetPoint("LEFT"); ver:SetScript("OnClick", function() if C.newer() then T.link() end end)
   ver:SetScript("OnEnter", function() GameTooltip:SetOwner(ver, "ANCHOR_LEFT"); GameTooltip:ClearLines(); GameTooltip:AddLine(ACCENT .. "You have version " .. C.VERSION .. "|r"); GameTooltip:AddLine(C.newer() and WARN .. C.newer() .. " is out. Click for the link|r" or GRAY .. "Nobody in the guild has shown a newer one|r"); GameTooltip:AddLine(GRAY .. "Still in testing, so updates come often|r"); GameTooltip:Show() end); ver:SetScript("OnLeave", function() GameTooltip:Hide() end)
-  local function testing() if #stack > 0 and stack[#stack].test then return end; q, stack = nil, {}; box:SetText(""); box:ClearFocus(); U.open(P.testing); stack[#stack].test = true end
-  function T.openTesting() if not win:IsShown() then T.toggle() end; if win:IsShown() then testing() end end
-  local ts = button(in2, 11.5, testing); ts.fn = testing; ts:SetFrameLevel(win:GetFrameLevel() + 9); ts.label("Testing", 74); ts:SetPoint("TOPRIGHT", win, "TOPRIGHT", -44, -15); win.testS = ts
-  local tt = CreateFrame("Button", nil, z); tt:SetFrameLevel(win:GetFrameLevel() + 9); put(tt, z, W - 80, H - 24, 72, 20); local tx = text(tt, "term", 13, "RIGHT"); tx:SetPoint("RIGHT"); tx:SetText(ACCENT .. "testing|r"); tt:SetScript("OnClick", testing); win.testT = tt
-  local x = CreateFrame("Button", nil, win); x:SetFrameLevel(win:GetFrameLevel() + 9); x:SetSize(28, 28); x:SetPoint("TOPRIGHT", win, "TOPRIGHT", -8, -7); local xt = text(x, "Regular", 18, "CENTER"); xt:SetPoint("CENTER"); xt:SetText(GRAY .. "×|r"); x:SetScript("OnClick", function() win:Hide() end)
+  function T.openTesting() if not win:IsShown() then T.toggle() end; if win:IsShown() then U.go("testing") end end
+  local x = CreateFrame("Button", nil, win); x:SetFrameLevel(win:GetFrameLevel() + 9); x:SetSize(28, 28); x:SetPoint("TOPRIGHT", win, "TOPRIGHT", -10, -11); local xt = text(x, "Regular", 19, "CENTER"); xt:SetPoint("CENTER"); xt:SetText(GRAY .. "×|r"); x:SetScript("OnClick", function() win:Hide() end)
 end
 function U.toggle()
   if not win then build() elseif win:IsShown() then win:Hide(); return end
-  local run, dungeon = C.rec(); local l = T.current(); stack, q, off = {}, nil, 0; tab = (run and not dungeon or T.on() or l and math.abs(l.pull - C.now()) < 3 * 3600) and "runs" or "guild"
+  local run, dungeon = C.rec(); local l = T.current(); stack, q, off, hist, mid.off, mid.sel = {}, nil, 0, {}, 0, nil; tab = "runs"; mid.quiet, mid.pick = nil, nil
   win:Show(); box:SetText(""); U.draw()
 end

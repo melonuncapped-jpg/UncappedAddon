@@ -35,29 +35,30 @@ The guild addon of **Uncapped** (World of Warcraft: Forever).
 
 ## What it does
 
-- **All guild raids in game:** officers copy the published raids from uncapped.win into the Runs tab, the addon passes them on. Search them by item, boss, raid or raider.
+- **All guild raids in game:** officers copy the published raids from uncapped.win into the search box, the addon passes them on. Search them by item, boss, raid or raider.
 - **Search:** who can make an item or do an enchant, the BiS list, people, bosses and loot.
 - **Two looks:** Simple and Terminal. The logo switches.
-- **Minimap button:** click to open the window, drag to move it. Hide it in the Me tab.
+- **Copy a raid for the website:** open your raid under Past raids, press Copy for the website, and paste it on uncapped.win (Loot Log, Add a raid). It holds bosses, who was there and the loot, nothing else.
+- **Minimap button:** click to open the window, drag to move it. Hide it in Settings.
 - **Raids:** saves bosses, pulls, who was in the raid, drops, and who each item was handed to (trades and disenchants).
   Your file also keeps /roll results, greens and blues, and the loot method. Those are not shared in game.
-- **Dungeons** (Me tab): saves the same: bosses, loot, rolls and who was in the group. This stays on your PC. It is never shared in game, and the website doesn't read it (only practice runs, and those are guild groups).
+- **Dungeons** (My runs): saves the same: bosses, loot, rolls and who was in the group. This stays on your PC. It is never shared in game, and the website doesn't read it (only practice runs, and those are guild groups).
 - **Do I have it?** The addon looks in your gear, bags and bank for items on the BiS list, and tells you on the item and in your BiS list. None of this is shared: not with the guild, not with officers, not with the website. For the bank it remembers the rare and better items from your last visit, on your PC.
-- **People you ran with** (Me tab): the names of everyone in your dungeons. You can mark them cool or avoid and write a note, and you get a line in your own chat when you group with them again. Only on your PC, nobody else can see it.
-- **Runs:** every raid in the Runs tab, your own dungeons in the Me tab. Click one to see all of it: each boss with its loot, rolls and who has the item now, the group in class colors, damage and healing. Point at an item for its tooltip, shift-click to link it.
+- **People you ran with** (People I ran with): the names of everyone in your dungeons. You can mark them cool or avoid and write a note, and you get a line in your own chat when you group with them again. Only on your PC, nobody else can see it.
+- **Runs:** every raid under Past raids, your own dungeons under My runs. Click one to see all of it: each boss with its loot, rolls and who has the item now, the group in class colors, damage and healing. Point at an item for its tooltip, shift-click to link it.
 - **Your numbers:** damage, healing and deaths per boss from the game's own meter. They stay on your PC.
 - **Sharing:** your class, spec, level, gear, enchants, professions, the recipes you know, durability, raid lockouts, dungeon and raid boss kills, and the weekly dungeon quest go to guild members who have this addon. In a raid it also shares trades and disenchants of rare and better items.
 - **Guild list** (officers only): an officer's copy writes the guild list into its own file: name, rank, level, class, when somebody was last online, professions. It is for uncapped.win. No notes and no zones, and it isn't sent in game.
-- **Soft reserves** (Runs tab): the soft reserve list from uncapped.win. An officer pastes it once, everyone gets it.
-- **Flasks and food** (Runs tab): who had a flask, elixirs and food on before each pull, in guild raids and practice runs. The addon looks between fights, because the game hides buffs in a fight. Officers see the raid, everyone else sees their own line. After a boss your copy also tells the raid which potions and runes you used and if your weapon had an oil or stone. It stays on the PCs in the raid, the website doesn't read it.
+- **Soft reserves** (Next raid): the soft reserve list from uncapped.win. An officer pastes it once, everyone gets it.
+- **Flasks and food** (Next raid): who had a flask, elixirs and food on before each pull, in guild raids and practice runs. The addon looks between fights, because the game hides buffs in a fight. Officers see the raid, everyone else sees their own line. After a boss your copy also tells the raid which potions and runes you used and if your weapon had an oil or stone. It stays on the PCs in the raid, the website doesn't read it.
 - **Finished guild raids** (bosses, who was there, loot, trades) go to guild members who have this addon.
 - **Raiding right now:** while a guild raid is running, everyone else with the addon sees its progress: bosses down, wipes and the last pull. Sent after each pull, without names of who died or did what.
 - **Bosses and your BiS:** every raid boss with its drops. BiS and Strong for your spec are marked, with what you already have and who reserved it.
-- **Next raids:** when the next raids are and who signed up, from the guild's Raid-Helper sign-ups on uncapped.win. An officer pastes them once, everyone gets them. You get a pop-up 1 hour and 15 minutes before a raid you signed up for. You can turn it off in the Me tab.
-- **Who a drop is BiS for:** when somebody in your raid opens a boss, everyone in that raid with the addon sees the drops and who in the group has them as BiS (or Strong) on uncapped.win. Only you see it, only in your own raid. It never says who won. You can turn it off in the Me tab.
-- **Boss news:** off by default. If you turn it on in the Me tab, you get a small pop-up and a chat line with the drops when another guild raid kills a boss. It does not say who won them. Without it you can still look at the Runs tab.
+- **Next raids:** when the next raids are and who signed up, from the guild's Raid-Helper sign-ups on uncapped.win. An officer pastes them once, everyone gets them. You get a pop-up 1 hour and 15 minutes before a raid you signed up for. You can turn it off in Settings.
+- **Who a drop is BiS for:** when somebody in your raid opens a boss, everyone in that raid with the addon sees the drops and who in the group has them as BiS (or Strong) on uncapped.win. Only you see it, only in your own raid. It never says who won. You can turn it off in Settings.
+- **Boss news:** off by default. If you turn it on in Settings, you get a small pop-up and a chat line with the drops when another guild raid kills a boss. It does not say who won them. Without it you can still look at Past raids.
 - **Updates:** if a guild member has a newer version, yours tells you and gives you the link. Officers can ask everyone with an old version to update.
-- **Guild tab:** shows everyone's professions, item level and weekly dungeon quest, and marks enchanters. Point at a name to see their boss kills.
+- **Who's in:** shows everyone's professions, item level and weekly dungeon quest, and marks enchanters. Point at a name to see their boss kills.
 - **Practice run:** a dungeon with a practice list from uncapped.win and only guild members in the group (Scholomance with 5, Upper Blackrock Spire with up to 10). It is recorded like a raid, with names. When the loot master (an officer) opens the loot, the roll windows open by themselves. If somebody reserved the item, only they can roll. If none of them rolls, it opens for everybody. All drops are rolled at the same time. The winner gets the item by itself, from the loot master's copy, only for items that were just rolled for. The loot master can switch that off. The addon never rolls for you. Everyone gets a small window with Roll and Pass. Lose the roll on your reserve and you see how many points you have on it for the next run.
 - It is on for every character in the guild, right after installing. It tells you in chat the first time.
 - It is closed for anyone who is not in the guild.

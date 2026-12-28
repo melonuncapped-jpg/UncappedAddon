@@ -1,4 +1,4 @@
--- Uncapped Addon 0.27.0 (test version)
+-- Uncapped Addon 0.28.0 (test version)
 -- The guild addon of <Uncapped>. Works by itself, there is nothing to press.
 -- * In a raid it writes down bosses, pulls, who was there, drops, and who the loot was handed to. Dungeons are saved the same way, but only on this PC: they are never shared or sent.
 -- * Damage, healing and deaths per boss come from the game's own meter. They stay on this PC: nothing sends them and the website does not read them.
@@ -10,7 +10,7 @@
 -- Always on for every character in <Uncapped>, unless it is turned off in the Me tab. Outside <Uncapped> the addon is closed.
 -- /uncapped = open the window. The new window is in Window.lua, recipes and the BiS list are in Book.lua. /uncapped old = the window from 0.15
 
-local ADDON, VERSION, PREFIX, GUILD = "UncappedAddon", "0.27.0", "UNCAPPED3", "Uncapped"
+local ADDON, VERSION, PREFIX, GUILD = "UncappedAddon", "0.28.0", "UNCAPPED3", "Uncapped"
 local db, whoami
 local _, T = ...; T = T or {}   -- shared with Book.lua and Window.lua: practice runs, rolls, kill counters, weekly quest. T.on() = we are in a practice run right now
 local say = function(t) print("|cffd7b8ff[Uncapped Addon]|r " .. t) end
@@ -543,13 +543,13 @@ function T.push() if not T.officer(whoami) or newer or not T.quiet() then return
   local state = send("GUILD", "U;" .. VERSION); if state ~= "ok" then say("the game didn't let me send that right now. Try again in a minute."); return end
   db.pushed = VERSION; T.asked = GetTime(); say(VERSION .. " is out for everyone now. People with an older version get a message, the others when they log in."); plan(2, 5) end
 function T.remind() if not T.officer(whoami) or newer or T.quiet() then return end; if GetTime() - (T.asked or -9999) < 600 then say("already asked in the last 10 minutes."); return end; if send("GUILD", "U;" .. VERSION) == "ok" then T.asked = GetTime(); say("asked everyone with an old version to update to " .. VERSION .. ".") end; plan(2, 5) end
-function T.link(to)                          -- a box to copy the address from, an addon can't open a browser
+function T.link(to, say2)                          -- a box to copy the address from, an addon can't open a browser
   local f = T.linker; if not f then
     f = CreateFrame("Frame", "UncappedAddonLink", UIParent, "BackdropTemplate"); T.linker = f; f:SetSize(430, 74); f:SetPoint("CENTER", 0, 120); f:SetFrameStrata("DIALOG"); T.flat(f, 0.078, 0.071, 0.11, 0.98); tinsert(UISpecialFrames, "UncappedAddonLink")
-    local t = f:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall"); t:SetPoint("TOPLEFT", 12, -12); t:SetText(WHITE .. "Press Ctrl+C, then paste it in your browser. Esc closes this.|r")
-    local e = CreateFrame("EditBox", nil, f, "BackdropTemplate"); e:SetSize(406, 26); e:SetPoint("BOTTOM", 0, 12); T.flat(e, 0.169, 0.129, 0.251, 1); e:SetFontObject("GameFontHighlightSmall"); e:SetTextInsets(8, 8, 0, 0); e:SetAutoFocus(false); e:SetScript("OnEscapePressed", function() f:Hide() end); f.e = e
+    local t = f:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall"); t:SetPoint("TOPLEFT", 12, -12); f.t = t
+    local e = CreateFrame("EditBox", nil, f, "BackdropTemplate"); e:SetSize(406, 26); e:SetPoint("BOTTOM", 0, 12); T.flat(e, 0.169, 0.129, 0.251, 1); e:SetFontObject("GameFontHighlightSmall"); e:SetTextInsets(8, 8, 0, 0); e:SetAutoFocus(false); e:SetMaxLetters(0); e:SetScript("OnEscapePressed", function() f:Hide() end); f.e = e
   end
-  f.e:SetText("https://" .. (type(to) == "string" and to or URL)); f:Show(); f.e:SetFocus(); f.e:HighlightText()
+  f:SetWidth(type(say2) == "string" and 560 or 430); f.e:SetWidth(type(say2) == "string" and 536 or 406); f.t:SetText(WHITE .. (type(say2) == "string" and say2 or "Press Ctrl+C, then paste it in your browser. Esc closes this.") .. "|r"); f.e:SetText(type(say2) == "string" and to or "https://" .. (type(to) == "string" and to or URL)); f:Show(); f.e:SetFocus(); f.e:HighlightText()
 end
 -- one text from uncapped.win can hold the raids, the BiS list and soft reserve lists
 function T.paste(text)
