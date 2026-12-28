@@ -329,14 +329,14 @@ function T.tellProgress(run, b, tries)
   if C.send("GUILD", ("O;=R;%s;%d;%s;%d;%d;%s;%d;%d;%d"):format(run.raid:gsub(";", " "):gsub("^The ", ""), run.size or 0, leader, C.downOf(run), wipes, name, b.ok and 1 or 0, pull, b.len or 0)) == "ok" then T.saidProgress[key] = GetTime(); C_Timer.After(3, function() pcall(T.tellKills, run, leader) end)
   elseif (tries or 0) < 5 then C_Timer.After(15, function() pcall(T.tellProgress, run, b, (tries or 0) + 1) end) end
 end
--- O;=K;leader;boss^seconds ago^length^pull;... = every kill so far. A copy that missed one (reload, own boss fight) fills it in
+-- O;=K;leader;boss^seconds ago^length^pull^item.item;... = every kill so far. A copy that missed one (reload, own boss fight) fills it in
 function T.tellKills(run, leader)
-  local parts, pulls = {}, {}; for _, b in ipairs(run.bosses) do pulls[b.e] = (pulls[b.e] or 0) + 1; if b.ok then parts[#parts + 1] = ("%s^%d^%d^%d"):format(b.name:gsub("[;%^\n]", " "):sub(1, 40), math.max(0, now() - b.t), b.len or 0, pulls[b.e]) end end
+  local parts, pulls = {}, {}; for _, b in ipairs(run.bosses) do pulls[b.e] = (pulls[b.e] or 0) + 1; if b.ok then local ids = T.epics(run, b); while #ids > 8 do table.remove(ids) end; parts[#parts + 1] = ("%s^%d^%d^%d^%s"):format(b.name:gsub("[;%^\n]", " "):sub(1, 40), math.max(0, now() - b.t), b.len or 0, pulls[b.e], table.concat(ids, ".")) end end
   local i = 1; local function step() if i > #parts then return end; local t = "O;=K;" .. leader; local n = i; while parts[n] and #t + #parts[n] < 230 do t = t .. ";" .. parts[n]; n = n + 1 end; if n == i then return end; if C.send("GUILD", t) == "ok" then i = n; C_Timer.After(2, step) end end; step()
 end
 function T.killsHeard(who, rest)
   if T.member(who) then return end; local leader, list = rest:match("^=K;([^;]*);(.+)$"); if not leader then return end; local x = away(leader ~= "" and leader or who); x.from = who
-  for name, ago, len, pull in (list .. ";"):gmatch("([^;%^]+)%^(%d+)%^(%d+)%^(%d+);") do local before = #x.kills; addKill(x, name, tonumber(len), tonumber(pull)); if #x.kills > before then x.kills[#x.kills].t = now() - tonumber(ago) end; x.raid = x.raid or raidOf(name) end
+  for name, ago, len, pull, ids in (list .. ";"):gmatch("([^;%^]+)%^(%d+)%^(%d+)%^(%d+)%^?([%d%.]*);") do local before = #x.kills; addKill(x, name, tonumber(len), tonumber(pull), ids); if #x.kills > before then x.kills[#x.kills].t = now() - tonumber(ago) end; x.raid = x.raid or raidOf(name) end
   table.sort(x.kills, function(p, q) return p.t < q.t end); C.refresh()
 end
 function T.askAway() if GetTime() - (T.askedAway or -999) < 240 then return end; T.askedAway = GetTime(); C.send("GUILD", "O;=Q") end     -- after an own pull: messages can get lost during a boss fight
