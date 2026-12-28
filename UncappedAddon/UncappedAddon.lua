@@ -1,4 +1,4 @@
--- Uncapped Addon 0.19.2 (test version)
+-- Uncapped Addon 0.20.0 (test version)
 -- The guild addon of <Uncapped>. Works by itself, there is nothing to press.
 -- * In a raid it writes down bosses, pulls, who was there, drops, and who the loot was handed to. Dungeons are saved the same way, but only on this PC: they are never shared or sent.
 -- * Damage, healing and deaths per boss come from the game's own meter. They stay on this PC: nothing sends them and the website does not read them.
@@ -10,7 +10,7 @@
 -- Always on for every character in <Uncapped>, unless it is turned off in the Me tab. Outside <Uncapped> the addon is closed.
 -- /uncapped = open the window. The new window is in Window.lua, recipes and the BiS list are in Book.lua. /uncapped old = the window from 0.15
 
-local ADDON, VERSION, PREFIX, GUILD = "UncappedAddon", "0.19.2", "UNCAPPED3", "Uncapped"
+local ADDON, VERSION, PREFIX, GUILD = "UncappedAddon", "0.20.0", "UNCAPPED3", "Uncapped"
 local db, whoami
 local _, T = ...; T = T or {}   -- shared with Book.lua and Window.lua: practice runs, rolls, kill counters, weekly quest. T.on() = we are in a practice run right now
 local say = function(t) print("|cffd7b8ff[Uncapped Addon]|r " .. t) end
@@ -616,6 +616,8 @@ local function onMessage(text, channel, sender)
   if kind == "Y" or kind == "Z" or kind == "X" then return onRaid(kind, who, rest) end
   if kind == "S" or kind == "Q" or kind == "L" then return onList(kind, who, rest) end
   if kind == "V" then return T.heard(who, rest) end
+  if kind == "O" then return T.batchHeard(who, rest) end
+  if kind == "F" then return T.passHeard(who, rest) end
   if kind == "B" then return T.news(who, rest) end
   if kind == "E" then return T.heardUse(who, rest) end
   if kind == "W" or kind == "N" or kind == "J" or kind == "M" then return T.onSite(kind, who, rest) end
@@ -968,15 +970,25 @@ function T.rolled(text)
   rollLine = rollLine or "^" .. (RANDOM_ROLL_RESULT or "%s rolls %d (%d-%d)"):gsub("[%^%$%(%)%.%[%]%*%+%-%?]", "%%%0"):gsub("%%s", "(.-)"):gsub("%%d", "(%%d+)") .. "$"
   local who, n, low, high = text:match(rollLine); who = T.member(who)
   if who and rec and not dungeon then rec.typed = rec.typed or {}; if #rec.typed < 600 then rec.typed[#rec.typed + 1] = {t = now(), n = who, r = tonumber(n), a = tonumber(low), b = tonumber(high)} end end      -- raids: every /roll, in your file only
-  if not v then return end
-  if not who or low ~= "1" or high ~= "100" or v.got[who] then return end      -- the first roll counts
-  if not T.may(v, who) then v.out = v.out or {}; v.out[who] = v.out[who] or tonumber(n); return end      -- not on the list: written down, doesn't count
-  v.got[who] = tonumber(n); T.paint()
-  -- everybody who may roll has rolled: no need to wait. Only when all copies here know this rule
-  if not v.all and not v.early and T.fast() then local any, open = false, false; for _, x in ipairs(T.reserved(v.id)) do if T.member(x) and (not v.only or v.only[x]) then any = true; if not v.got[x] then open = true end end end; if any and not open then v.early = true; C_Timer.After(1.5, function() T.finish(v) end) end end
+  if not who or not v then return end; local plain = low == "1" and high == "100"; n = tonumber(n)
+  if v.lo and v.lo > 0 then                      -- several items at once: every item has its own hundred, so a roll always belongs to one item
+    if plain then if who == whoami then say(WARN .. "Several items are up, so a /roll by hand doesn't count. Use the Roll buttons.|r") end; return end
+    v = nil; for _, x in ipairs(T.live) do if low == tostring(x.lo + 1) and high == tostring(x.lo + 100) then v = x end end; if not v then return end; n = n - v.lo
+  elseif not plain then return end
+  if v.got[who] then return end                  -- the first roll counts
+  if not T.may(v, who) then v.out = v.out or {}; v.out[who] = v.out[who] or n; return end      -- not on the list: written down, doesn't count
+  v.got[who] = n; T.paint(); T.early(v)
+end
+-- everybody who may roll has rolled or passed: no need to wait. Only when all copies here know this rule
+function T.early(v)
+  if v.early or v.done or not T.fast(v.k and "0.20.0" or "0.19.1") or (v.all and not v.k) then return end
+  local any, open, names = false, false, {whoami}; for _, u in ipairs(T.others()) do names[#names + 1] = short(UnitName(u)) end
+  if not v.k and #T.reserved(v.id) == 0 then return end
+  for _, x in ipairs(names) do if T.may(v, x) then any = true; if not v.got[x] and not (v.passes and v.passes[x]) then open = true end end end
+  if any and not open then v.early = true; C_Timer.After(1.5, function() T.finish(v) end) end
 end
 function T.reserved(id) local l = T.list(); return l and l.sr[id] or {} end
-function T.fast() for _, u in ipairs(T.others()) do local n = short(UnitName(u)); local c = n and db.mates[n]; if not c or verNum(c.v) < verNum("0.19.1") then return false end end; return true end
+function T.fast(least) for _, u in ipairs(T.others()) do local n = short(UnitName(u)); local c = n and db.mates[n]; if not c or verNum(c.tv or c.v) < verNum(least) then return false end end; return true end
 function T.may(v, who) if v.only then return v.only[who] == true end; if v.all then return true end; local sr = T.reserved(v.id); if #sr == 0 then return true end; for _, n in ipairs(sr) do if n == who then return true end end; return false end
 -- points from earlier practice runs. They come with the list from uncapped.win and are added to the roll
 function T.points(id, name, l) l = l or T.list(); return l and l.pts and l.pts[id] and l.pts[id][name] or 0 end
@@ -997,19 +1009,73 @@ function T.order(v)
   table.sort(o, function(a, b) if (a.sr or false) ~= (b.sr or false) then return a.sr and true or false end; if total(a) ~= total(b) then return total(a) > total(b) end; return a.n < b.n end); return o
 end
 function T.finish(v)
-  if T.open ~= v then return end; T.open = nil
+  if v.done or (not v.k and T.open ~= v) then return end; v.done = true; T.open = nil; T.mine = nil
+  for i = #T.live, 1, -1 do if T.live[i] == v then table.remove(T.live, i) end end; if v.k then T.open = T.live[1] end
   local o = T.order(v); local tie = o[2] and total(o[1]) == total(o[2]) and o[1].sr == o[2].sr
-  if tie then v.tied = {}; for _, x in ipairs(o) do if total(x) == total(o[1]) and x.sr == o[1].sr then v.tied[x.n] = true end end end
+  if tie then v.tied = {}; for _, x in ipairs(o) do if total(x) == total(o[1]) and x.sr == o[1].sr then v.tied[x.n] = true end end; T.ties[v.id] = {who = v.tied, t = now()} end
   v.res, v.won = o, not tie and o[1] and o[1].n or nil; if rec then rec.open = rec.open or {}; rec.open[#rec.open + 1] = {t = v.t, i = v.id, n = v.name, by = v.by, res = o, w = v.won, tie = tie or nil, hidden = v.hidden, all = v.all, out = v.out} end
   T.note = tie and WARN .. "Tie: " .. o[1].n .. " and " .. o[2].n .. " (" .. total(o[1]) .. "). Roll again.|r" or v.won and GOOD .. v.won .. " wins|r " .. GRAY .. "with " .. rollText(o[1]) .. (o[1].sr and " (reserved it)" or "") .. "|r" or GRAY .. (not v.all and #T.reserved(v.id) > 0 and "Nobody who reserved it rolled. Now everybody may roll." or "Nobody rolled. It can be disenchanted.") .. "|r"
   say(v.name .. ": " .. T.note); T.last = v
   if not tie then for _, x in ipairs(o) do if x.n == whoami and x.sr then local p, how = T.after(rec, v.id, whoami, T.list()); T.mine = how == "won" and GRAY .. "You got it, so your points on it go back to 0.|r" or GOLD .. "You have +" .. p .. " on it for the next run.|r"; say(v.name .. ": " .. T.mine) end end end
+  v.note, v.mine = T.note, T.mine; T.award(v)
   T.paint(); C_Timer.After(8, function() if T.pop and not T.open and T.last == v then T.pop:Hide() end end); refresh()
+end
+T.live, T.ties = {}, {}
+function T.tieFor(v) local t = T.ties[v.id]; if t and now() - t.t < 120 then v.only = t.who end; T.ties[v.id] = nil end
+-- all drops at once (0.20.0). O;roll;number;how many;seconds;a or s;item ID;item name. a = everybody may roll, s = the people who reserved it
+function T.addRoll(rid, k, total, secs, all, id, name, by)
+  if not T.on() then return end; local b = T.batch
+  if not b or b.rid ~= rid then while T.live[1] do T.finish(T.live[1]) end; if T.open then T.finish(T.open) end; b = {rid = rid, list = {}, ends = GetTime() + secs, secs = secs, many = total > 1}; T.batch = b; T.pass, T.note, T.mine = nil, nil, nil end
+  if b.list[k] then return b.list[k] end
+  local v = {rid = rid, k = k, lo = b.many and k * 100 or 0, many = b.many, id = id, name = name, by = by, t = now(), ends = b.ends, secs = b.secs, got = {}, passes = {}, all = all or nil}; T.tieFor(v)
+  b.list[k] = v; T.live[#T.live + 1] = v; T.open = T.live[1]; T.paint(); C_Timer.After(math.max(1, b.ends - GetTime()) + 2, function() T.finish(v) end); refresh(); return v
+end
+function T.batchHeard(who, rest)
+  local rid, k, total, secs, all, id, name = rest:match("^(%d+);(%d+);(%d+);(%d+);([as]);(%d+);(.*)$"); k, total, secs = tonumber(k), tonumber(total), tonumber(secs)
+  if not rid or k < 1 or k > 10 or total > 10 or secs > 120 or not isOfficer(who) or not T.member(who) then return end
+  if not T.on() then local why = T.whyNot(); save("Roll window", "closed", why); say(WARN .. who .. " opened a roll for " .. name .. ", but it can't open here: " .. why .. ".|r"); return end
+  T.addRoll(rid, k, total, secs, all == "a", tonumber(id), name, who)
+end
+function T.passHeard(who, rest) local rid, k = rest:match("^(%d+);(%d+)$"); if not T.member(who) then return end; for _, v in ipairs(T.live) do if v.rid == rid and v.k == tonumber(k) then v.passes[who] = true; T.paint(); T.early(v); return end end end
+function T.passOn(v) if not v or v.done or v.got[whoami] then return end; T.pass = v; v.passed = true; if v.k then v.passes[whoami] = true; send(T.runChannel() or "PARTY", "F;" .. v.rid .. ";" .. v.k); T.paint(); T.early(v) end end
+function T.press(v) if v and not v.done and not v.got[whoami] and not v.pressed and T.may(v, whoami) then v.pressed = true; T.pressed = v; T.paint(); RandomRoll((v.lo or 0) + 1, (v.lo or 0) + 100) end end
+---------------------------------------------------------------- the winner gets the item
+-- Practice runs, only in the copy of the loot master (an officer), only items that were rolled for and only to the winner of that roll.
+T.owed = {}
+function T.award(v)
+  if not v.won or db.map.nogive or not isOfficer(whoami) or T.lootMaster() ~= true or not T.on() then return end
+  local from; for _, l in ipairs(T.window or {}) do if l.i:match("item:(%d+)") == tostring(v.id) then from = from or l.from end end
+  T.owed[#T.owed + 1] = {id = v.id, name = v.name, who = v.won, t = now(), tries = 0, from = v.from or from}; T.hand()
+end
+function T.stuck(x, why)
+  if x.told == why then return end; x.told = why; say(WARN .. x.name .. " goes to " .. x.who .. ", but " .. why .. "|r")
+  toasts[#toasts + 1] = {title = GOLD .. x.name .. " for " .. x.who .. "|r", text = GRAY .. "It didn't go through yet.\nClick here to try again.|r", lines = 2, time = 15, click = function() x.tries, x.told = 0, nil; T.hand() end}; T.toast()
+end
+function T.hand()
+  if T.giving or not GiveMasterLoot or not GetMasterLootCandidate then return end
+  for i = #T.owed, 1, -1 do if now() - T.owed[i].t > 1800 then table.remove(T.owed, i) end end
+  for _, x in ipairs(T.owed) do if x.tries < 3 then
+    local slot; for i = 1, GetNumLootItems() or 0 do local link = GetLootSlotLink(i); local ok, g = pcall(function() return (GetLootSourceInfo(i)) end); local same = not x.from or not ok or isSecret(g) or type(g) ~= "string" or g == x.from      -- the same body, not the same item from a later one
+      if not slot and same and not isSecret(link) and type(link) == "string" and link:match("item:(%d+)") == tostring(x.id) then slot = i end end
+    if slot then
+      local to, some; for i = 1, 40 do local ok, a, b = pcall(GetMasterLootCandidate, slot, i); local n = ok and short(a, b); if n then some = true; if n == x.who or T.member(n) == x.who then to = i; break end end end
+      if to then
+        x.tries = x.tries + 1; T.giving = {x = x, slot = slot}; local mine = T.giving; local ok, err = pcall(GiveMasterLoot, slot, to); save("Give to the winner", ok and "ok" or "blocked", clean(err))
+        C_Timer.After(4, function() if T.giving == mine then T.giving = nil; if x.tries >= 2 then x.tries = 3; T.stuck(x, "the game didn't let it through. Full bags, too far away, or they already have it.") end; T.hand() end end); return
+      elseif some then T.stuck(x, "they are too far away or can't get loot from this one.")
+      elseif not x.list then x.list = true; if LootSlot then pcall(LootSlot, slot) end; C_Timer.After(0.7, function() if MasterLooterFrame and MasterLooterFrame.Hide then pcall(MasterLooterFrame.Hide, MasterLooterFrame) end; T.hand() end); return      -- the game fills the list of names when it is opened once
+      else x.list = nil; T.stuck(x, "the game doesn't show who can get it. Give it by hand.") end
+    elseif not x.wait then x.wait = true; say(GOLD .. x.name .. " goes to " .. x.who .. ".|r Open the loot again and it is handed over. If you already have it, trade it.") end
+  end end
+end
+function T.given(slot)                       -- LOOT_SLOT_CLEARED: it arrived
+  local g = T.giving; if not g or g.slot ~= slot then return end; T.giving = nil
+  for i, x in ipairs(T.owed) do if x == g.x then table.remove(T.owed, i); break end end; say(GOOD .. g.x.name .. " handed to " .. g.x.who .. ".|r"); C_Timer.After(0.3, T.hand)
 end
 function T.begin(rid, id, secs, name, by)
   if T.open or not T.on() then return end
   local v = {rid = rid, id = id, name = name, by = by, t = now(), ends = GetTime() + secs, secs = secs, got = {}, all = secs == 25 or nil}; 
-  if T.last and T.last.id == id and T.last.tied and now() - T.last.t < 180 then v.only = T.last.tied end      -- a tie: only those people roll again
+  T.tieFor(v)      -- a tie: only those people roll again
   T.manual(id); T.open, T.pass, T.note, T.mine = v, nil, nil, nil
   T.paint(); C_Timer.After(secs + 2, function() T.finish(v) end); refresh()          -- 2 extra seconds for slow connections
 end
@@ -1022,15 +1088,27 @@ function T.whyNot()
   if not rec or not dungeon then return "you are not inside the dungeon" end; if not T.list() then return "the soft reserve list isn't here yet" end
   for _, u in ipairs(T.others()) do if not T.inGuild(u) then return (short(UnitName(u)) or "somebody") .. " is not in the guild" end end; return "the group is too big or too small"
 end
--- the loot master (an officer) opened the loot: the rolls start by themselves, one item after the other.
--- First only the people who reserved it. Nobody rolled = open for everybody. The loot master still hands it out by hand.
+-- the loot master (an officer) opened the loot: the rolls start by themselves, all items at once when everybody here has 0.20.0, else one after the other.
+-- First only the people who reserved it. Nobody rolled = open for everybody. The winner gets it from the loot master's copy (T.hand).
 do local queue, started, running, driving = {}, {}, false, false
-function T.manual(id) if driving then return end; for i, x in ipairs(queue) do if x.id == id and not x.asked then table.remove(queue, i); return end end end
+function T.manual(id) if driving then return end; for i, x in ipairs(queue) do if x.id == id and not x.asked and not x.v then table.remove(queue, i); return end end end
 local function here(id) for _, n in ipairs(T.reserved(id)) do if T.member(n) then return true end end; return false end
 local function step()
   if not T.on() or db.map.noauto then queue, running = {}, false; return end
   if T.open then C_Timer.After(1, step); return end
   local x = queue[1]; if not x then running = false; return end
+  if x.v or (not x.asked and T.fast("0.20.0")) then          -- all at once
+    if x.v then local rest = {}
+      for _, y in ipairs(queue) do local v = y.v; y.v = nil
+        if not v then rest[#rest + 1] = y elseif v.tied and (y.ties or 0) < 3 then y.ties = (y.ties or 0) + 1; rest[#rest + 1] = y elseif not v.won and not v.tied and not v.all and #T.reserved(y.id) > 0 then y.all = true; rest[#rest + 1] = y end end
+      queue = rest; C_Timer.After(5, step); return end
+    local n, rid = math.min(6, #queue), tostring(math.random(100000, 999999)); local secs = 20 + 5 * (n - 1)
+    for k = 1, n do local y = queue[k]; if #T.reserved(y.id) > 0 and not here(y.id) then y.all = true end
+      local state, note = send(T.runChannel() or "PARTY", ("O;%s;%d;%d;%d;%s;%d;%s"):format(rid, k, n, secs, y.all and "a" or "s", y.id, y.name:sub(1, 60))); save("Open a roll", state, note)
+      if state ~= "ok" then break end; y.v = T.addRoll(rid, k, n, secs, y.all, y.id, y.name, whoami); if y.v then y.v.from = y.from end end
+    if queue[1] and not queue[1].v then x.tries = (x.tries or 0) + 1; if x.tries > 12 then queue, running = {}, false; say("couldn't start the rolls. Press Testing and click a drop."); return end end
+    C_Timer.After(queue[1].v and 2 or 5, step); return
+  end
   if x.asked then
     local v = T.last; x.asked = nil; x.ties = x.ties or 0
     if v and v.id == x.id and v.tied and x.ties < 3 then x.ties = x.ties + 1
@@ -1040,7 +1118,7 @@ local function step()
   end
   if #T.reserved(x.id) > 0 and not here(x.id) then x.all = true end      -- nobody who reserved it is in the group
   driving = true; local ok = T.ask(x.id, x.name, x.all, true); driving = false
-  if ok then x.asked = true; C_Timer.After(2, step) else x.tries = (x.tries or 0) + 1; if x.tries > 12 then table.remove(queue, 1); say("couldn't start the roll for " .. x.name .. ". Press Testing and click it.") end; C_Timer.After(5, step) end
+  if ok then x.asked = true; if T.open then T.open.from = x.from end; C_Timer.After(2, step) else x.tries = (x.tries or 0) + 1; if x.tries > 12 then table.remove(queue, 1); say("couldn't start the roll for " .. x.name .. ". Press Testing and click it.") end; C_Timer.After(5, step) end
 end
 function T.auto(cand)
   if db.map.noauto or not T.on() or not isOfficer(whoami) then return false end
@@ -1049,9 +1127,9 @@ function T.auto(cand)
   for _, l in ipairs(T.window) do local id, name = l.i:match("item:(%d+).-%[(.-)%]"); id = tonumber(id); local ok, q = pcall(C_Item.GetItemQualityByID, id)
     if id and (#T.reserved(id) > 0 or not ok or isSecret(q) or not q or q >= 3) then
       local key = (l.from or "b" .. #rec.bosses) .. ":" .. id; count[key] = (count[key] or 0) + 1
-      if count[key] > (started[key] or 0) then started[key] = count[key]; queue[#queue + 1] = {id = id, name = name}; new = new + 1 end
+      if count[key] > (started[key] or 0) then started[key] = count[key]; queue[#queue + 1] = {id = id, name = name, from = l.from}; new = new + 1 end
     end end
-  if new > 0 then say(GOOD .. new .. (new == 1 and " drop|r" or " drops|r") .. ". The rolls start by themselves, reserves first. You hand out the items.") end
+  if new > 0 then say(GOOD .. new .. (new == 1 and " drop|r" or " drops|r") .. ". The rolls start by themselves, reserves first." .. (db.map.nogive and " You hand out the items." or " Keep the loot open, the winners get their items by themselves.")) end
   if #queue > 0 and not running then running = true; C_Timer.After(2, step) end; return true
 end end
 function T.ask(id, name, all, auto)                -- an officer clicked a drop. all = everybody may roll, also without a reserve
@@ -1116,7 +1194,7 @@ local EVENTS = {
   CHAT_MSG_LOOT = {"loot text", "who"},
   CHAT_MSG_SYSTEM = {"system text (rolls)"},
   ENCOUNTER_LOOT_RECEIVED = {"boss ID", "item ID", "item link", "amount", "who", "class"},
-  LOOT_OPENED = {}, LOOT_READY = {}, START_LOOT_ROLL = {"roll ID", "time"}, LOOT_HISTORY_UPDATE_DROP = {"boss ID", "drop ID"}, LOOT_HISTORY_UPDATE_ENCOUNTER = {"boss ID"},
+  LOOT_OPENED = {}, LOOT_READY = {}, LOOT_SLOT_CLEARED = {"slot"}, START_LOOT_ROLL = {"roll ID", "time"}, LOOT_HISTORY_UPDATE_DROP = {"boss ID", "drop ID"}, LOOT_HISTORY_UPDATE_ENCOUNTER = {"boss ID"},
   GROUP_ROSTER_UPDATE = {}, READY_CHECK = {"who asked", "time"}, READY_CHECK_CONFIRM = {"unit", "ready"},
   PLAYER_DEAD = {}, TRADE_SHOW = {}, TRADE_ACCEPT_UPDATE = {"me", "them"}, INSPECT_READY = {"unit"}, CHAT_MSG_ADDON = {"prefix", "data", "channel", "who"},
 }
@@ -1130,7 +1208,9 @@ function after.CHAT_MSG_SYSTEM(text)
   T.rolled(text)
   if isSecret(text) then save("/roll results", "hidden") elseif text:find("%(%d+%-%d+%)") then save("/roll results", "ok") end
 end
+function after.LOOT_SLOT_CLEARED(slot) if not isSecret(slot) then T.given(slot) end end
 function after.LOOT_OPENED()
+  if T.on() then C_Timer.After(0.5, T.hand) end
   T.loot()
   local n = GetNumLootItems(); if isSecret(n) then save("Items in the loot window", "hidden"); return end
   if n == 0 then return end
@@ -1416,14 +1496,15 @@ end
 -- the small window everybody gets when a roll is open
 function T.paint()
   local v = T.open or T.last; if not v then return end; local p = T.pop
+  if v.many then if p then p:Hide() end; return T.paintAll() elseif T.multi then T.multi:Hide() end
   if not p then
     p = CreateFrame("Frame", "UncappedAddonRoll", UIParent); T.pop = p; p:SetSize(360, 150); p:SetPoint("TOP", 0, -140); p:SetFrameStrata("HIGH"); p:SetMovable(true); p:SetClampedToScreen(true); p:EnableMouse(true); p:RegisterForDrag("LeftButton"); p:SetScript("OnDragStart", p.StartMoving); p:SetScript("OnDragStop", p.StopMovingOrSizing)
     local K = T.look; p.card = K.card(p); p.icon = p:CreateTexture(nil, "ARTWORK"); p.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92); K.put(p.icon, p, 16, 16, 44, 44)
     p.name, p.line, p.more, p.left = K.text(p, "Bold", 15), K.text(p, "Regular", 12), K.text(p, "Regular", 12), K.text(p, "SemiBold", 12, "RIGHT")
     K.put(p.name, p, 72, 16, 234, 19); K.put(p.left, p, 306, 18, 38, 15); p.line:SetPoint("TOPLEFT", 72, -38); p.line:SetWidth(272); p.line:SetWordWrap(true); p.line:SetSpacing(2); K.put(p.more, p, 72, 56, 272, 16)
     p.track, p.bar = K.rounded(p, "ARTWORK"), K.rounded(p, "OVERLAY"); p.track.color({0.2, 0.18, 0.28}); p.bar.color({0.639, 0.208, 0.933})
-    p.roll = K.big(p, "Roll", {0.557, 0.243, 0.898}, {1, 1, 1}, function() if T.open and not T.open.got[whoami] and not T.pressed then T.pressed = T.open; T.paint(); RandomRoll(1, 100) end end)
-    p.no = K.big(p, "Pass", {0.2, 0.18, 0.28}, {0.85, 0.82, 0.93}, function() if T.open then T.pass = T.open; T.pop:Hide() end end)
+    p.roll = K.big(p, "Roll", {0.557, 0.243, 0.898}, {1, 1, 1}, function() T.press(T.open) end)
+    p.no = K.big(p, "Pass", {0.2, 0.18, 0.28}, {0.85, 0.82, 0.93}, function() local v = T.open; if v then T.pass = v; T.passOn(v); T.pop:Hide() end end)
     p:SetScript("OnEnter", function(self) local id = (T.open or T.last or {}).id; if id then GameTooltip:SetOwner(self, "ANCHOR_CURSOR"); GameTooltip:SetHyperlink("item:" .. id); GameTooltip:Show() end end); p:SetScript("OnLeave", function() GameTooltip:Hide() end)
     p:SetScript("OnUpdate", function(self) local o = T.open; if o then local t = math.max(0, o.ends - GetTime()); self.bar.set(16, 78, math.max(4, 328 * t / o.secs), 4, 2); self.left:SetText((t < 5.5 and WARN or GRAY) .. math.ceil(t - 0.05) .. " s|r") end end)
   end
@@ -1436,6 +1517,38 @@ function T.paint()
   if on then p.track.set(16, 78, 328, 4, 2); p.bar.set(16, 78, math.max(4, 328 * math.max(0, v.ends - GetTime()) / v.secs), 4, 2); p.left:SetText(GRAY .. math.ceil(math.max(0, v.ends - GetTime() - 0.05)) .. " s|r") end
   local h = can and 144 or on and 98 or 82; p:SetHeight(h); p.card(360, h)
   if T.pass ~= v or not T.open then p:Show() end
+end
+-- several drops at once: one line per drop, yours on top
+function T.paintAll()
+  local b, f, K = T.batch, T.multi, T.look; if not b then return end
+  if not f then
+    f = CreateFrame("Frame", "UncappedAddonRolls", UIParent); T.multi = f; f:SetSize(430, 200); f:SetPoint("TOP", 0, -120); f:SetFrameStrata("HIGH"); f:SetMovable(true); f:SetClampedToScreen(true); f:EnableMouse(true); f:RegisterForDrag("LeftButton"); f:SetScript("OnDragStart", f.StartMoving); f:SetScript("OnDragStop", f.StopMovingOrSizing)
+    f.card = K.card(f); f.title, f.left = K.text(f, "Bold", 16), K.text(f, "SemiBold", 12, "RIGHT"); K.put(f.title, f, 18, 14, 250, 20); K.put(f.left, f, 310, 17, 72, 15); f.track, f.bar = K.rounded(f, "ARTWORK"), K.rounded(f, "OVERLAY"); f.track.color({0.2, 0.18, 0.28}); f.bar.color({0.639, 0.208, 0.933})
+    f.x = CreateFrame("Button", nil, f); f.x:SetSize(22, 22); f.x:SetPoint("TOPLEFT", 394, -12); f.x.t = K.text(f.x, "Regular", 17, "CENTER"); f.x.t:SetPoint("CENTER"); f.x.t:SetText(GRAY .. "×|r"); f.x:SetScript("OnClick", function() f.gone = T.batch; f:Hide() end)
+    f:SetScript("OnUpdate", function(self) local o = T.batch; if o and T.live[1] then local t = math.max(0, o.ends - GetTime()); self.bar.set(18, 42, math.max(4, 394 * t / o.secs), 4, 2); self.left:SetText((t < 5.5 and WARN or GRAY) .. math.ceil(t - 0.05) .. " s|r") end end); f.rows = {}
+  end
+  local list = {}; for k = 1, 10 do if b.list[k] then list[#list + 1] = b.list[k] end end; for _, v in ipairs(list) do v.can = T.may(v, whoami) end; table.sort(list, function(x, y) if x.can ~= y.can then return x.can end; return x.k < y.k end)
+  local open = 0; for _, v in ipairs(list) do if not v.done then open = open + 1 end end
+  f.title:SetText(#list .. (#list == 1 and " drop" or " drops")); f.left:SetText(open > 0 and GRAY .. math.ceil(math.max(0, b.ends - GetTime() - 0.05)) .. " s|r" or GOOD .. "done|r"); f.track.show(open > 0); f.bar.show(open > 0); if open > 0 then f.track.set(18, 42, 394, 4, 2); f.bar.set(18, 42, math.max(4, 394 * math.max(0, b.ends - GetTime()) / b.secs), 4, 2) end
+  for i = 1, math.max(#list, #f.rows) do local v, w = list[i], f.rows[i]
+    if v and not w then
+      w = CreateFrame("Frame", nil, f); f.rows[i] = w; w:SetSize(394, 50); w:SetPoint("TOPLEFT", 18, -(56 + (i - 1) * 56)); w:EnableMouse(true); w.bg = K.rounded(w); w.bg.set(0, 0, 394, 50, 10); w.bg.color({0.118, 0.102, 0.169})
+      w.icon = w:CreateTexture(nil, "ARTWORK"); w.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92); K.put(w.icon, w, 9, 9, 32, 32); w.name, w.sub, w.res = K.text(w, "SemiBold", 13), K.text(w, "Regular", 11), K.text(w, "Bold", 14, "RIGHT")
+      w.roll, w.no = K.button(w, 12.5, function() T.press(w.v) end), K.button(w, 12, function() T.passOn(w.v) end); w.roll.fn, w.no.fn = function() T.press(w.v) end, function() T.passOn(w.v) end; w.roll.label("Roll", 62, {0.557, 0.243, 0.898}, {1, 1, 1}); w.no.label("Pass", 52, {0.2, 0.18, 0.28}, {0.85, 0.82, 0.93}); w.roll:SetPoint("TOPLEFT", 264, -12); w.no:SetPoint("TOPLEFT", 332, -12)
+      w:SetScript("OnEnter", function(self) if self.v then GameTooltip:SetOwner(self, "ANCHOR_CURSOR"); GameTooltip:SetHyperlink("item:" .. self.v.id); GameTooltip:Show() end end); w:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    end
+    if w then w:SetShown(v ~= nil); w.v = v end
+    if v then
+      local ok, icon = pcall(function() return C_Item.GetItemIconByID(v.id) end); w.icon:SetTexture(ok and icon or 134400); w.name:SetText(K.item(v.id, v.name))
+      local o, sr, first, mine = T.order(v), T.reserved(v.id), {}, false; for j, n in ipairs(sr) do mine = mine or n == whoami; if j <= 3 then first[j] = n:match("^%S+") end end; local names = table.concat(first, ", ") .. (#sr > 3 and " +" .. #sr - 3 or ""); local pts = mine and T.points(v.id, whoami) or 0
+      local btn = not v.done and v.can and not v.got[whoami] and not v.pressed and not v.passed; w.roll:SetShown(btn); w.no:SetShown(btn); w.res:SetShown(not btn); K.put(w.name, w, 51, 9, btn and 205 or 235, 16); K.put(w.sub, w, 51, 27, btn and 205 or 235, 14); K.put(w.res, w, 290, 16, 92, 18)
+      w.res:SetText(v.done and (v.won == whoami and GOOD .. "You won|r" or v.won and WHITE .. v.won:match("^%S+") .. "|r" or v.tied and WARN .. "Tie|r" or GRAY .. "nobody|r") or v.got[whoami] and GOLD .. T.rollText({r = v.got[whoami]}) .. "|r" or v.passed and GRAY .. "passed|r" or "")
+      w.sub:SetText(v.done and (v.won and GRAY .. "with " .. T.rollText(o[1]) .. "|r" .. (v.mine and v.won ~= whoami and "  " .. GOLD .. "+" .. T.after(rec, v.id, whoami, T.list()) .. " for you next run|r" or "") or v.tied and GRAY .. "They roll again.|r" or GRAY .. (not v.all and #sr > 0 and "Next: open for everybody." or "Nobody rolled.") .. "|r")
+        or v.got[whoami] and GRAY .. "Best: " .. o[1].n .. " " .. T.rollText(o[1]) .. "|r" or v.only and (v.can and GOOD .. "Tie! Roll again.|r" or GRAY .. "Tie, they roll again.|r") or not v.can and GRAY .. "Reserved by " .. names .. "|r" or mine and GOOD .. "You reserved this" .. (pts > 0 and ", +" .. pts or "") .. "|r" or GRAY .. (v.all and #sr > 0 and "Open for everybody now" or "Nobody reserved this") .. "|r")
+    end
+  end
+  local h = 56 + #list * 56 + 10; f:SetHeight(h); f.card(430, h); if f.gone ~= b then f:Show() end
+  if open == 0 then C_Timer.After(12, function() if T.batch == b and not T.live[1] then f:Hide() end end) end
 end
 function BUILD.eat()
   local out, all = {}, isOfficer(whoami)

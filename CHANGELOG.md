@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.20.0 (test version), Dec 27, 2026
+- Practice runs: all drops of a boss are rolled at the same time, in one window. Everybody in the group needs 0.20.0 for that, else it is one after the other like before.
+- Practice runs: the winner gets the item by itself while the loot master has the loot open. Can be switched off on the Testing page.
+- A roll ends as soon as everybody who may roll has rolled or passed.
+
 ## 0.19.2 (test version), Dec 27, 2026
 - New look for the roll window and the small pop-ups: same clean style as the window, bigger Roll and Pass buttons, a countdown.
 - Practice runs: officers get a reminder when loot is not on Master Looter yet.
