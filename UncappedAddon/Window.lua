@@ -325,13 +325,14 @@ local srPage = table3("sr", "Soft reserves", {{"Item", w = 270}, {"BiS goes firs
 local eatPage = table3("eat", "Flasks and food", {{"Raider", w = 180}, {"Flask", w = 180}, {"Food", w = 80}, {"Elixirs", w = 318}})
 local rollPage = table3("roll", "Rolls", {{"Item", w = 270}, {"Reserved by", w = 200}, {"Rolls", w = 288}})
 -- bosses and their loot: what is BiS for you, what you have, who reserved it
+local GEM = "|TInterface\\TargetingFrame\\UI-RaidTargetingIcon_3:13:13:0:0|t "      -- Strong. The star is BiS
 local STAR, BOLT = "|TInterface\\TargetingFrame\\UI-RaidTargetingIcon_1:13:13:0:0|t ", " |T" .. PATH .. "icon.tga:12:12:0:0|t"
 local function reserved(raid, id) local l = T.current(); return l and T.sameRaid(l.raid, raid) and l.sr[id] or {} end
 function P.boss(raid, o)
   local rows, me = {}, C.me(); local b = T.bis()
   for _, id in ipairs(o.ids) do local t, have = T.forMe(id); local x, sr, by, mineSR = T.entry(id) or {s = {}}, reserved(raid, id), {}, false; for s, k in pairs(x.s) do if k == "b" then by[#by + 1] = s end end; table.sort(by); for _, n in ipairs(sr) do mineSR = mineSR or n == me end
     local n = T.name(id); if not n then pcall(C_Item.RequestLoadItemDataByID, id) end; local slot = T.slot(id); local first = {}; for i, w in ipairs(sr) do first[i] = i <= 3 and w:match("^%S+") or nil end
-    local mark = t == "b" and STAR .. GOLD .. "BiS for you|r" or t == "s" and ACCENT .. "Strong for you|r" or ""; local note = have and GOOD .. "you have it|r" or mineSR and GOOD .. "you reserved it|r" or ""
+    local mark = t == "b" and STAR .. GOLD .. "BiS for you|r" or t == "s" and GEM .. ACCENT .. "Strong for you|r" or ""; local note = have and GOOD .. "you have it|r" or mineSR and GOOD .. "you reserved it|r" or ""
     local more = #sr > 0 and "SR: " .. table.concat(first, ", ") .. (#sr > 3 and " +" .. #sr - 3 or "") or #by > 0 and "BiS: " .. table.concat(by, ", ", 1, math.min(#by, 3)) .. (#by > 3 and " +" .. #by - 3 or "") or ""
     rows[#rows + 1] = {o = (t == "b" and 0 or t == "s" and 1 or #by > 0 and 2 or 3) + (have and 0.5 or 0), n = n or "zz", name = (n and item(id, n) or GRAY .. "loading item " .. id .. "|r"), icon = T.itemIcon(id), sub = (slot ~= "" and slot .. (more ~= "" and "  ·  " or "") or "") .. more, r = mark ~= "" and mark or note, rsub = mark ~= "" and note or "", link = "item:" .. id, wide = 130,
       cells = {"|T" .. T.itemIcon(id) .. ":14:14:0:0:64:64:5:59:5:59|t " .. (n and item(id, n) or GRAY .. "item " .. id .. "|r"), GRAY .. slot .. "|r", GRAY .. more .. "|r", mark ~= "" and mark or note}} end
@@ -342,13 +343,13 @@ function P.bosses(raid)
   local rows, all, own = {}, 0, 0; local run, dungeon = C.rec(); run = run and not dungeon and T.sameRaid(run.raid, raid) and run or nil
   for _, o in ipairs(T.journal(raid)) do local n, have, strong = T.countBis(o.ids); all, own = all + n, own + have; local down = false; for _, k in ipairs(run and run.bosses or {}) do if k.ok and T.sameBoss(o.n, k.name) then down = true end end
     local sr = 0; for _, id in ipairs(o.ids) do for _, w in ipairs(reserved(raid, id)) do if w == C.me() then sr = sr + 1 end end end
-    local left = n - have; local bis = left > 0 and STAR .. GOLD .. left .. " BiS|r" or n > 0 and GOOD .. "you have it|r" or ""; local sub = (strong > 0 and strong .. " Strong for you" or #o.ids .. " drops") .. (sr > 0 and ", " .. sr .. " reserved by you" or "")
-    rows[#rows + 1] = {name = o.n, sub = sub, r = bis, rsub = down and GOOD .. "down|r" or "", cells = {WHITE .. o.n .. "|r", GRAY .. sub .. "|r", bis, down and GOOD .. "down|r" or ""}, click = function() U.open(function() return P.boss(raid, o) end) end} end
-  return {{t = "hero", title = raid, sub = all > 0 and "You still need " .. all - own .. " of your " .. all .. " BiS items from here" or "Your main spec is not on the BiS list yet"}, {t = "list", cols = {{"Boss", w = 270}, {"", w = 248}, {"For you", w = 140, right = true}, {"", w = 100, right = true}}, rows = rows}}
+    local left = n - have; local bis = left > 0 and STAR .. GOLD .. left .. " BiS|r" or n > 0 and GOOD .. "you have it|r" or ""; local good = strong > 0 and GEM .. ACCENT .. strong .. " Strong|r" or ""; local sub = (down and GOOD .. "down|r, " or "") .. #o.ids .. (#o.ids == 1 and " drop" or " drops") .. (sr > 0 and ", " .. sr .. " reserved by you" or "")
+    rows[#rows + 1] = {name = o.n, sub = sub, r = bis ~= "" and bis or good, rsub = bis ~= "" and good or "", cells = {WHITE .. o.n .. "|r", GRAY .. sub .. "|r", bis, good}, click = function() U.open(function() return P.boss(raid, o) end) end} end
+  return {{t = "hero", title = raid, sub = all > 0 and "You still need " .. all - own .. " of your " .. all .. " BiS items from here" or "Your main spec is not on the BiS list yet"}, {t = "list", cols = {{"Boss", w = 270}, {"", w = 228}, {"BiS for you", w = 140, right = true}, {"Strong", w = 120, right = true}}, rows = rows}}
 end
 local function bossList(only)
-  local rows = {}; for _, raid in ipairs(T.RAIDS) do if not only or T.sameRaid(only, raid) then local j = T.journal(raid); if #j > 0 then local n, own = 0, 0; for _, o in ipairs(j) do local a, b = T.countBis(o.ids); n, own = n + a, own + b end
-    local left = n - own; local r = left > 0 and STAR .. GOLD .. left .. " BiS left|r" or n > 0 and GOOD .. "all done|r" or ""; rows[#rows + 1] = {name = raid, sub = "Bosses and loot", r = r, cells = {WHITE .. raid .. "|r", GRAY .. "bosses and loot|r", r}, click = function() U.open(function() return P.bosses(raid) end) end} end end end
+  local rows = {}; for _, raid in ipairs(T.RAIDS) do if not only or T.sameRaid(only, raid) then local j = T.journal(raid); if #j > 0 then local n, own, strong = 0, 0, 0; for _, o in ipairs(j) do local a, b, c = T.countBis(o.ids); n, own, strong = n + a, own + b, strong + c end; local good = strong > 0 and GEM .. ACCENT .. strong .. " Strong|r" or ""
+    local left = n - own; local r = left > 0 and STAR .. GOLD .. left .. " BiS left|r" or n > 0 and GOOD .. "all done|r" or ""; rows[#rows + 1] = {name = raid, sub = "Bosses and loot", r = r ~= "" and r or good, rsub = r ~= "" and good or "", cells = {WHITE .. raid .. "|r", good ~= "" and good or GRAY .. "bosses and loot|r", r}, click = function() U.open(function() return P.bosses(raid) end) end} end end end
   return #rows > 0 and {t = "list", title = "Bosses and your BiS", cols = {{"Bosses and your BiS", w = 330}, {"", w = 228}, {"", w = 200, right = true}}, rows = rows} or nil
 end
 -- the other raids tonight, a few seconds after every pull

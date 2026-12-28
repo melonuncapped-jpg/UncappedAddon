@@ -220,7 +220,7 @@ end
 local function short3(l, max) local o = {}; for i, n in ipairs(l) do if i <= max then o[i] = n == C.me() and GOOD .. "you|r" or WHITE .. (n:match("^%S+") or n) .. "|r" end end; return table.concat(o, ", ") .. (#l > max and GRAY .. " +" .. #l - max .. "|r" or "") end
 local function forWhom(w, max)
   if #w.b > 0 then return GOLD .. "BiS: |r" .. short3(w.b, max) end; if #w.s > 0 then return ACCENT .. "Strong: |r" .. short3(w.s, max) end
-  return GRAY .. (#w.w > 0 and "Everyone with it as BiS has it" or "Nobody's BiS here" .. (w.q > 0 and ", " .. w.q .. " without a spec" or "")) .. "|r"
+  return GRAY .. (#w.w > 0 and "Everyone with it as BiS has it" or "Nobody's BiS or Strong here" .. (w.q > 0 and ", " .. w.q .. " without a spec" or "")) .. "|r"
 end
 -- everybody on uncapped.win with this item on their list: spec -> names, and who wears it already
 function T.wantedBy(id)

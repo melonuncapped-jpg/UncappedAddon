@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.24.2 (test version), Dec 27, 2026
+- Strong items are marked with a purple gem on the raid, boss and drop lists, next to the star for BiS.
+- "Down" shows on every boss you killed tonight. Before, only on bosses with BiS for you.
+
 ## 0.24.1 (test version), Dec 27, 2026
 - Search an item and click it: which specs it is BiS and Strong for, and who in the raid roster that is. People who wear it already say "has it".
 - An empty BiS list from an older version is thrown away, and the search says that the list is missing.
