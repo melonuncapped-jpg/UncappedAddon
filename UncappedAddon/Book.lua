@@ -46,7 +46,10 @@ function T.jobsOf(n)
   return o
 end
 local SPEC = {Protection = "Prot", Discipline = "Disc", Restoration = "Resto", Marksmanship = "MM", ["Beast Mastery"] = "BM", Assassination = "Assa", Retribution = "Ret", Destruction = "Destro", Affliction = "Affli", Demonology = "Demo", Enhancement = "Enh", Elemental = "Ele"}
-function T.specOf(n) local b = T.bis(); local full = b and b.who[n]; if full then local s = full:match("^(.*) %a+$") or full; return SPEC[s] or s, full end; local c = n == C.me() and C.unpackCard(C.myCard()) or C.db().mates[n]; if c and c.sp then return SPEC[c.sp] or c.sp end end
+function T.specOf(n) local b = T.bis(); local full = b and b.who[n]; if full then local s = full:match("^(.*) %a+$") or full; return SPEC[s] or s, full end; local c = n == C.me() and C.unpackCard(C.myCard()) or C.db().mates[n]; if n == C.me() then local own = (C.db().map.spec or {})[n]; if own then local s = own:match("^(.*) %a+$") or own; return SPEC[s] or s, own end end; if c and c.sp then return SPEC[c.sp] or c.sp end end
+-- the specs of your class on the BiS list, and is this character on the raid roster (then the site knows the spec)
+function T.mySpecs() local _, c = UnitClass("player"); local o = {}; if type(c) ~= "string" or C.isSecret(c) then return o end; c = " " .. c:sub(1, 1) .. c:sub(2):lower(); for _, s in ipairs((T.bis() or {}).specs or {}) do if s:sub(-#c) == c then o[#o + 1] = s end end; table.sort(o); return o end
+function T.onRoster() local b = T.bis(); return b and b.who[C.me()] ~= nil or false end
 
 ---------------------------------------------------------------- recipes
 -- db.recipes["Name/E"] = {t = minute it was read, r = skill, ids = "base 36 steps"}
