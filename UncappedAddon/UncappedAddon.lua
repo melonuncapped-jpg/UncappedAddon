@@ -1337,7 +1337,7 @@ local function icon(link) local id = tonumber(link:match("item:(%d+)")); local o
 -- search: an item, a boss, a raid or a raider, in every run this copy knows
 function T.find(q)
   q = q:lower(); local all, out, hits = {}, {{head = true, ACCENT .. "Found|r", GRAY .. "Who has it|r", GRAY .. "Boss|r", GRAY .. "Run|r"}}, 0; local function has(t) return t and t:lower():find(q, 1, true) ~= nil end
-  for key, x in pairs(db.site) do all[#all + 1] = unpackRaid(x) end; for key, x in pairs(db.shared) do if not db.site[key] and not ownRaid(key) then all[#all + 1] = unpackRaid(x) end end
+  for key, x in pairs(db.site) do all[#all + 1] = unpackRaid(x) end; for key, x in pairs(db.shared) do if not db.site[key] and not ownRaid(key) and not T.sameNight(x) then all[#all + 1] = unpackRaid(x) end end
   for _, r in ipairs(db.raids) do if not (r.lockout and db.site[raidKey(r.raid) .. r.lockout]) then all[#all + 1] = r end end; for _, r in ipairs(db.dungeons) do all[#all + 1] = r end
   table.sort(all, function(a, b) return a.start > b.start end)
   for _, r in ipairs(all) do

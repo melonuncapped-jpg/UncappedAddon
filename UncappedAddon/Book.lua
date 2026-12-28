@@ -162,7 +162,9 @@ local TIER = {b = "BiS", s = "Strong", p = "Pre-raid"}
 local RAIDS = {"Hyjal Summit", "Barrow Deeps", "Onyxia's Lair"}; T.RAIDS = RAIDS
 local ALIAS = {["Kathris the Haunted"] = "Kathris", ["Dreambound Cache"] = "Nythus the Dreambound", ["Not on Wowhead yet"] = "Boss not known yet", ["Barrow Deeps"] = "Boss not known yet", ["Boss not named yet"] = "Boss not known yet", ["Ravus and Darlissa"] = "Ravus"}
 local function bossName(n) n = n:gsub("%s*%b()", ""):gsub(" / .*$", ""):match("^%s*(.-)%s*$"); return ALIAS[n] or n end
-local function sameBoss(a, b) a, b = a:lower(), b:lower(); return a == b or a:find(b, 1, true) ~= nil or b:find(a, 1, true) ~= nil end; T.sameBoss = sameBoss
+-- the game calls the fight with Ravus and Darlissa "Torment of the Sayaad", the loot lists use their names
+local SAYAAD = {ravus = true, darlissa = true}
+local function sameBoss(a, b) a, b = a:lower(), b:lower(); if a:find("sayaad", 1, true) then a, b = b, a end; if b:find("sayaad", 1, true) then return SAYAAD[a:match("^%a+") or ""] or a:find("sayaad", 1, true) ~= nil end; return a == b or a:find(b, 1, true) ~= nil or b:find(a, 1, true) ~= nil end; T.sameBoss = sameBoss
 local journal
 function T.journal(raid)
   local b = T.bis(); if not b then return {} end; if not journal or journal.b ~= b then journal = {b = b} end; if journal[raid] then return journal[raid] end
@@ -410,11 +412,13 @@ function T.nudge()
 end
 
 ---------------------------------------------------------------- your runs, all of them, and this week's numbers
+-- somebody else's copy of a raid I was in myself, also while it is still running
+function T.sameNight(x) local me = C.me(); if not me or not x.text:find(me, 1, true) then return false end; for _, d in ipairs(C.db().raids) do if #d.bosses > 0 and T.sameRaid(d.raid, x.raid) and math.abs(d.start - x.start) < 4 * 3600 then return true end end; return false end
 function T.runs(raids)                       -- newest first: {r = full record or nil, raid, start, size, down, wipes, drops, deaths, len, from}
   local db, o, me = C.db(), {}, C.me()
   local function add(r) local wipes, drops = 0, T.dropsIn(r.loot); for _, b in ipairs(r.bosses) do drops = drops + T.dropsIn(b.loot); if not b.ok then wipes = wipes + 1 end end; o[#o + 1] = {r = r, raid = r.raid, start = r.start, size = r.size, down = C.downOf(r), wipes = wipes, drops = drops, deaths = r.deaths, len = #r.bosses > 0 and C.lengthOf(r) or 0, from = r.from, practice = r.practice, live = r == C.rec()} end
   if raids then for _, r in ipairs(db.raids) do local x = r.lockout and db.site[C.raidKey(r.raid) .. r.lockout]; add(r); if x then o[#o].site = C.unpackRaid(x); local w = o[#o].site; local n = #w.loot; for _, b in ipairs(w.bosses) do n = n + #b.loot end; o[#o].drops = n end end
-    for key, x in pairs(db.site) do if not C.ownRaid(key) then add(C.unpackRaid(x)) end end; for key, x in pairs(db.shared) do if not C.ownRaid(key) and not db.site[key] then add(C.unpackRaid(x)) end end
+    for key, x in pairs(db.site) do if not C.ownRaid(key) then add(C.unpackRaid(x)) end end; for key, x in pairs(db.shared) do if not C.ownRaid(key) and not db.site[key] and not T.sameNight(x) then add(C.unpackRaid(x)) end end
   else for _, r in ipairs(db.dungeons) do if not r.me or r.me == me then add(r) end end end
   for _, h in ipairs(db.hist) do if (h.isRaid or false) == (raids or false) and (raids or not h.me or h.me == me) then o[#o + 1] = h end end
   table.sort(o, function(a, b) return a.start > b.start end); return o

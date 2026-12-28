@@ -3,6 +3,8 @@
 ## 0.24.3 (test version), Dec 27, 2026
 - Raiding right now: a kill your copy missed (reload, or your own boss fight) is filled in after the next pull. The raid needs one person with this version.
 - The number of bosses comes from the game's raid lockout.
+- Somebody else's copy of a raid you are in yourself isn't listed twice anymore.
+- Ravus and Darlissa show as down after the kill. The game calls that fight Torment of the Sayaad.
 
 ## 0.24.2 (test version), Dec 27, 2026
 - Strong items are marked with a purple gem on the raid, boss and drop lists, next to the star for BiS.
