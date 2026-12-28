@@ -280,7 +280,10 @@ C_Timer.After(100, function() pcall(T.linkReminder) end)
 -- O;=A;made = "is there a newer one than this?" · O;=P;made;piece;how many;text
 local nextRead, nextParts, nextGave = nil, {}, -999
 local CLASS = {[0] = "WARRIOR", "PALADIN", "HUNTER", "ROGUE", "PRIEST", "SHAMAN", "MAGE", "WARLOCK", "DRUID"}
-T.ROLE = {T = "Tank", H = "Healer", M = "Melee", R = "Ranged"}
+T.ROLE = {T = "Tank", H = "Healer", M = "Melee", R = "Ranged", X = "DPS"}
+-- the sign-up only says "DPS". Melee or ranged comes from the spec on uncapped.win, else from the class, else we don't know
+local MELEE = {["Arms Warrior"] = 1, ["Fury Warrior"] = 1, ["Assassination Rogue"] = 1, ["Combat Rogue"] = 1, ["Subtlety Rogue"] = 1, ["Retribution Paladin"] = 1, ["Enhancement Shaman"] = 1, ["Feral DPS Druid"] = 1, ["Feral Tank Druid"] = 1, ["Survival Hunter"] = 1}
+local function dps(p) local b = T.bis(); local full = b and b.who[p.n]; if full and MELEE[full] then return "M" end; local c = full and full:match("(%a+)$"):upper() or p.c; if type(c) ~= "string" then return "X" end; c = c:upper(); return (c == "WARRIOR" or c == "ROGUE" or c == "PALADIN") and "M" or "R" end
 local function readNext(text)
   local body, sum = text:match("^(UNN1~.*)~(%d+)$"); if not body or C.checksum(body) ~= tonumber(sum) then return nil end
   local made, list = body:match("^UNN1~(%d+)~(.*)$"); if not made then return nil end; local o = {made = tonumber(made), text = text, raids = {}}
@@ -291,6 +294,7 @@ local function readNext(text)
 end
 function T.nextRaids()
   local db = C.db(); if not db or not db.next then return {}, nil end; if not nextRead or nextRead.text ~= db.next.text then nextRead = readNext(db.next.text) end
+  local b = T.bis(); if nextRead and nextRead.by ~= (b or 0) then nextRead.by = b or 0; for _, r in ipairs(nextRead.raids) do for _, p in ipairs(r.who) do if p.r ~= "T" and p.r ~= "H" then p.r = dps(p) end end end end
   local o = {}; for _, r in ipairs(nextRead and nextRead.raids or {}) do if r.pull > now() - 3 * 3600 then o[#o + 1] = r end end; return o, nextRead and nextRead.made
 end
 function T.mySpot(r) for _, p in ipairs(r.who) do if p.n == C.me() then return p end end end

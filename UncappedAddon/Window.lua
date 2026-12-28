@@ -138,8 +138,9 @@ paint.ts, paint.ths = paint.tr, paint.th
 -- the columns of a table, as wide as the page is
 local function fit(cols, w) local sum, o, x = 0, {}, 0; for _, c in ipairs(cols) do sum = sum + c.w end; for i, c in ipairs(cols) do local cw = i == #cols and w - x or math.floor(c.w * w / sum); if c[1] == "" and c.w <= 24 and i == 1 then cw = c.w end; o[i] = {c[1], w = cw, right = c.right}; x = x + cw end; return o end
 local function tiles(p, x, y, w) local n = #p.nums; local per = n > 4 and 4 or n; local tw = math.floor((w - (per - 1) * 8) / per); for i, d in ipairs(p.nums) do local c, l = (i - 1) % per, math.floor((i - 1) / per); add("tile", x + c * (tw + 8), y + l * 54, tw, 46, d) end; return y + math.ceil(n / per) * 54 end
-local function grid(p, x, y, w) local n, most = #p.groups, 1; for _, g in ipairs(p.groups) do most = math.max(most, #g.rows) end; local gw, h = math.floor((w - (n - 1) * 8) / n), 34 + most * 18
-  for i, g in ipairs(p.groups) do local gx = x + (i - 1) * (gw + 8); add("gbg", gx, y, gw, h, {title = g.title}); for k, d in ipairs(g.rows) do add("gn", gx, y + 26 + (k - 1) * 18, gw, 18, d) end end; return y + h + 8 end
+local function grid(p, x, y, w) local all = #p.groups; local per = math.min(4, all); local gw = math.floor((w - (per - 1) * 8) / per)        -- four next to each other, the rest below
+  for from = 1, all, per do local most = 1; for i = from, math.min(all, from + per - 1) do most = math.max(most, #p.groups[i].rows) end; local h = 34 + most * 18
+    for i = from, math.min(all, from + per - 1) do local g, gx = p.groups[i], x + (i - from) * (gw + 8); add("gbg", gx, y, gw, h, {title = g.title}); for k, d in ipairs(g.rows) do add("gn", gx, y + 26 + (k - 1) * 18, gw, 18, d) end end; y = y + h + 8 end; return y end
 local function pickCol(p) return p.key and function(i) local s = sort[p.key]; sort[p.key] = s and s[1] == i and {i, not s[2]} or {i, p.cols[i].right or false}; U.draw() end end
 local function drawSimple(parts, X, w, y)
   for _, p in ipairs(parts) do
@@ -424,9 +425,9 @@ local function readyRows()
 end
 local function raidParts(r)
   local g, me, left = T.roster(), T.mySpot(r), T.inTime(r.pull); local want = wants(r.raid ~= "" and r.raid or r.title)
-  local groups, on, all = {}, 0, 0; for _, k in ipairs({"T", "H", "M", "R", "B"}) do local rows = {}; for _, p in ipairs(r.who) do if (k == "B") == (p.s == "b") and (k == "B" or p.r == k) then
+  local groups, on, all = {}, 0, 0; for _, k in ipairs({"T", "H", "M", "R", "X", "B"}) do local rows = {}; for _, p in ipairs(r.who) do if (k == "B") == (p.s == "b") and (k == "B" or p.r == k) then
       local x = g[p.n]; local here = p.n == C.me() or x and x.on; all = all + 1; if here then on = on + 1 end; rows[#rows + 1] = {name = C.classed(p.n, x and x.c or p.c) .. (p.s == "l" and GRAY .. " late|r" or p.s == "t" and GRAY .. " maybe|r" or ""), on = here, me = p.n == C.me(), click = x and function() U.open(function() return P.person(p.n) end) end or nil} end end
-    if #rows > 0 then groups[#groups + 1] = {title = ({T = "Tanks", H = "Healers", M = "Melee", R = "Ranged", B = "Bench"})[k] .. "  " .. #rows, rows = rows} end end
+    if #rows > 0 then groups[#groups + 1] = {title = ({T = "Tanks", H = "Healers", M = "Melee", R = "Ranged", X = "DPS, class not known", B = "Bench"})[k] .. "  " .. #rows, rows = rows} end end
   local parts = {{t = "hero", title = r.title, sub = T.raidDay(r.pull) .. (r.raid ~= "" and r.raid ~= r.title and ", " .. r.raid or "") .. (r.lead ~= "" and ", led by " .. r.lead or "")},
     {t = "nums", nums = {{me and GOOD .. T.ROLE[me.r] .. (me.s == "l" and ", late" or me.s == "t" and ", maybe" or me.s == "b" and ", bench" or "") .. "|r" or GRAY .. "not signed up|r", "You"}, {r.n .. (r.size > 0 and " of " .. r.size or ""), "Signed up"}, {tostring(on), "Online now"}, {left ~= "" and left:gsub("^in ", "") or date("%a, %b %d", r.pull), left == "running" and "Raid" or "Starts"}}}}
   if #groups > 0 then parts[#parts + 1] = {t = "grid", groups = groups} else parts[#parts + 1] = {t = "note", h = 30, note = "Nobody signed up yet."} end
