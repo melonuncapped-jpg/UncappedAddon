@@ -315,7 +315,7 @@ function T.awayKill(who, leader, size, name, len, pull, ids)
 end
 function T.awayHeard(who, rest)
   local raid, size, leader, down, wipes, name, ok, pull, len = rest:match("^=R;([^;]*);(%d+);([^;]*);(%d+);(%d+);([^;]*);([01]);(%d+);(%d+)$"); if not raid then return end
-  T.saidProgress = T.saidProgress or {}; if T.member(who) then T.saidProgress[name .. ok .. pull] = GetTime(); return end
+  T.saidProgress = T.saidProgress or {}; if T.member(who) then T.saidProgress[name .. ok .. pull] = GetTime(); T.heardProgress = GetTime(); return end
   local x = away(leader ~= "" and leader or who); x.from, x.raid, x.size, x.down, x.wipes = who, raid, tonumber(size), tonumber(down), tonumber(wipes)
   if name ~= "" then local same = x.last and x.last.n == name and x.last.ok == (ok == "1") and x.last.pull == tonumber(pull); if not same then x.last = {n = name, ok = ok == "1", t = now(), pull = tonumber(pull)} end; if ok == "1" then addKill(x, name, tonumber(len), tonumber(pull)) end end; C.refresh()
 end
@@ -324,17 +324,28 @@ function T.tellProgress(run, b, tries)
   for _, x in ipairs(run.bosses) do if x.e == b.e and x.t <= b.t then pull = pull + 1 end; if not x.ok then wipes = wipes + 1 end end
   local name = b.name:gsub("[;\n]", " "):sub(1, 50); local key = name .. (b.ok and 1 or 0) .. pull; T.saidProgress = T.saidProgress or {}; if T.saidProgress[key] and GetTime() - T.saidProgress[key] < 300 then return end
   if IsInRaid() then for i = 1, GetNumGroupMembers() do local n, rank = GetRaidRosterInfo(i); if not isSecret(rank) and rank == 2 then leader = short(n) or "" end end end
-  if C.send("GUILD", ("O;=R;%s;%d;%s;%d;%d;%s;%d;%d;%d"):format(run.raid:gsub(";", " "):gsub("^The ", ""), run.size or 0, leader, C.downOf(run), wipes, name, b.ok and 1 or 0, pull, b.len or 0)) == "ok" then T.saidProgress[key] = GetTime()
+  if C.send("GUILD", ("O;=R;%s;%d;%s;%d;%d;%s;%d;%d;%d"):format(run.raid:gsub(";", " "):gsub("^The ", ""), run.size or 0, leader, C.downOf(run), wipes, name, b.ok and 1 or 0, pull, b.len or 0)) == "ok" then T.saidProgress[key] = GetTime(); C_Timer.After(3, function() pcall(T.tellKills, run, leader) end)
   elseif (tries or 0) < 5 then C_Timer.After(15, function() pcall(T.tellProgress, run, b, (tries or 0) + 1) end) end
 end
+-- O;=K;leader;boss^seconds ago^length^pull;... = every kill so far. A copy that missed one (reload, own boss fight) fills it in
+function T.tellKills(run, leader)
+  local parts, pulls = {}, {}; for _, b in ipairs(run.bosses) do pulls[b.e] = (pulls[b.e] or 0) + 1; if b.ok then parts[#parts + 1] = ("%s^%d^%d^%d"):format(b.name:gsub("[;%^\n]", " "):sub(1, 40), math.max(0, now() - b.t), b.len or 0, pulls[b.e]) end end
+  local i = 1; local function step() if i > #parts then return end; local t = "O;=K;" .. leader; local n = i; while parts[n] and #t + #parts[n] < 230 do t = t .. ";" .. parts[n]; n = n + 1 end; if n == i then return end; if C.send("GUILD", t) == "ok" then i = n; C_Timer.After(2, step) end end; step()
+end
+function T.killsHeard(who, rest)
+  if T.member(who) then return end; local leader, list = rest:match("^=K;([^;]*);(.+)$"); if not leader then return end; local x = away(leader ~= "" and leader or who); x.from = who
+  for name, ago, len, pull in (list .. ";"):gmatch("([^;%^]+)%^(%d+)%^(%d+)%^(%d+);") do local before = #x.kills; addKill(x, name, tonumber(len), tonumber(pull)); if #x.kills > before then x.kills[#x.kills].t = now() - tonumber(ago) end; x.raid = x.raid or raidOf(name) end
+  table.sort(x.kills, function(p, q) return p.t < q.t end); C.refresh()
+end
+function T.askAway() if GetTime() - (T.askedAway or -999) < 240 then return end; T.askedAway = GetTime(); C.send("GUILD", "O;=Q") end     -- after an own pull: messages can get lost during a boss fight
 -- somebody logged in: one copy in the raid says once more where we are
 function T.progressAgain()
   local run, dungeon = C.rec(); if not run or dungeon or #run.bosses == 0 or now() - run.bosses[#run.bosses].t > 3600 then return end
-  C_Timer.After(math.random(8, 40), function() if C.rec() == run and GetTime() - (T.againAt or -999) > 120 then T.againAt = GetTime(); T.saidProgress = {}; T.tellProgress(run, run.bosses[#run.bosses], 0) end end)
+  local asked = GetTime(); C_Timer.After(math.random(8, 40), function() if C.rec() == run and (T.heardProgress or -999) < asked and GetTime() - (T.againAt or -999) > 120 then T.againAt = GetTime(); T.saidProgress = {}; T.tellProgress(run, run.bosses[#run.bosses], 0) end end)
 end
 function T.awayRaids() local db, o = C.db(), {}; for _, x in pairs(db.away or {}) do if now() - x.at < 5400 and not T.member(x.lead) and not (x.from and T.member(x.from)) then o[#o + 1] = x end end; table.sort(o, function(p, q) return p.start < q.start end); return o end
 -- how many bosses the raid has: the most the guild ever killed in one night
-function T.bossCount(raid) local n = 0; for _, r in ipairs(C.db().raids) do if T.sameRaid(r.raid, raid) then n = math.max(n, C.downOf(r)) end end; for _, x in pairs(C.db().site) do local ok, r = pcall(C.unpackRaid, x); if ok and r and T.sameRaid(r.raid, raid) then n = math.max(n, C.downOf(r)) end end; return n end
+function T.bossCount(raid) local n = 0; for i = 1, GetNumSavedInstances() or 0 do local name, _, _, _, _, _, _, isRaid, _, _, all = GetSavedInstanceInfo(i); if isRaid and not isSecret(name) and not isSecret(all) and type(all) == "number" and T.sameRaid(name, raid) then n = math.max(n, all) end end; for _, r in ipairs(C.db().raids) do if T.sameRaid(r.raid, raid) then n = math.max(n, C.downOf(r)) end end; for _, x in pairs(C.db().site) do local ok, r = pcall(C.unpackRaid, x); if ok and r and T.sameRaid(r.raid, raid) then n = math.max(n, C.downOf(r)) end end; return n end
 
 ---------------------------------------------------------------- passing recipes and the BiS list on
 -- K = "this is what I have" (one number) · I = the list of what I have · A = send me this one · P = a piece of it. Page "=bis" is only believed from officers.
