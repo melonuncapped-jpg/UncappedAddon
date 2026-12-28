@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.28.7 (test version), Dec 28, 2026
+- Bosses and loot: the boss list shows your Strong items next to your BiS, a gem next to the star.
+
 ## 0.28.6 (test version), Dec 28, 2026
 - Bosses and loot: every drop says who it is BiS, Strong or a side grade for, and how many people have it higher on their list than you.
 - Point at a drop to see the names: ahead of you, same as you, who has it already, and who reserved it once the reserves are loaded.
