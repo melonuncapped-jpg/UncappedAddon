@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.28.5 (test version), Dec 28, 2026
+- Connect Discord has the link to join our Discord now, as step 1. Our website and the CurseForge page are there too.
+- Connected already? The same spot in the menu is called Links and keeps all three.
+
 ## 0.28.4 (test version), Dec 28, 2026
 - The BiS list from uncapped.win comes with the addon now (Dec 28: BiS, Strong and side grades). No paste needed after an update. A newer list from an officer always wins.
 
