@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.28.2 (test version), Dec 28, 2026
+- When another guild raid kills a boss, everyone gets one line in their own chat again. What dropped stays off: turn it on in Settings if you want to see it.
+
 ## 0.28.1 (test version), Dec 28, 2026
 - My BiS works for characters that are not on the raid roster: pick your spec once, only on your PC. Every spec of your class is one click away.
 - Long names in the menu are not cut off anymore, and the small black square in the corner is gone.
