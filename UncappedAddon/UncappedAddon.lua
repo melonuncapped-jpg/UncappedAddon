@@ -1,4 +1,4 @@
--- Uncapped Addon 0.28.3 (test version)
+-- Uncapped Addon 0.28.4 (test version)
 -- The guild addon of <Uncapped>. Works by itself, there is nothing to press.
 -- * In a raid it writes down bosses, pulls, who was there, drops, and who the loot was handed to. Dungeons are saved the same way, but only on this PC: they are never shared or sent.
 -- * Damage, healing and deaths per boss come from the game's own meter. They stay on this PC: nothing sends them and the website does not read them.
@@ -10,7 +10,7 @@
 -- Always on for every character in <Uncapped>, unless it is turned off in the Me tab. Outside <Uncapped> the addon is closed.
 -- /uncapped = open the window. The new window is in Window.lua, recipes and the BiS list are in Book.lua. /uncapped old = the window from 0.15
 
-local ADDON, VERSION, PREFIX, GUILD = "UncappedAddon", "0.28.3", "UNCAPPED3", "Uncapped"
+local ADDON, VERSION, PREFIX, GUILD = "UncappedAddon", "0.28.4", "UNCAPPED3", "Uncapped"
 local db, whoami
 local _, T = ...; T = T or {}   -- shared with Book.lua and Window.lua: practice runs, rolls, kill counters, weekly quest. T.on() = we are in a practice run right now
 local say = function(t) print("|cffd7b8ff[Uncapped Addon]|r " .. t) end
@@ -1767,7 +1767,7 @@ function wake()
   if not m and not T.again then C_Timer.After(20, function() T.again = true; pcall(wake) end) end                              -- the game is sometimes slow to say which guild you are in
   if m == false and T.again and db.on[whoami] then db.on[whoami] = nil; db.mates = {}; db.lists = {}; db.shared = {}; db.site = {}; db.siteMade, db.siteHave = nil, nil; db.recipes, db.bis, db.next, db.away = {}, nil, nil, nil end      -- this character left the guild: forget what the others shared. Characters that were never in it don't touch anything
   if not (active()) then return end
-  enterRaid(); T.startLooking(); if rec then C_Timer.After(15, function() pcall(T.noteReserve) end) end
+  pcall(T.unpackShipped); enterRaid(); T.startLooking(); if rec then C_Timer.After(15, function() pcall(T.noteReserve) end) end
   if not hello then hello = true; C_Timer.After(math.random(8, 15), function() if send("GUILD", "H;" .. VERSION) == "ok" then plan(5, 25); T.askNext(); for _, l in pairs(db.lists) do announce(l) end; offerRaids(20, 90); C_Timer.After(math.random(5, 40), function() send("GUILD", "N;" .. (db.siteMade or 0)); T.askSite(); if T.bookHello then T.bookHello() end end) end end)
     local function again() plan(5, 60); C_Timer.After(1200, again) end; C_Timer.After(1200, again) end
 end

@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.28.4 (test version), Dec 28, 2026
+- The BiS list from uncapped.win comes with the addon now (Dec 28: BiS, Strong and side grades). No paste needed after an update. A newer list from an officer always wins.
+
 ## 0.28.3 (test version), Dec 28, 2026
 - My BiS is never empty: it opens on the spec you looked at last, or on your own. Change spec opens a list with every spec, your class first.
 
