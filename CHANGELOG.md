@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.24.1 (test version), Dec 27, 2026
+- Search an item and click it: which specs it is BiS and Strong for, and who in the raid roster that is. People who wear it already say "has it".
+- An empty BiS list from an older version is thrown away, and the search says that the list is missing.
+
 ## 0.24.0 (test version), Dec 27, 2026
 - When a boss in your raid is looted, everyone in that raid with the addon sees right away who the drops are BiS for. People who wear it already are left out, nobody with it as BiS = it shows Strong. Off switch in Me, Settings.
 - Tier tokens count for everyone whose tier piece is on the BiS list, also on the boss pages and tooltips.

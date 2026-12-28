@@ -261,6 +261,13 @@ function P.bis(spec)
   return parts
 end
 local function noBis() local got, all = T.coming(); return got and "The BiS list is on its way: " .. math.floor(got / all * 100) .. "%." or "No BiS list yet. An officer copies it from uncapped.win and pastes it in this search box." end
+function P.item(id)                          -- one item: which specs, and who that is in the guild
+  local x, w, n = T.entry(id), T.wantedBy(id), T.name(id) or "Item " .. id; local parts = {{t = "hero", title = n, icon = T.itemIcon(id), sub = (T.slot(id) ~= "" and T.slot(id) .. ", " or "") .. (x and x.place[1] ~= "" and x.place[1] .. (x.place[2] ~= "" and ", " .. x.place[2] or "") or "")}}
+  for _, k in ipairs({"b", "s", "p"}) do local rows = {}; for i, l in ipairs(w[k]) do local names = {}; for j, p in ipairs(l.names) do names[j] = p.has and GRAY .. p.n .. " (has it)|r" or C.classed(p.n, C.classOf(p.n)) end
+      local text = #names > 0 and table.concat(names, ", ") or GRAY .. "nobody in the raid roster|r"; rows[i] = {name = l.spec, sub = text, plain = true, cells = {WHITE .. l.spec .. "|r", text}} end
+    if #rows > 0 then parts[#parts + 1] = {t = "list", title = ({b = "BiS for", s = "Strong for", p = "Pre-raid for"})[k], cols = {{"Spec", w = 220}, {"Who", w = 538}}, rows = rows} end end
+  if #parts == 1 then parts[2] = {t = "note", note = "Not BiS or Strong for any spec on uncapped.win."} end; return parts
+end
 function P.search(t)
   T.preload(); local low, parts = t:lower(), {}
   local rec = T.recipes(t); local top = rec[1]
@@ -277,9 +284,9 @@ function P.search(t)
   local specs = {}; for _, s in ipairs(T.specs(t)) do specs[#specs + 1] = {name = s, sub = "BiS list", r = GRAY .. #T.bisFor(s, "b") .. " BiS|r", click = function() U.open(function() return P.bis(s) end) end, cells = {WHITE .. s .. "|r", GRAY .. "BiS list|r", GRAY .. #T.bisFor(s, "b") .. " BiS|r"}} end
   if #specs > 0 then table.insert(parts, #who > 0 and 2 or 1, {t = "list", title = "BiS lists", rows = specs}) end
   local items, worn = {}, {}; local b = T.bis()
-  for id in pairs(b and b.items or {}) do local n = T.name(id); if n and n:lower():find(low, 1, true) then local by, x, mine = T.bisLine(id); local text = (#by.b > 0 and "BiS for " .. table.concat(by.b, ", ") or "") .. (#by.b > 0 and #by.s > 0 and ". " or "") .. (#by.s > 0 and "Strong for " .. table.concat(by.s, ", ") or "") .. (#by.b + #by.s == 0 and "Pre-raid for " .. table.concat(by.p, ", ") or "")
+  for id in pairs(b and b.items or {}) do local n = T.name(id); if n and n:lower():find(low, 1, true) then local by, x, mine = T.bisLine(id); local text = (#by.b > 0 and "BiS for " .. table.concat(by.b, ", ") or "") .. (#by.b > 0 and #by.s > 0 and ". " or "") .. (#by.s > 0 and "Strong for " .. table.concat(by.s, ", ") or "") .. (#by.b + #by.s == 0 and (#by.p > 0 and "Pre-raid for " .. table.concat(by.p, ", ") or "Nobody's BiS") or "")
     local got = T.haveText(id); if got then text = GOOD .. "You have it, " .. got .. ".|r " .. text end
-    items[#items + 1] = {n = n, icon = T.itemIcon(id), name = item(id, n), sub = text, r = mine and GOLD .. T.TIER[mine] .. " for you|r" or GRAY .. (x.place[2] ~= "" and x.place[2] or x.place[1]) .. "|r", rsub = mine and x.place[2] or x.place[2] ~= "" and x.place[1] or nil, link = "item:" .. id, tip = nil, cells = {item(id, n), WHITE .. (x.place[2] ~= "" and x.place[2] or x.place[1]) .. "|r", (mine and GOLD or WHITE) .. text .. "|r"}} end end
+    items[#items + 1] = {n = n, icon = T.itemIcon(id), name = item(id, n), sub = text, r = mine and GOLD .. T.TIER[mine] .. " for you|r" or GRAY .. (x.place[2] ~= "" and x.place[2] or x.place[1]) .. "|r", rsub = mine and x.place[2] or x.place[2] ~= "" and x.place[1] or nil, link = "item:" .. id, click = function() U.open(function() return P.item(id) end) end, cells = {item(id, n), WHITE .. (x.place[2] ~= "" and x.place[2] or x.place[1]) .. "|r", (mine and GOLD or WHITE) .. text .. "|r"}} end end
   table.sort(items, function(a, c) return a.n < c.n end); while #items > 12 do table.remove(items) end; if #items > 0 then parts[#parts + 1] = {t = "list", title = "BiS list", right = "from " .. date("%b %d", b.made), cols = {{"Item", w = 230}, {"From", w = 160}, {"Good for", w = 368}}, rows = items} end
   local me, wear = C.me(), {}; for n, c in pairs(C.db().mates) do wear[n] = c end; if me then wear[me] = C.unpackCard(C.myCard()) end
   for n, c in pairs(wear) do for id in (c.ge or ""):gmatch("%d+:(%d+)") do local name = T.name(tonumber(id)); if name and name:lower():find(low, 1, true) then worn[#worn + 1] = {n = n, icon = T.itemIcon(tonumber(id)), name = item(id, name), r = C.classed(n, c.c), rsub = n == me and "you, worn now" or "worn now", link = "item:" .. id, cells = {item(id, name), C.classed(n, c.c), GRAY .. "worn now|r"}} end end end

@@ -148,7 +148,7 @@ local function readBis(text)
   for id, p, list in f[6]:gmatch("(%w+):(%d+):(%w*)") do local x = {place = places[p + 1] or {"", ""}, s = {}}; for k, t in list:gmatch("(%d+)(%a)") do x.s[b.specs[k + 1] or "?"] = t end; b.items[tonumber(id, 36)] = x end
   return b
 end
-function T.bis() local db = C.db(); if not db or not db.bis then return nil end; if not parsed or parsed.text ~= db.bis.text then parsed = readBis(db.bis.text) end; return parsed end
+function T.bis() local db = C.db(); if not db or not db.bis then return nil end; if not parsed or parsed.text ~= db.bis.text then parsed = readBis(db.bis.text); local n = 0; for _ in pairs(parsed and parsed.items or {}) do n = n + 1 end; if n < T.leastBis then parsed, db.bis = nil, nil; return nil end end; return parsed end      -- an empty list from before 0.23.1 is thrown away
 T.leastBis = 100                              -- a list this short is a broken copy, never replace a good one with it
 local function keepBis(text, by) local b = readBis(text); if not b then return nil end; local n = 0; for _ in pairs(b.items) do n = n + 1 end; if n < T.leastBis then return "empty" end; local db = C.db(); if db.bis and db.bis.made >= b.made then return false end
   local same = db.bis and db.bis.text:gsub("^UNB1~%d+", ""):gsub("~%d+$", "") == text:gsub("^UNB1~%d+", ""):gsub("~%d+$", ""); db.bis = {text = text, made = b.made, by = by}; T.loaded = nil; changed(); return true, same, b end
@@ -221,6 +221,12 @@ local function short3(l, max) local o = {}; for i, n in ipairs(l) do if i <= max
 local function forWhom(w, max)
   if #w.b > 0 then return GOLD .. "BiS: |r" .. short3(w.b, max) end; if #w.s > 0 then return ACCENT .. "Strong: |r" .. short3(w.s, max) end
   return GRAY .. (#w.w > 0 and "Everyone with it as BiS has it" or "Nobody's BiS here" .. (w.q > 0 and ", " .. w.q .. " without a spec" or "")) .. "|r"
+end
+-- everybody on uncapped.win with this item on their list: spec -> names, and who wears it already
+function T.wantedBy(id)
+  local b, x = T.bis(), T.entry(id); local o = {b = {}, s = {}, p = {}}; if not x then return o end
+  for s, t in pairs(x.s) do local l = {spec = s, names = {}}; for n, k in pairs(b.who) do if k == s then l.names[#l.names + 1] = {n = n, has = wears(n, id) or x.piece and x.piece[s] and wears(n, x.piece[s]) or false} end end; table.sort(l.names, function(p, q) return p.n < q.n end); table.insert(o[t], l) end
+  for _, l in pairs(o) do table.sort(l, function(p, q) return p.spec < q.spec end) end; return o
 end
 local dropped = {}                           -- item -> how many bosses were down when it was shown
 function T.showDrops(ids)                    -- true = something new
