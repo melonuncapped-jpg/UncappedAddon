@@ -345,7 +345,12 @@ function T.progressAgain()
   local run, dungeon = C.rec(); if not run or dungeon or #run.bosses == 0 or now() - run.bosses[#run.bosses].t > 3600 then return end
   local asked = GetTime(); C_Timer.After(math.random(8, 40), function() if C.rec() == run and (T.heardProgress or -999) < asked and GetTime() - (T.againAt or -999) > 120 then T.againAt = GetTime(); T.saidProgress = {}; T.tellProgress(run, run.bosses[#run.bosses], 0) end end)
 end
-function T.awayRaids() local db, o = C.db(), {}; for _, x in pairs(db.away or {}) do if now() - x.at < 5400 and not T.member(x.lead) and not (x.from and T.member(x.from)) then o[#o + 1] = x end end; table.sort(o, function(p, q) return p.start < q.start end); return o end
+-- the guild card of somebody in that raid has the lockout: "The Barrow Deeps:3/8". Right even when kill messages got lost, with every version of the addon
+function T.cardDown(x)
+  local best, at; for _, n in ipairs({x.from or "", x.lead or ""}) do local c = C.db().mates[n]; if c and c.lo and (c.at or 0) >= x.start then for raid, down in c.lo:gmatch("([^,:]+):(%d+)/%d+") do down = tonumber(down); if T.sameRaid(raid, x.raid or "") and (not best or down > best) then best, at = down, c.at end end end end
+  return best, at
+end
+function T.awayRaids() local db, o = C.db(), {}; for _, x in pairs(db.away or {}) do local _, seen = T.cardDown(x); if now() - math.max(x.at, seen or 0) < 5400 and not T.member(x.lead) and not (x.from and T.member(x.from)) then o[#o + 1] = x end end; table.sort(o, function(p, q) return p.start < q.start end); return o end
 -- how many bosses the raid has: the most the guild ever killed in one night
 function T.bossCount(raid) local n = 0; for i = 1, GetNumSavedInstances() or 0 do local name, _, _, _, _, _, _, isRaid, _, _, all = GetSavedInstanceInfo(i); if isRaid and not isSecret(name) and not isSecret(all) and type(all) == "number" and T.sameRaid(name, raid) then n = math.max(n, all) end end; for _, r in ipairs(C.db().raids) do if T.sameRaid(r.raid, raid) then n = math.max(n, C.downOf(r)) end end; for _, x in pairs(C.db().site) do local ok, r = pcall(C.unpackRaid, x); if ok and r and T.sameRaid(r.raid, raid) then n = math.max(n, C.downOf(r)) end end; return n end
 
