@@ -588,7 +588,7 @@ function T.epics(run, b)
 end
 function T.tellNews(run, b, tries)
   if told[b] or (run.guild or 0) < 5 then return end
-  local again = function() if tries < 8 then C_Timer.After(20, function() pcall(T.tellNews, run, b, tries + 1) end) end end
+  local again = function() if tries < 45 then C_Timer.After(20, function() pcall(T.tellNews, run, b, tries + 1) end) end end
   local ids = T.epics(run, b); if #ids == 0 and tries < 3 then return again() end               -- nobody looted yet
   local pull, leader = 0, ""; for _, x in ipairs(run.bosses) do if x.e == b.e and x.t <= b.t then pull = pull + 1 end end
   if IsInRaid() then for i = 1, GetNumGroupMembers() do local n, rank = GetRaidRosterInfo(i); if not isSecret(rank) and rank == 2 then leader = short(n) or "" end end end

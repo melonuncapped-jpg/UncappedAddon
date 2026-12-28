@@ -327,7 +327,7 @@ function T.tellProgress(run, b, tries)
   local name = b.name:gsub("[;\n]", " "):sub(1, 50); local key = name .. (b.ok and 1 or 0) .. pull; T.saidProgress = T.saidProgress or {}; if T.saidProgress[key] and GetTime() - T.saidProgress[key] < 300 then return end
   if IsInRaid() then for i = 1, GetNumGroupMembers() do local n, rank = GetRaidRosterInfo(i); if not isSecret(rank) and rank == 2 then leader = short(n) or "" end end end
   if C.send("GUILD", ("O;=R;%s;%d;%s;%d;%d;%s;%d;%d;%d"):format(run.raid:gsub(";", " "):gsub("^The ", ""), run.size or 0, leader, C.downOf(run), wipes, name, b.ok and 1 or 0, pull, b.len or 0)) == "ok" then T.saidProgress[key] = GetTime(); C_Timer.After(3, function() pcall(T.tellKills, run, leader) end)
-  elseif (tries or 0) < 5 then C_Timer.After(15, function() pcall(T.tellProgress, run, b, (tries or 0) + 1) end) end
+  elseif (tries or 0) < 45 then C_Timer.After(20, function() pcall(T.tellProgress, run, b, (tries or 0) + 1) end) end
 end
 -- O;=K;leader;boss^seconds ago^length^pull^item.item;... = every kill so far. A copy that missed one (reload, own boss fight) fills it in
 function T.tellKills(run, leader)

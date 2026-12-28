@@ -2,6 +2,7 @@
 
 ## 0.24.6 (test version), Dec 27, 2026
 - Raiding right now: the epics that dropped are filled in too when a kill message got lost. The raid needs one person with this version.
+- Kill messages keep trying for 15 minutes instead of 3. Nobody sees any of it, no pop-ups and no chat lines.
 
 ## 0.24.5 (test version), Dec 27, 2026
 - Raiding right now: the number of bosses down also comes from the guild card of the people in that raid. It is right even when a kill message got lost, with every version of the addon.
