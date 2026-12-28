@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.23.1 (test version), Dec 27, 2026
+- An empty BiS list can no longer replace a good one.
+- In a raid without soft reserves the card doesn't talk about them. "Coming up" leaves out raids that already started while you are raiding.
+
 ## 0.23.0 (test version), Dec 27, 2026
 - Raiding right now: how the other guild raids are doing, a few seconds after every pull. Bosses down, wipes, the last pull, and the epics that dropped. One person in that raid needs the addon.
 

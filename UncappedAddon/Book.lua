@@ -149,11 +149,12 @@ local function readBis(text)
   return b
 end
 function T.bis() local db = C.db(); if not db or not db.bis then return nil end; if not parsed or parsed.text ~= db.bis.text then parsed = readBis(db.bis.text) end; return parsed end
-local function keepBis(text, by) local b = readBis(text); if not b then return nil end; local db = C.db(); if db.bis and db.bis.made >= b.made then return false end
+T.leastBis = 100                              -- a list this short is a broken copy, never replace a good one with it
+local function keepBis(text, by) local b = readBis(text); if not b then return nil end; local n = 0; for _ in pairs(b.items) do n = n + 1 end; if n < T.leastBis then return "empty" end; local db = C.db(); if db.bis and db.bis.made >= b.made then return false end
   local same = db.bis and db.bis.text:gsub("^UNB1~%d+", ""):gsub("~%d+$", "") == text:gsub("^UNB1~%d+", ""):gsub("~%d+$", ""); db.bis = {text = text, made = b.made, by = by}; T.loaded = nil; changed(); return true, same, b end
 function T.pasteBis(text)
   if not C.isOfficer(C.me()) then return "Only officers can load the BiS list." end; text = text:match("UNB1~.*~%d+"); if not text then return "Part of the BiS list is missing. Copy it again." end
-  local new, same, b = keepBis(text, C.me()); if new == nil then return "Part of the BiS list is missing. Copy it again." elseif not new then return "You already have this BiS list or a newer one." end
+  local new, same, b = keepBis(text, C.me()); if new == "empty" then return "The BiS list in that text is empty, so I kept the one you have. Reload uncapped.win and copy again." elseif new == nil then return "Part of the BiS list is missing. Copy it again." elseif not new then return "You already have this BiS list or a newer one." end
   local n = 0; for _ in pairs(b.items) do n = n + 1 end; C_Timer.After(3, function() T.givePage("=bis"); T.tellIndex() end); return "BiS list loaded, " .. n .. " items" .. (same and ", nothing new" or "") .. ". Everyone online has it in a few minutes, just stay logged in."
 end
 local TIER = {b = "BiS", s = "Strong", p = "Pre-raid"}
@@ -279,7 +280,7 @@ function T.bossCount(raid) local n = 0; for _, r in ipairs(C.db().raids) do if T
 
 ---------------------------------------------------------------- passing recipes and the BiS list on
 -- K = "this is what I have" (one number) · I = the list of what I have · A = send me this one · P = a piece of it. Page "=bis" is only believed from officers.
-local function pages() local o, db = {}, C.db(); for key, x in pairs(db.recipes) do o[key] = x.t end; if db.bis then o["=bis"] = math.floor(db.bis.made / 60) end; return o end
+local function pages() local o, db = {}, C.db(); for key, x in pairs(db.recipes) do o[key] = x.t end; if db.bis and #db.bis.text > 3000 * math.min(1, T.leastBis / 100) then o["=bis"] = math.floor(db.bis.made / 60) end; return o end      -- a broken short list is not offered to anybody
 local function digest() local n, sum = 0, 0; for key, t in pairs(pages()) do n = n + 1; sum = (sum + C.checksum(key .. t)) % 1000003 end; return n .. "." .. sum end
 local tellIndex, ask
 local queue, going, parts, asked, tries, told = {}, false, {}, {}, {}, {at = -999}
