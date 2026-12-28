@@ -456,11 +456,23 @@ function T.fastest()                         -- the fastest full run of the dung
   local best; for _, x in ipairs(runs) do if x.raid == name and x.down >= most[name] and x.len > 0 and (not best or x.len < best) then best = x.len end end; return name, best
 end
 
+---------------------------------------------------------------- the guild list for the website
+-- Officers' copies write the guild list into their own file, so the website can show the real rank names, who was last online, and professions of people without the addon.
+-- No notes, no zones. It is never sent in game. At most every 5 minutes, not in a fight. {t = time, ranks = {[number] = name}, list = {"name~rank~level~class~hours since last online~profession,profession"}}
+local savedAt = -999
+function T.saveGuild()
+  if GetTime() - savedAt < 300 or InCombatLockdown() or not C.db() then return end; local r = T.rankOf and C.me() and T.rankOf(C.me()); if not r or r > 2 then return end
+  local ranks, list = {}, {}; for n, x in pairs(T.roster()) do
+    if x.rank < 99 then if x.title then ranks[x.rank] = x.title end; local j = {}; for _, y in ipairs(T.jobsOf(n)) do j[#j + 1] = y[1] end
+      list[#list + 1] = table.concat({n, x.rank, x.level, x.c or "", x.on and 0 or x.ago or "", table.concat(j, ",")}, "~") end end
+  if #list == 0 then return end; table.sort(list); savedAt = GetTime(); C.db().guildlist = {t = time(), by = C.me(), ranks = ranks, list = list}
+end
+
 ---------------------------------------------------------------- events
 local f, soon = CreateFrame("Frame"), false
 for _, e in ipairs({"TRADE_SKILL_SHOW", "TRADE_SKILL_LIST_UPDATE", "TRADE_SKILL_UPDATE", "CRAFT_SHOW", "CRAFT_UPDATE", "NEW_RECIPE_LEARNED", "TRADE_SKILL_DATA_SOURCE_CHANGED", "SPELL_DATA_LOAD_RESULT", "GUILD_ROSTER_UPDATE"}) do if not (C_EventUtils and C_EventUtils.IsEventValid) or C_EventUtils.IsEventValid(e) then pcall(f.RegisterEvent, f, e) end end
 f:SetScript("OnEvent", function(_, event) if not C.db() then return end
-  if event == "GUILD_ROSTER_UPDATE" then if T.ui and T.ui.shown and T.ui.shown() then rosterAt = math.min(rosterAt, GetTime() - 8) end; return end
+  if event == "GUILD_ROSTER_UPDATE" then C_Timer.After(2, function() pcall(T.saveGuild) end); if T.ui and T.ui.shown and T.ui.shown() then rosterAt = math.min(rosterAt, GetTime() - 8) end; return end
   if event == "SPELL_DATA_LOAD_RESULT" then if next(requested) and T.ui and T.ui.shown and T.ui.shown() then C.refresh() end; return end
   if event == "TRADE_SKILL_SHOW" then T.tries = 0 end
   if soon then return end; soon = true; C_Timer.After(1.5, function() soon = false; local ok, err = pcall(T.readRecipes); if not ok then C.save("Recipes in my profession window", "error", C.clean(err)) end end) end)

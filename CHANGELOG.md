@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.27.0 (test version), Dec 28, 2026
+- Officers' copies save the guild list for uncapped.win: rank names, level, class, last online, professions. No notes, no zones, nothing is sent in game.
+
 ## 0.26.0 (test version), Dec 28, 2026
 - New spot in the BiS list: Side grade, right after Strong. You see it on item tooltips, in the BiS lists, on boss pages and when loot drops.
 - The list on uncapped.win now counts five sites. 3 of 5 = BiS, 2 = Strong, 1 = Side grade.
