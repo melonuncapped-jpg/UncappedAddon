@@ -212,7 +212,7 @@ local function midList()
 end
 function U.draw()
   if not win or not win:IsShown() or mid.quiet then return end
-  midList(); PW = W - MENU - 1 - (mid.on and MID or 0); lay = {}; local parts = U.page(); total = 6 + (simple() and drawSimple(parts, 16, PW - 32, 6) or drawTerm(parts, 0, PW - 2, 0)); mid.title = parts[1] and parts[1].t == "hero" and parts[1].title or nil; U.chrome(); U.paint(); U.paintMid()
+  if tab ~= "mybis" or q or #stack > 0 then win.drop:Hide() end; midList(); PW = W - MENU - 1 - (mid.on and MID or 0); lay = {}; local parts = U.page(); total = 6 + (simple() and drawSimple(parts, 16, PW - 32, 6) or drawTerm(parts, 0, PW - 2, 0)); mid.title = parts[1] and parts[1].t == "hero" and parts[1].title or nil; U.chrome(); U.paint(); U.paintMid()
 end
 local waiting
 function U.refresh() if win and win:IsShown() and not waiting then waiting = true; C_Timer.After(1, function() waiting = false; U.draw() end) end end
@@ -542,11 +542,20 @@ function M.craft() local l, by, names = {}, jobPeople(), {}; for j in pairs(by) 
 -- when there is nothing to pick from
 local EMPTY = {raids = "No raids yet. The guild's raids show up here a few minutes after you log in.", mine = "No dungeons yet. Walk into one and it starts by itself.", met = "Nobody yet. Everyone in your next dungeon shows up here.", craft = "No professions known yet. They come from people who have the addon."}
 function P.empty() return {{t = "note", h = 60, note = tab == "bosses" and noBis() or EMPTY[tab] or "Nothing here yet."}} end
-local seen                                  -- the spec you look at on My BiS
+-- My BiS: a drop-down with every spec, your own class first. It opens on the one you looked at last
+local function pickSpec(x) local m, me = C.db().map, C.me(); m.seen = m.seen or {}; m.seen[me] = x; if not T.onRoster() then for _, k in ipairs(T.mySpecs()) do if k == x then m.spec = m.spec or {}; m.spec[me] = x end end end; win.drop:Hide(); off = 0; U.draw() end
+local function dropDown()
+  local f = win.drop; if f:IsShown() then f:Hide(); return end; local mine, l, now = {}, {}, f.now; for _, x in ipairs(T.mySpecs()) do mine[x] = true end; for _, x in ipairs(T.bis().specs or {}) do l[#l + 1] = x end
+  local function class(x) return x:match("(%a+)$") or x end; table.sort(l, function(a, b) if (mine[a] or false) ~= (mine[b] or false) then return mine[a] or false end; if class(a) ~= class(b) then return class(a) < class(b) end; return a < b end)
+  local per = math.ceil(#l / 3); f:SetSize(3 * 176 + 12, per * 27 + 12); f.edge.set(0, 0, 3 * 176 + 12, per * 27 + 12, 10); f.edge.color({0.353, 0.29, 0.52}); f.bg.set(1, 1, 3 * 176 + 10, per * 27 + 10, 9); f.bg.color(FIELD)
+  for i = 1, math.max(#l, #f.rows) do local b, x = f.rows[i], l[i]; if x and not b then b = CreateFrame("Button", nil, f); b.bg = rounded(b); b.t = text(b, "Regular", 12); put(b.t, b, 10, 5, 158, 16); f.rows[i] = b; b:SetScript("OnClick", function(self) pickSpec(self.x) end); b:SetScript("OnEnter", function(self) self.bg.show(true); self.bg.set(0, 0, 172, 25, 6); self.bg.color({0.235, 0.153, 0.4}) end); b:SetScript("OnLeave", function(self) if not self.on then self.bg.show(false) end end) end
+    if b then b:SetShown(x ~= nil); if x then b.x, b.on = x, x == now; put(b, f, 7 + math.floor((i - 1) / per) * 176, 7 + ((i - 1) % per) * 27, 172, 25); b.bg.show(b.on); if b.on then b.bg.set(0, 0, 172, 25, 6); b.bg.color({0.353, 0.227, 0.6}) end; font(b.t, simple() and (mine[x] and "SemiBold" or "Regular") or "term", 12); b.t:SetText((b.on and WHITE or mine[x] and ACCENT or "|cffc6bfdb") .. x .. "|r") end end end
+  f:Show()
+end
 function P.mybis()
-  local me, _, full = C.me(), T.specOf(C.me()); if not T.bis() then return {{t = "note", h = 60, note = noBis()}} end; local mine, all = false, T.mySpecs(); for _, x in ipairs(all) do if x == seen then mine = true end end; local now = mine and seen or full
-  local pills = {}; for _, x in ipairs(all) do pills[#pills + 1] = {t = x, on = x == now, fn = function() seen = x; if not T.onRoster() then local m = C.db().map; m.spec = m.spec or {}; m.spec[me] = x end; off = 0; U.draw() end} end
-  local parts = now and P.bis(now) or {{t = "hero", title = "What do you play?", sub = (me or "This character") .. " is not on the raid roster, so pick your spec once. Only on your PC."}}; if #pills > 0 then table.insert(parts, 2, {t = "pills", pills = pills}) elseif not now then parts[2] = {t = "note", note = "There is no BiS list for your class yet."} end; return parts
+  if not T.bis() then return {{t = "note", h = 60, note = noBis()}} end; local all, _, full = T.bis().specs or {}, T.specOf(C.me()); local last = (C.db().map.seen or {})[C.me() or ""]; local now; for _, x in ipairs(all) do if x == last then now = x end end
+  now = now or full or T.mySpecs()[1] or all[1]; if not now then return {{t = "note", h = 60, note = noBis()}} end; win.drop.now = now
+  local parts = P.bis(now); parts[1].btn = {"Change spec", dropDown, 112}; if now ~= full then for _, x in ipairs(T.mySpecs()) do if x == now then full = x end end; if now ~= full then table.remove(parts, 2) end end; return parts
 end
 -- shows until your Discord is connected on uncapped.win
 function P.connect()
@@ -655,6 +664,7 @@ local function build()
   body = CreateFrame("Frame", nil, win); body:SetClipsChildren(true); body:SetFrameLevel(win:GetFrameLevel() + 5); win:EnableMouseWheel(true)
   win:SetScript("OnMouseWheel", function(_, d) if mid.on and win.midf.IsMouseOver and win.midf:IsMouseOver() then mid.off = mid.off - d * 82; U.paintMid() else off = off - d * 63; U.paint() end end)
   local over = CreateFrame("Frame", nil, win); over:SetAllPoints(); over:SetFrameLevel(win:GetFrameLevel() + 8); win.thumb = over:CreateTexture(nil, "OVERLAY"); win.thumb:SetColorTexture(0.35, 0.31, 0.47, 1)
+  win.drop = CreateFrame("Frame", nil, win); win.drop:SetFrameLevel(win:GetFrameLevel() + 30); win.drop:EnableMouse(true); win.drop:SetPoint("TOPRIGHT", win, "TOPRIGHT", -20, -(TOP + 52)); win.drop.edge, win.drop.bg, win.drop.rows = rounded(win.drop, "BACKGROUND"), rounded(win.drop, "BORDER"), {}; win.drop:Hide()
   -- the menu
   win.heads = {}; for i = 1, 3 do win.heads[i] = text(s, "SemiBold", 10.5) end; win.menu = {}
   for i = 1, #MENUS + #LOW do local b = CreateFrame("Button", nil, win); b:SetFrameLevel(win:GetFrameLevel() + 9); b.bg = rounded(b); b.mark = fill(b, {0.706, 0.361, 1}, "ARTWORK"); put(b.mark, b, 0, 7, 3, 16); b.t, b.r = text(b, "Regular", 12.5), text(b, "Regular", 11, "RIGHT"); put(b.t, b, 12, 7, MENU - 68, 16); put(b.r, b, MENU - 72, 8, 46, 14); b:SetScript("OnClick", function(self) U.go(self.key) end); win.menu[i] = b

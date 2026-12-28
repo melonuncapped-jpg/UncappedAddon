@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.28.3 (test version), Dec 28, 2026
+- My BiS is never empty: it opens on the spec you looked at last, or on your own. Change spec opens a list with every spec, your class first.
+
 ## 0.28.2 (test version), Dec 28, 2026
 - When another guild raid kills a boss, everyone gets one line in their own chat again. What dropped stays off: turn it on in Settings if you want to see it.
 
