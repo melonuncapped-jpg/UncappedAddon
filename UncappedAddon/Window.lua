@@ -344,6 +344,19 @@ local function bossList(only)
     local left = n - own; local r = left > 0 and STAR .. GOLD .. left .. " BiS left|r" or n > 0 and GOOD .. "all done|r" or ""; rows[#rows + 1] = {name = raid, sub = "Bosses and loot", r = r, cells = {WHITE .. raid .. "|r", GRAY .. "bosses and loot|r", r}, click = function() U.open(function() return P.bosses(raid) end) end} end end end
   return #rows > 0 and {t = "list", title = "Bosses and your BiS", cols = {{"Bosses and your BiS", w = 330}, {"", w = 228}, {"", w = 200, right = true}}, rows = rows} or nil
 end
+-- the other raids tonight, a few seconds after every pull
+local function ago(t) local m = math.floor((C.now() - t) / 60); return m < 1 and "just now" or m < 60 and m .. " min ago" or math.floor(m / 60) .. "h " .. m % 60 .. "m ago" end
+local function awayText(x) local down = math.max(x.down or 0, #x.kills); local all = x.raid and T.bossCount(x.raid) or 0; local l = x.last
+  return (x.lead:match("^%S+") or x.lead) .. "'s " .. (x.raid or "raid"), down .. (all >= down and all > 0 and " of " .. all or "") .. " down", l and (l.ok and l.n .. " is down" or "Wiped on " .. l.n) .. ((l.pull or 0) > 1 and ", pull " .. l.pull or "") .. ", " .. ago(l.t) or "" end
+function P.away(x)
+  local title, down, last = awayText(x); local parts, kills, drops = {{t = "hero", title = title, sub = down .. (x.wipes and ", " .. x.wipes .. (x.wipes == 1 and " wipe" or " wipes") or "") .. (last ~= "" and ". " .. last or "")}}, {}, {}
+  for i = #x.kills, 1, -1 do local k = x.kills[i]; local sub = C.clock(k.len or 0) .. ((k.pull or 0) > 1 and ", pull " .. k.pull or ", first pull"); kills[#kills + 1] = {name = k.n, sub = sub, r = GRAY .. date("%H:%M", k.t) .. "|r", plain = true, cells = {WHITE .. k.n .. "|r", GRAY .. sub .. "|r", GRAY .. date("%H:%M", k.t) .. "|r"}}
+    for id in (k.ids or ""):gmatch("%d+") do local n = T.name(id); if not n then pcall(C_Item.RequestLoadItemDataByID, tonumber(id)) end; n = n and item(id, n) or GRAY .. "loading item " .. id .. "|r"; drops[#drops + 1] = {name = n, icon = T.itemIcon(tonumber(id)), sub = k.n, link = "item:" .. id, cells = {n, GRAY .. k.n .. "|r"}} end end
+  local cols = {{"Boss", w = 330}, {"", w = 228}, {"", w = 200, right = true}}; if #kills > 0 then parts[#parts + 1] = {t = "list", title = "Down", cols = cols, rows = kills} end; if #drops > 0 then parts[#parts + 1] = {t = "list", title = "Epics that dropped", cols = {{"Drop", w = 330}, {"Boss", w = 428}}, rows = drops} end
+  parts[#parts + 1] = {t = "note", h = 30, note = "Comes from " .. (x.from or x.lead) .. "'s addon. Older versions only report kills, not wipes."}; return parts
+end
+local function awayList() local rows = {}; for _, x in ipairs(T.awayRaids()) do local title, down, last = awayText(x); local wipes = (x.wipes or 0) > 0 and x.wipes .. (x.wipes == 1 and " wipe" or " wipes") or ""; rows[#rows + 1] = {name = title, sub = last, r = GOOD .. down .. "|r", rsub = wipes, cells = {WHITE .. title .. "|r", GRAY .. last .. "|r", GOOD .. down .. "|r"}, click = function() U.open(function() return P.away(x) end) end} end
+  return #rows > 0 and {t = "list", title = "Raiding right now", cols = {{"Raiding right now", w = 270}, {"", w = 348}, {"", w = 140, right = true}}, rows = rows} or nil end
 -- one raid that is coming up: who signed up, by role, and who is online right now
 function P.raid(r)
   local g, me, parts = T.roster(), T.mySpot(r), {}; local left = T.inTime(r.pull)
@@ -371,7 +384,7 @@ function P.runs()
   local parts, l, run, dungeon, me = {}, T.current(), nil, nil, C.me(); run, dungeon = C.rec(); local live = run and not dungeon or T.on()
   if l and not live and l.pull < C.now() - 6 * 3600 then l = nil end
   if l and not live and l.id:sub(1, 1) == "t" then for _, d in ipairs(C.db().dungeons) do if d.practice == l.id and C.now() - (d.last or 0) > 1200 then l = nil; break end end end      -- a practice run that is over
-  if not live then nextParts(parts) end
+  if not live then local al = awayList(); if al then parts[#parts + 1] = al end; nextParts(parts) end
   if l or live then
     local mine, ids, have, others = {}, {}, {}, {}; for id, who in pairs(l and l.sr or {}) do for _, n in ipairs(who) do have[n] = true; if n == me then ids[#ids + 1] = id; others[id] = #who - 1 end end end; table.sort(ids); local picked = 0; for _ in pairs(have) do picked = picked + 1 end
     for i, id in ipairs(ids) do mine[i] = {item(id, T.name(id) or "item " .. id) .. (T.have(id) and GRAY .. "  you have it|r" or ""), others[id], id}; if not T.name(id) then pcall(C_Item.RequestLoadItemDataByID, id) end end
@@ -385,6 +398,7 @@ function P.runs()
     else add2("Raiders with reserves", WHITE .. picked .. "|r"); add2("Check code", GOLD .. (l and l.sum or "-") .. "|r"); add2("Flasks and food", GRAY .. "shows in the raid|r") end
     parts[#parts + 1] = {t = "night", live = live, small = live and "Live now" .. (run and #run.bosses > 0 and ", " .. C.downOf(run) .. " down" or "") or when, title = run and live and run.raid or l.raid, sub = l and "Soft reserves are loaded. " .. picked .. (picked == 1 and " raider" or " raiders") .. " picked." or "No soft reserve list for this raid.", termSub = (live and "live" or when) .. (l and ", SR loaded, " .. picked .. " picked" or ", no SR list"), mineTitle = "Your reserves", mine = #mine > 0 and mine or {{GRAY .. (l and (T.locked(l) and "None|r" or "None yet|r") or "-|r")}}, btn = l and {"See everyone", function() U.open(srPage) end} or nil, pair = {left, ready}}
     local none = l and T.noReserve(l); if none then parts[#parts + 1] = {t = "note", h = 34, note = WARN .. none .. "|r"} end
+    if live then local al = awayList(); if al then parts[#parts + 1] = al end end
     if live and run then local bl = bossList(run.raid); if bl then parts[#parts + 1] = bl end end
     if live and simple() then local rows = {}; for i, r in ipairs(ready.rows) do rows[i] = {name = strip(r.cells[1]), r = r.cells[2], click = r.click, tip = r.tip} end; parts[#parts + 1] = {t = "list", plain = true, title = "Ready check", rows = rows} end
     if live and run then local drops = {}; for i = #run.bosses, 1, -1 do for _, x in ipairs(run.bosses[i].loot) do if #drops < 6 and not T.isMat(x.i) then drops[#drops + 1] = {name = C.icon(x.i) .. C.pretty(x.i), sub = run.bosses[i].name, link = x.i, cells = {C.icon(x.i) .. C.pretty(x.i), GRAY .. run.bosses[i].name .. "|r"}} end end end; if #drops > 0 then parts[#parts + 1] = {t = "list", title = "Latest drops", rows = drops} end end

@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.23.0 (test version), Dec 27, 2026
+- Raiding right now: how the other guild raids are doing, a few seconds after every pull. Bosses down, wipes, the last pull, and the epics that dropped. One person in that raid needs the addon.
+
 ## 0.22.0 (test version), Dec 27, 2026
 - Bosses and your BiS: every raid boss with its drops. BiS and Strong for your spec are marked and on top, with what you have, who reserved it and which specs it is BiS for. Bosses that are down tonight are marked.
 - The Guild tab shows who has the addon, with a button to see only them. Also on the "Who's in" page of a raid.

@@ -245,6 +245,38 @@ function T.raidAlerts()
 end
 local function tick() C_Timer.After(30, tick); pcall(T.raidAlerts) end; C_Timer.After(45, tick)
 
+---------------------------------------------------------------- how the other raids are doing tonight
+-- O;=R;raid;size;leader;bosses down;wipes;boss;1 or 0;pull;seconds: sent right after every pull, the game allows nothing during a fight.
+-- Kills also come from the boss news, which every version since 0.10 sends. db.away[leader] = the raid
+local function away(key) local db = C.db(); db.away = db.away or {}; for k, x in pairs(db.away) do if now() - x.at > 4 * 3600 then db.away[k] = nil end end; local x = db.away[key] or {lead = key, kills = {}, start = now()}; db.away[key] = x; x.at = now(); return x end
+local function raidOf(boss) for _, raid in ipairs(RAIDS) do for _, o in ipairs(T.journal(raid)) do if o.n ~= "Trash" and o.n ~= "Boss not known yet" and sameBoss(o.n, boss) then return raid end end end; for _, x in pairs(C.db().site) do local ok, r = pcall(C.unpackRaid, x); if ok and r then for _, b in ipairs(r.bosses) do if b.name == boss then return r.raid end end end end end
+local function addKill(x, name, len, pull, ids) for _, k in ipairs(x.kills) do if k.n == name then k.len = len or k.len; k.pull = pull or k.pull; if ids and ids ~= "" then k.ids = ids end; return end end; x.kills[#x.kills + 1] = {n = name, t = now(), len = len, pull = pull, ids = ids} end
+function T.awayKill(who, leader, size, name, len, pull, ids)
+  local x = away(leader ~= "" and leader or who); x.from = who; x.size = size and size > 0 and size or x.size; x.raid = raidOf(name) or x.raid; local before = #x.kills; addKill(x, name, len, pull, ids); if #x.kills > before then x.last = {n = name, ok = true, t = now(), pull = pull} end; C.refresh()
+end
+function T.awayHeard(who, rest)
+  local raid, size, leader, down, wipes, name, ok, pull, len = rest:match("^=R;([^;]*);(%d+);([^;]*);(%d+);(%d+);([^;]*);([01]);(%d+);(%d+)$"); if not raid then return end
+  T.saidProgress = T.saidProgress or {}; if T.member(who) then T.saidProgress[name .. ok .. pull] = GetTime(); return end
+  local x = away(leader ~= "" and leader or who); x.from, x.raid, x.size, x.down, x.wipes = who, raid, tonumber(size), tonumber(down), tonumber(wipes)
+  if name ~= "" then local same = x.last and x.last.n == name and x.last.ok == (ok == "1") and x.last.pull == tonumber(pull); if not same then x.last = {n = name, ok = ok == "1", t = now(), pull = tonumber(pull)} end; if ok == "1" then addKill(x, name, tonumber(len), tonumber(pull)) end end; C.refresh()
+end
+function T.tellProgress(run, b, tries)
+  if (run.guild or 0) < 5 or C.rec() ~= run then return end; local pull, wipes, leader = 0, 0, ""
+  for _, x in ipairs(run.bosses) do if x.e == b.e and x.t <= b.t then pull = pull + 1 end; if not x.ok then wipes = wipes + 1 end end
+  local name = b.name:gsub("[;\n]", " "):sub(1, 50); local key = name .. (b.ok and 1 or 0) .. pull; T.saidProgress = T.saidProgress or {}; if T.saidProgress[key] and GetTime() - T.saidProgress[key] < 300 then return end
+  if IsInRaid() then for i = 1, GetNumGroupMembers() do local n, rank = GetRaidRosterInfo(i); if not isSecret(rank) and rank == 2 then leader = short(n) or "" end end end
+  if C.send("GUILD", ("O;=R;%s;%d;%s;%d;%d;%s;%d;%d;%d"):format(run.raid:gsub(";", " "):gsub("^The ", ""), run.size or 0, leader, C.downOf(run), wipes, name, b.ok and 1 or 0, pull, b.len or 0)) == "ok" then T.saidProgress[key] = GetTime()
+  elseif (tries or 0) < 5 then C_Timer.After(15, function() pcall(T.tellProgress, run, b, (tries or 0) + 1) end) end
+end
+-- somebody logged in: one copy in the raid says once more where we are
+function T.progressAgain()
+  local run, dungeon = C.rec(); if not run or dungeon or #run.bosses == 0 or now() - run.bosses[#run.bosses].t > 3600 then return end
+  C_Timer.After(math.random(8, 40), function() if C.rec() == run and GetTime() - (T.againAt or -999) > 120 then T.againAt = GetTime(); T.saidProgress = {}; T.tellProgress(run, run.bosses[#run.bosses], 0) end end)
+end
+function T.awayRaids() local db, o = C.db(), {}; for _, x in pairs(db.away or {}) do if now() - x.at < 5400 and not T.member(x.lead) and not (x.from and T.member(x.from)) then o[#o + 1] = x end end; table.sort(o, function(p, q) return p.start < q.start end); return o end
+-- how many bosses the raid has: the most the guild ever killed in one night
+function T.bossCount(raid) local n = 0; for _, r in ipairs(C.db().raids) do if T.sameRaid(r.raid, raid) then n = math.max(n, C.downOf(r)) end end; for _, x in pairs(C.db().site) do local ok, r = pcall(C.unpackRaid, x); if ok and r and T.sameRaid(r.raid, raid) then n = math.max(n, C.downOf(r)) end end; return n end
+
 ---------------------------------------------------------------- passing recipes and the BiS list on
 -- K = "this is what I have" (one number) · I = the list of what I have · A = send me this one · P = a piece of it. Page "=bis" is only believed from officers.
 local function pages() local o, db = {}, C.db(); for key, x in pairs(db.recipes) do o[key] = x.t end; if db.bis then o["=bis"] = math.floor(db.bis.made / 60) end; return o end
