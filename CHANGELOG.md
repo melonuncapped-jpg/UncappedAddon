@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.24.4 (test version), Dec 27, 2026
+- The pop-ups sit lower, under the player and target frames. Drag one to move it, it remembers the spot.
+
 ## 0.24.3 (test version), Dec 27, 2026
 - Raiding right now: a kill your copy missed (reload, or your own boss fight) is filled in after the next pull. The raid needs one person with this version.
 - The number of bosses comes from the game's raid lockout.

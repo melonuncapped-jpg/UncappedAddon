@@ -1,4 +1,4 @@
--- Uncapped Addon 0.24.3 (test version)
+-- Uncapped Addon 0.24.4 (test version)
 -- The guild addon of <Uncapped>. Works by itself, there is nothing to press.
 -- * In a raid it writes down bosses, pulls, who was there, drops, and who the loot was handed to. Dungeons are saved the same way, but only on this PC: they are never shared or sent.
 -- * Damage, healing and deaths per boss come from the game's own meter. They stay on this PC: nothing sends them and the website does not read them.
@@ -10,7 +10,7 @@
 -- Always on for every character in <Uncapped>, unless it is turned off in the Me tab. Outside <Uncapped> the addon is closed.
 -- /uncapped = open the window. The new window is in Window.lua, recipes and the BiS list are in Book.lua. /uncapped old = the window from 0.15
 
-local ADDON, VERSION, PREFIX, GUILD = "UncappedAddon", "0.24.3", "UNCAPPED3", "Uncapped"
+local ADDON, VERSION, PREFIX, GUILD = "UncappedAddon", "0.24.4", "UNCAPPED3", "Uncapped"
 local db, whoami
 local _, T = ...; T = T or {}   -- shared with Book.lua and Window.lua: practice runs, rolls, kill counters, weekly quest. T.on() = we are in a practice run right now
 local say = function(t) print("|cffd7b8ff[Uncapped Addon]|r " .. t) end
@@ -568,9 +568,11 @@ function T.toast()
   if T.toasting or #toasts == 0 then return end; if InCombatLockdown() then C_Timer.After(5, T.toast); return end
   local x = table.remove(toasts, 1); T.toasting = true; local f = T.toaster
   if not f then
-    f = CreateFrame("Frame", "UncappedAddonPop", UIParent); T.toaster = f; f:SetSize(340, 60); f:SetPoint("TOP", 0, -90); f:SetFrameStrata("HIGH"); f:EnableMouse(true); local K = T.look; f.card = K.card(f)
+    f = CreateFrame("Frame", "UncappedAddonPop", UIParent); T.toaster = f; f:SetSize(340, 60); if db.pop then f:SetPoint("TOP", UIParent, "BOTTOMLEFT", db.pop.x, db.pop.y) else f:SetPoint("TOP", 0, -190) end; f:SetMovable(true); f:SetClampedToScreen(true); f:RegisterForDrag("LeftButton"); f:SetFrameStrata("HIGH"); f:EnableMouse(true); local K = T.look; f.card = K.card(f)
     f.icon = f:CreateTexture(nil, "ARTWORK"); f.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92); K.put(f.icon, f, 14, 14, 36, 36); f.a, f.b = K.text(f, "SemiBold", 13.5), K.text(f, "Regular", 12); K.put(f.a, f, 62, 13, 264, 17); f.b:SetPoint("TOPLEFT", 62, -32); f.b:SetWidth(264); f.b:SetWordWrap(true); f.b:SetSpacing(3)
-    f:SetScript("OnMouseUp", function(self) self:Hide(); if self.click then self.click() end end)
+    f:SetScript("OnDragStart", function(self) self.moved = true; self:StartMoving() end)
+    f:SetScript("OnDragStop", function(self) self:StopMovingOrSizing(); local x, y = self:GetCenter(), self:GetTop(); if x and y and not isSecret(x) then db.pop = {x = x, y = y}; self:ClearAllPoints(); self:SetPoint("TOP", UIParent, "BOTTOMLEFT", x, y) end; C_Timer.After(0.1, function() self.moved = nil end) end)
+    f:SetScript("OnMouseUp", function(self) if self.moved then return end; self:Hide(); if self.click then self.click() end end)
   end
   f.click = x.click; f.icon:SetTexture(x.icon or T.look.logo); f.a:SetText(x.title); f.b:SetText(x.text); local h = math.max(64, 46 + 16 * (x.lines or 1)); f:SetHeight(h); f.card(340, h); f:Show()
   C_Timer.After(x.time or 8, function() f:Hide(); C_Timer.After(0.6, function() T.toasting = false; T.toast() end) end)
