@@ -175,6 +175,58 @@ end
 if TooltipDataProcessor and TooltipDataProcessor.AddTooltipPostCall and Enum and Enum.TooltipDataType then pcall(TooltipDataProcessor.AddTooltipPostCall, Enum.TooltipDataType.Item, function(tip, data) if tip == GameTooltip or tip == ItemRefTooltip then pcall(onTooltip, tip, data) end end)
 elseif GameTooltip and GameTooltip.HookScript then pcall(GameTooltip.HookScript, GameTooltip, "OnTooltipSetItem", function(tip) pcall(onTooltip, tip) end) end
 
+---------------------------------------------------------------- raid times and who signed up, from uncapped.win (it reads the Raid-Helper sign-ups)
+-- UNN1~made~id^start^title^raid^leader^size^name:role:status:class,...;...~checksum. An officer pastes it, officers' copies hand it out:
+-- O;=A;made = "is there a newer one than this?" · O;=P;made;piece;how many;text
+local nextRead, nextParts, nextGave = nil, {}, -999
+local CLASS = {[0] = "WARRIOR", "PALADIN", "HUNTER", "ROGUE", "PRIEST", "SHAMAN", "MAGE", "WARLOCK", "DRUID"}
+T.ROLE = {T = "Tank", H = "Healer", M = "Melee", R = "Ranged"}
+local function readNext(text)
+  local body, sum = text:match("^(UNN1~.*)~(%d+)$"); if not body or C.checksum(body) ~= tonumber(sum) then return nil end
+  local made, list = body:match("^UNN1~(%d+)~(.*)$"); if not made then return nil end; local o = {made = tonumber(made), text = text, raids = {}}
+  for one in (list .. ";"):gmatch("([^;]+);") do local f = {}; for x in (one .. "^"):gmatch("([^%^]*)%^") do f[#f + 1] = x end
+    if #f >= 7 then local r = {id = f[1], pull = tonumber(f[2]) or 0, title = f[3], raid = f[4], lead = f[5], size = tonumber(f[6]) or 0, who = {}, n = 0}
+      for n, role, st, c in f[7]:gmatch("([^:,]+):(%a):(%a):(%d*)") do r.who[#r.who + 1] = {n = n, r = role, s = st, c = CLASS[tonumber(c) or -1]}; if st == "i" or st == "l" then r.n = r.n + 1 end end; o.raids[#o.raids + 1] = r end end
+  table.sort(o.raids, function(x, y) return x.pull < y.pull end); return o
+end
+function T.nextRaids()
+  local db = C.db(); if not db or not db.next then return {}, nil end; if not nextRead or nextRead.text ~= db.next.text then nextRead = readNext(db.next.text) end
+  local o = {}; for _, r in ipairs(nextRead and nextRead.raids or {}) do if r.pull > now() - 3 * 3600 then o[#o + 1] = r end end; return o, nextRead and nextRead.made
+end
+function T.mySpot(r) for _, p in ipairs(r.who) do if p.n == C.me() then return p end end end
+function T.inTime(t) local m = math.ceil((t - now()) / 60); return m <= 0 and "running" or m < 60 and "in " .. m .. " min" or m < 1440 and "in " .. math.floor(m / 60) .. "h " .. m % 60 .. "m" or "" end
+function T.raidDay(t) return (date("%Y%m%d", t) == date("%Y%m%d", now()) and "Tonight" or date("%Y%m%d", t) == date("%Y%m%d", now() + 86400) and "Tomorrow" or date("%a, %b %d", t):gsub(" 0", " ")) .. ", " .. date("%I:%M %p", t):gsub("^0", "") end
+local function keepNext(text) local x = readNext(text); if not x or x.made > now() + 7200 then return nil end; local db = C.db(); if db.next and db.next.made >= x.made then return false end; db.next = {text = text, made = x.made}; nextRead = x; C.refresh(); C_Timer.After(5, function() pcall(T.raidAlerts) end); return true, #x.raids end
+function T.giveNext()
+  local db = C.db(); if not db.next or not C.isOfficer(C.me()) then return end; nextGave = GetTime(); local text, made = db.next.text, db.next.made; local n, i = math.ceil(#text / 200), 1
+  local function step() if i > n or not db.next or db.next.made ~= made then return end; local state = C.send("GUILD", ("O;=P;%d;%d;%d;%s"):format(made, i, n, text:sub((i - 1) * 200 + 1, i * 200))); if state == "ok" then i = i + 1 end; C_Timer.After(state == "ok" and 1.2 or state == "busy" and 2.5 or 30, step) end; step()
+end
+function T.pasteNext(text)
+  if not C.isOfficer(C.me()) then return "Only officers can load the raid times." end; text = text:match("UNN1~.*~%d+"); if not text then return "Part of the raid times is missing. Copy it again." end
+  local new, n = keepNext(text); if new == nil then return "Part of the raid times is missing. Copy it again." elseif not new then return "You already have these raid times or newer ones." end
+  C_Timer.After(4, T.giveNext); return "Raid times loaded, " .. n .. (n == 1 and " raid." or " raids.")
+end
+function T.askNext() local db = C.db(); if C.active() then C.send("GUILD", "O;=A;" .. (db.next and db.next.made or 0)) end end
+function T.onNext(who, rest)
+  local db = C.db(); local ask = rest:match("^=A;(%d+)$")
+  if ask then ask = tonumber(ask); local mine = db.next and db.next.made or 0
+    if mine > ask and C.isOfficer(C.me()) then local at = GetTime(); C_Timer.After(math.random(2, 14), function() if nextGave < at and not (nextParts.at and nextParts.at > at) then T.giveNext() end end)
+    elseif ask > mine and GetTime() - (T.askedNext or -999) > 120 then T.askedNext = GetTime(); C_Timer.After(math.random(15, 40), T.askNext) end; return end
+  local made, i, n, piece = rest:match("^=P;(%d+);(%d+);(%d+);(.*)$"); made, i, n = tonumber(made), tonumber(i), tonumber(n); if not made or n > 80 or i < 1 or i > n or not C.isOfficer(who) then return end
+  if db.next and db.next.made >= made then nextParts.at = GetTime(); return end; local p = nextParts
+  if p.made ~= made or p.who ~= who then if p.made and p.made > made and GetTime() - p.at < 20 then return end; p = {made = made, who = who, got = 0}; nextParts = p; C_Timer.After(45 + n * 2, function() if nextParts == p and p.got < n and (T.nextTries or 0) < 5 then T.nextTries = (T.nextTries or 0) + 1; nextParts = {}; T.askNext() end end) end
+  p.at = GetTime(); if not p[i] then p[i] = piece; p.got = p.got + 1 end; if p.got == n then keepNext(table.concat(p, "", 1, n)); T.nextTries = 0; nextParts = {at = GetTime()} end
+end
+-- a pop-up 1 hour and 15 minutes before a raid, only for people who signed up
+function T.raidAlerts()
+  local db = C.db(); if not db or not C.active() or db.map.noalert then return end; db.told = db.told or {}; for k, t in pairs(db.told) do if t < now() - 86400 then db.told[k] = nil end end
+  for _, r in ipairs((T.nextRaids())) do local me, left = T.mySpot(r), (r.pull - now()) / 60
+    if me and (me.s == "i" or me.s == "l" or me.s == "t") and left > 0 and left <= 60 then local k = r.id .. (left <= 15 and ":15" or ":60") .. C.me()
+      if not db.told[k] then db.told[k] = now(); local text = r.title .. " starts " .. T.inTime(r.pull) .. "."; C.say(GOLD .. text .. "|r " .. GRAY .. "You signed up as " .. T.ROLE[me.r] .. (me.s == "t" and " (tentative)" or "") .. ".|r")
+        T.addToast({title = GOLD .. r.title .. " " .. T.inTime(r.pull) .. "|r", text = GRAY .. "You signed up as " .. T.ROLE[me.r] .. ".\nClick to see who is in.|r", lines = 2, time = 15, click = function() T.openRaid(r) end}) end end end
+end
+local function tick() C_Timer.After(30, tick); pcall(T.raidAlerts) end; C_Timer.After(45, tick)
+
 ---------------------------------------------------------------- passing recipes and the BiS list on
 -- K = "this is what I have" (one number) · I = the list of what I have · A = send me this one · P = a piece of it. Page "=bis" is only believed from officers.
 local function pages() local o, db = {}, C.db(); for key, x in pairs(db.recipes) do o[key] = x.t end; if db.bis then o["=bis"] = math.floor(db.bis.made / 60) end; return o end

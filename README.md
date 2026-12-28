@@ -50,6 +50,7 @@ The guild addon of **Uncapped** (World of Warcraft: Forever).
 - **Soft reserves** (Runs tab): the soft reserve list from uncapped.win. An officer pastes it once, everyone gets it.
 - **Flasks and food** (Runs tab): who had a flask, elixirs and food on before each pull, in guild raids and practice runs. The addon looks between fights, because the game hides buffs in a fight. Officers see the raid, everyone else sees their own line. After a boss your copy also tells the raid which potions and runes you used and if your weapon had an oil or stone. It stays on the PCs in the raid, the website doesn't read it.
 - **Finished guild raids** (bosses, who was there, loot, trades) go to guild members who have this addon.
+- **Next raids:** when the next raids are and who signed up, from the guild's Raid-Helper sign-ups on uncapped.win. An officer pastes them once, everyone gets them. You get a pop-up 1 hour and 15 minutes before a raid you signed up for. You can turn it off in the Me tab.
 - **Boss news:** when a guild raid kills a boss, everyone else with the addon sees what dropped: a small pop-up after your own fight, and one line in your chat with the items as links. It does not say who won them. You can turn it off in the Me tab.
 - **Updates:** if a guild member has a newer version, yours tells you and gives you the link. Officers can ask everyone with an old version to update.
 - **Guild tab:** shows everyone's professions, item level and weekly dungeon quest, and marks enchanters. Point at a name to see their boss kills.
