@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.26.0 (test version), Dec 28, 2026
+- New spot in the BiS list: Side grade, right after Strong. You see it on item tooltips, in the BiS lists, on boss pages and when loot drops.
+- The list on uncapped.win now counts five sites. 3 of 5 = BiS, 2 = Strong, 1 = Side grade.
+- Older versions keep working, they just don't show the side grades.
+
 ## 0.25.0 (test version), Dec 28, 2026
 - Reminder to connect your Discord on uncapped.win, with the link to copy. You need it for soft reserves, which are coming soon. A card on Runs and Me, and one small pop-up every third day at most. It goes away when you are connected, or when you press "I did it".
 - Me, Settings, last line: "How it used to look!" opens Melon's first version. /uncapped old still works too.

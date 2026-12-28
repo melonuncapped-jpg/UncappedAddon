@@ -137,7 +137,7 @@ end
 function T.wait(s) s = math.max(0, s); local d, h, m = math.floor(s / 86400), math.floor(s / 3600) % 24, math.floor(s / 60) % 60; return d > 0 and d .. "d " .. h .. "h" or h > 0 and h .. "h " .. m .. "m" or m .. "m" end
 
 ---------------------------------------------------------------- the BiS list, from uncapped.win
--- UNB1~made~specs~bosses~name:spec~item:boss:spec+tier~checksum. Officers paste it, their copies pass it on.
+-- UNB1~made~specs~bosses~name:spec~item:boss:spec+tier, then + and the side grades (copies before 0.26 skip those)~checksum. Officers paste it, their copies pass it on.
 local parsed
 local function readBis(text)
   local body, sum = text:match("^(UNB1~.*)~(%d+)$"); if not body or C.checksum(body) ~= tonumber(sum) then return nil end
@@ -145,7 +145,7 @@ local function readBis(text)
   local b = {made = tonumber(f[2]) or 0, text = text, specs = {}, items = {}, who = {}}; for x in f[3]:gmatch("[^,]+") do b.specs[#b.specs + 1] = x end
   local places = {}; for x in (f[4] .. ";"):gmatch("([^;]*);") do local raid, boss = x:match("^(.-)%^(.*)$"); places[#places + 1] = {raid or x, boss or ""} end
   for n, k in f[5]:gmatch("([^:,]+):(%d+)") do b.who[n] = b.specs[k + 1] end; b.link = {}; for n in f[5]:gmatch("([^:,]+):%d+%*") do b.link[n] = true end      -- * = connected to Discord on uncapped.win
-  for id, p, list in f[6]:gmatch("(%w+):(%d+):(%w*)") do local x = {place = places[p + 1] or {"", ""}, s = {}}; for k, t in list:gmatch("(%d+)(%a)") do x.s[b.specs[k + 1] or "?"] = t end; b.items[tonumber(id, 36)] = x end
+  for id, p, list, side in f[6]:gmatch("(%w+):(%d+):(%w*)%+?(%w*)") do local x = {place = places[p + 1] or {"", ""}, s = {}}; for k, t in (list .. side):gmatch("(%d+)(%a)") do x.s[b.specs[k + 1] or "?"] = t end; b.items[tonumber(id, 36)] = x end
   return b
 end
 function T.bis() local db = C.db(); if not db or not db.bis then return nil end; if not parsed or parsed.text ~= db.bis.text then parsed = readBis(db.bis.text); local n = 0; for _ in pairs(parsed and parsed.items or {}) do n = n + 1 end; if n < T.leastBis then parsed, db.bis = nil, nil; return nil end end; return parsed end      -- an empty list from before 0.23.1 is thrown away
@@ -157,7 +157,7 @@ function T.pasteBis(text)
   local new, same, b = keepBis(text, C.me()); if new == "empty" then return "The BiS list in that text is empty, so I kept the one you have. Reload uncapped.win and copy again." elseif new == nil then return "Part of the BiS list is missing. Copy it again." elseif not new then return "You already have this BiS list or a newer one." end
   local n = 0; for _ in pairs(b.items) do n = n + 1 end; C_Timer.After(3, function() T.givePage("=bis"); T.tellIndex() end); return "BiS list loaded, " .. n .. " items" .. (same and ", nothing new" or "") .. ". Everyone online has it in a few minutes, just stay logged in."
 end
-local TIER = {b = "BiS", s = "Strong", p = "Pre-raid"}
+local TIER, BETTER = {b = "BiS", s = "Strong", g = "Side grade", p = "Pre-raid"}, {b = 1, s = 2, g = 3, p = 4}
 -- raid → bosses → drops. Tier tokens count for the boss that drops them. Bosses in the order they were killed in the guild's raids
 local RAIDS = {"Hyjal Summit", "Barrow Deeps", "Onyxia's Lair"}; T.RAIDS = RAIDS
 local ALIAS = {["Kathris the Haunted"] = "Kathris", ["Dreambound Cache"] = "Nythus the Dreambound", ["Not on Wowhead yet"] = "Boss not known yet", ["Barrow Deeps"] = "Boss not known yet", ["Boss not named yet"] = "Boss not known yet", ["Ravus and Darlissa"] = "Ravus"}
@@ -182,16 +182,16 @@ function T.entry(id)
   local b = T.bis(); local x = b and b.items[id]; if not x or next(x.s) then return x end; b.tokens = b.tokens or {}; if b.tokens[id] then return b.tokens[id] end
   local slot, family = (T.name(id) or ""):match("^Corrupted (%a+) of the (%a+)"); slot, family = PIECE[slot or ""], FAMILY[family or ""]; if not slot or not family then return x end
   local o = {place = x.place, s = {}, piece = {}}
-  for i, y in pairs(b.items) do if y.place[1] == x.place[1] and y.place[2]:lower():find("token", 1, true) and T.slot(i) == slot then for s, t in pairs(y.s) do if family:find(s:match("(%a+)$") or "?", 1, true) and (not o.s[s] or t == "b" or t == "s" and o.s[s] == "p") then o.s[s], o.piece[s] = t, i end end end end
+  for i, y in pairs(b.items) do if y.place[1] == x.place[1] and y.place[2]:lower():find("token", 1, true) and T.slot(i) == slot then for s, t in pairs(y.s) do if family:find(s:match("(%a+)$") or "?", 1, true) and (not o.s[s] or BETTER[t] < BETTER[o.s[s]]) then o.s[s], o.piece[s] = t, i end end end end
   if next(o.s) then b.tokens[id] = o end; return o
 end
--- what a drop is for me: b = BiS, s = Strong, nil. And if I have it already
+-- what a drop is for me: b = BiS, s = Strong, g = side grade, nil. And if I have it already
 function T.forMe(id) local _, full = T.specOf(C.me()); local x = T.entry(id); local t = x and full and x.s[full] or nil; return t ~= "p" and t or nil, T.have and (T.have(id) or t and x.piece and T.have(x.piece[full])) or nil end
 function T.countBis(ids) local n, own, strong = 0, 0, 0; for _, id in ipairs(ids) do local t, have = T.forMe(id); if t == "b" then n = n + 1; if have then own = own + 1 end elseif t == "s" and not have then strong = strong + 1 end end; return n, own, strong end
 T.TIER = TIER
 -- "BiS: Disc Priest, ..." for one item. mine = is it on the list of your own spec
 function T.bisLine(id)
-  local x = T.entry(id); if not x then return end; local by, _, mine = {b = {}, s = {}, p = {}}, T.specOf(C.me()); for s, t in pairs(x.s) do table.insert(by[t], s) end; for _, l in pairs(by) do table.sort(l) end
+  local x = T.entry(id); if not x then return end; local by, _, mine = {b = {}, s = {}, g = {}, p = {}}, T.specOf(C.me()); for s, t in pairs(x.s) do table.insert(by[t], s) end; for _, l in pairs(by) do table.sort(l) end
   return by, x, mine and x.s[mine]
 end
 function T.bisFor(spec, tier) local b, o = T.bis(), {}; for id, x in pairs(b and b.items or {}) do if x.s[spec] == tier then o[#o + 1] = {id = id, slot = T.slot(id), place = x.place} end end; table.sort(o, function(a, c) local p, q = ORDER[a.slot] or 99, ORDER[c.slot] or 99; if p ~= q then return p < q end; return a.id < c.id end); return o end
@@ -202,6 +202,7 @@ local function onTooltip(tip, data)
   local by, _, mine = T.bisLine(id); if not by then return end
   if mine then tip:AddLine(GOLD .. TIER[mine] .. " for you|r") end; local got = T.haveText and T.haveText(id); if got then tip:AddLine(GOOD .. "You have it: |r" .. WHITE .. got .. "|r") end
   if #by.b > 0 then tip:AddLine(ACCENT .. "BiS: |r" .. WHITE .. table.concat(by.b, ", ") .. "|r", 1, 1, 1, true) end; if #by.s > 0 then tip:AddLine(GRAY .. "Strong: " .. table.concat(by.s, ", ") .. "|r", 1, 1, 1, true) end
+  if #by.b + #by.s == 0 and #by.g > 0 then tip:AddLine(GRAY .. "Side grade: " .. table.concat(by.g, ", ") .. "|r", 1, 1, 1, true) end
 end
 if TooltipDataProcessor and TooltipDataProcessor.AddTooltipPostCall and Enum and Enum.TooltipDataType then pcall(TooltipDataProcessor.AddTooltipPostCall, Enum.TooltipDataType.Item, function(tip, data) if tip == GameTooltip or tip == ItemRefTooltip then pcall(onTooltip, tip, data) end end)
 elseif GameTooltip and GameTooltip.HookScript then pcall(GameTooltip.HookScript, GameTooltip, "OnTooltipSetItem", function(tip) pcall(onTooltip, tip) end) end
@@ -215,18 +216,18 @@ local function listSpec(n)                   -- the spec on uncapped.win. Not on
 end
 function T.wanted(id)                        -- names in the group: BiS, Strong, and who wears it already
   local x = T.entry(id); if not x then return end
-  local o, all = {b = {}, s = {}, w = {}, q = 0}, {C.me()}; for _, u in ipairs(T.others()) do local n = C.short(UnitName(u)); if n and not isSecret(n) then all[#all + 1] = n end end
-  for _, n in ipairs(all) do local s = listSpec(n); local t = s and x.s[s]; if not s then o.q = o.q + 1 elseif t == "b" or t == "s" then if wears(n, id) or x.piece and wears(n, x.piece[s]) then if t == "b" then table.insert(o.w, n) end else table.insert(o[t], n) end end end
-  table.sort(o.b); table.sort(o.s); return o
+  local o, all = {b = {}, s = {}, g = {}, w = {}, q = 0}, {C.me()}; for _, u in ipairs(T.others()) do local n = C.short(UnitName(u)); if n and not isSecret(n) then all[#all + 1] = n end end
+  for _, n in ipairs(all) do local s = listSpec(n); local t = s and x.s[s]; if not s then o.q = o.q + 1 elseif t == "b" or t == "s" or t == "g" then if wears(n, id) or x.piece and wears(n, x.piece[s]) then if t == "b" then table.insert(o.w, n) end else table.insert(o[t], n) end end end
+  table.sort(o.b); table.sort(o.s); table.sort(o.g); return o
 end
 local function short3(l, max) local o = {}; for i, n in ipairs(l) do if i <= max then o[i] = n == C.me() and GOOD .. "you|r" or WHITE .. (n:match("^%S+") or n) .. "|r" end end; return table.concat(o, ", ") .. (#l > max and GRAY .. " +" .. #l - max .. "|r" or "") end
 local function forWhom(w, max)
-  if #w.b > 0 then return GOLD .. "BiS: |r" .. short3(w.b, max) end; if #w.s > 0 then return ACCENT .. "Strong: |r" .. short3(w.s, max) end
-  return GRAY .. (#w.w > 0 and "Everyone with it as BiS has it" or "Nobody's BiS or Strong here" .. (w.q > 0 and ", " .. w.q .. " without a spec" or "")) .. "|r"
+  if #w.b > 0 then return GOLD .. "BiS: |r" .. short3(w.b, max) end; if #w.s > 0 then return ACCENT .. "Strong: |r" .. short3(w.s, max) end; if #w.g > 0 then return GRAY .. "Side grade: |r" .. short3(w.g, max) end
+  return GRAY .. (#w.w > 0 and "Everyone with it as BiS has it" or "On nobody's list here" .. (w.q > 0 and ", " .. w.q .. " without a spec" or "")) .. "|r"
 end
 -- everybody on uncapped.win with this item on their list: spec -> names, and who wears it already
 function T.wantedBy(id)
-  local b, x = T.bis(), T.entry(id); local o = {b = {}, s = {}, p = {}}; if not x then return o end
+  local b, x = T.bis(), T.entry(id); local o = {b = {}, s = {}, g = {}, p = {}}; if not x then return o end
   for s, t in pairs(x.s) do local l = {spec = s, names = {}}; for n, k in pairs(b.who) do if k == s then l.names[#l.names + 1] = {n = n, has = wears(n, id) or x.piece and x.piece[s] and wears(n, x.piece[s]) or false} end end; table.sort(l.names, function(p, q) return p.n < q.n end); table.insert(o[t], l) end
   for _, l in pairs(o) do table.sort(l, function(p, q) return p.spec < q.spec end) end; return o
 end
@@ -237,7 +238,7 @@ function T.showDrops(ids)                    -- true = something new
   for _, id in ipairs(new) do dropped[run.start .. ":" .. id] = at; pcall(C_Item.RequestLoadItemDataByID, id) end
   if C.db().nodrops or not T.bis() then return true end
   local function show(tries)
-    local rows, late = {}, false; for _, id in ipairs(new) do local w = T.wanted(id); if w then local _, link = (C_Item.GetItemInfo or GetItemInfo)(id); if not link then late = true end; rows[#rows + 1] = {id = id, link = link or T.name(id) or "item " .. id, w = w, o = #w.b > 0 and 0 or #w.s > 0 and 1 or 2, me = 1}; for _, n in ipairs(w.b) do if n == C.me() then rows[#rows].me = 0 end end end end
+    local rows, late = {}, false; for _, id in ipairs(new) do local w = T.wanted(id); if w then local _, link = (C_Item.GetItemInfo or GetItemInfo)(id); if not link then late = true end; rows[#rows + 1] = {id = id, link = link or T.name(id) or "item " .. id, w = w, o = #w.b > 0 and 0 or #w.s > 0 and 1 or #w.g > 0 and 2 or 3, me = 1}; for _, n in ipairs(w.b) do if n == C.me() then rows[#rows].me = 0 end end end end
     if late and tries < 6 then C_Timer.After(0.5, function() show(tries + 1) end); return end; if #rows == 0 then return end
     table.sort(rows, function(a, b) if a.o ~= b.o then return a.o < b.o end; if a.me ~= b.me then return a.me < b.me end; return a.id < b.id end)
     local l, mine = {}, false; for i, r in ipairs(rows) do mine = mine or r.me == 0; C.say(r.link .. "  " .. forWhom(r.w, 8)); if i <= 4 then l[#l + 1] = "|T" .. T.itemIcon(r.id) .. ":13:13:0:0:64:64:5:59:5:59|t " .. r.link:gsub("|h%[(.-)%]|h", "|h%1|h"); l[#l + 1] = "      " .. forWhom(r.w, 4) end end
