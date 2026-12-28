@@ -441,7 +441,7 @@ local function settings()
   s("Look", "The logo at the top does the same", simple() and "Simple" or "Terminal", function() U.switch() end)
   s("BiS on item tooltips", "Point at an item to see who it is BiS for", db.map.notip and "off" or "on", function() db.map.notip = not db.map.notip or nil end)
   s("Raid alerts", "1 hour and 15 minutes before a raid you signed up for", db.map.noalert and "off" or "on", function() db.map.noalert = not db.map.noalert or nil end)
-  s("Boss news", "A small pop-up when a guild raid kills a boss", db.quiet and "off" or "on", function() db.quiet = not db.quiet or nil end)
+  s("Boss news", "A pop-up and a chat line when another guild raid kills a boss", db.news and "on" or "off", function() db.news = not db.news or nil end)
   s("Map icon", "The round button at the minimap", db.map.off and "off" or "on", function() db.map.off = not db.map.off or nil; T.mini() end)
   s("This character", "Records and shares. Off = it does nothing at all", db.on[me] and "on" or "off", function() if db.on[me] then db.off[me] = true; db.on[me] = nil else db.off[me] = nil; db.on[me] = true; pcall(T.wake) end end)
   rows[#rows + 1] = {name = "What it saves and shares", sub = "Everything, in plain words", click = function() U.open(P.about) end, cells = {WHITE .. "What it saves and shares|r", GRAY .. "everything, in plain words|r", ACCENT .. "read|r"}}

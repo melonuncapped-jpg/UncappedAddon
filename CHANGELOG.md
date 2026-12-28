@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.23.2 (test version), Dec 27, 2026
+- No more pop-ups and chat lines about other raids' kills and loot. Boss news is off for everybody now, you can turn it on in Me, Settings. The Runs tab still shows how the other raids are doing, only when you look.
+
 ## 0.23.1 (test version), Dec 27, 2026
 - An empty BiS list can no longer replace a good one.
 - In a raid without soft reserves the card doesn't talk about them. "Coming up" leaves out raids that already started while you are raiding.

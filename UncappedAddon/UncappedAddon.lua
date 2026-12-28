@@ -1,4 +1,4 @@
--- Uncapped Addon 0.23.1 (test version)
+-- Uncapped Addon 0.23.2 (test version)
 -- The guild addon of <Uncapped>. Works by itself, there is nothing to press.
 -- * In a raid it writes down bosses, pulls, who was there, drops, and who the loot was handed to. Dungeons are saved the same way, but only on this PC: they are never shared or sent.
 -- * Damage, healing and deaths per boss come from the game's own meter. They stay on this PC: nothing sends them and the website does not read them.
@@ -10,7 +10,7 @@
 -- Always on for every character in <Uncapped>, unless it is turned off in the Me tab. Outside <Uncapped> the addon is closed.
 -- /uncapped = open the window. The new window is in Window.lua, recipes and the BiS list are in Book.lua. /uncapped old = the window from 0.15
 
-local ADDON, VERSION, PREFIX, GUILD = "UncappedAddon", "0.23.1", "UNCAPPED3", "Uncapped"
+local ADDON, VERSION, PREFIX, GUILD = "UncappedAddon", "0.23.2", "UNCAPPED3", "Uncapped"
 local db, whoami
 local _, T = ...; T = T or {}   -- shared with Book.lua and Window.lua: practice runs, rolls, kill counters, weekly quest. T.on() = we are in a practice run right now
 local say = function(t) print("|cffd7b8ff[Uncapped Addon]|r " .. t) end
@@ -591,13 +591,13 @@ function T.tellNews(run, b, tries)
   local pull, leader = 0, ""; for _, x in ipairs(run.bosses) do if x.e == b.e and x.t <= b.t then pull = pull + 1 end end
   if IsInRaid() then for i = 1, GetNumGroupMembers() do local n, rank = GetRaidRosterInfo(i); if not isSecret(rank) and rank == 2 then leader = short(n) or "" end end end
   while #ids > 12 do table.remove(ids) end
-  if send("GUILD", ("B;%d;%d;%d;%d;%s;%s;%s"):format(b.e, b.len or 0, pull, run.size or 0, leader, b.name:gsub("[;\n]", " "):sub(1, 50), table.concat(ids, "."))) == "ok" then told[b] = true else again() end
+  if send("GUILD", ("O;=B;%d;%d;%d;%d;%s;%s;%s"):format(b.e, b.len or 0, pull, run.size or 0, leader, b.name:gsub("[;\n]", " "):sub(1, 50), table.concat(ids, "."))) == "ok" then told[b] = true else again() end
 end
 function T.news(who, rest)
   local e, len, pull, size, leader, name, ids = rest:match("^(%d+);(%d+);(%d+);(%d+);([^;]*);([^;]*);([%d%.]*)$"); if not e then return end; e, len = tonumber(e), tonumber(len)
   if rec and not dungeon and T.member(who) then for i = #rec.bosses, 1, -1 do local b = rec.bosses[i]; if b.e == e and b.ok then told[b] = true; break end end; return end      -- same raid: somebody already told the guild
   pcall(T.awayKill, who, leader, tonumber(size), name, len, tonumber(pull), ids)
-  if db.quiet then return end
+  if not db.news then return end                -- off for everybody unless they turn it on (Dec 27: it was annoying)
   local list = {}; for id in ids:gmatch("%d+") do list[#list + 1] = tonumber(id); if C_Item.RequestLoadItemDataByID then pcall(C_Item.RequestLoadItemDataByID, tonumber(id)) end end
   local function show(tries)
     local out, wait = {}, false; for i, id in ipairs(list) do local get = C_Item.GetItemInfo or GetItemInfo; local _, link = get(id); if not link then wait = true end; out[i] = link or "item " .. id end
@@ -619,7 +619,7 @@ local function onMessage(text, channel, sender)
   if kind == "Y" or kind == "Z" or kind == "X" then return onRaid(kind, who, rest) end
   if kind == "S" or kind == "Q" or kind == "L" then return onList(kind, who, rest) end
   if kind == "V" then return T.heard(who, rest) end
-  if kind == "O" then if rest:sub(1, 2) == "=R" then return T.awayHeard(who, rest) end; if rest:sub(1, 1) == "=" then return T.onNext(who, rest) end; return T.batchHeard(who, rest) end
+  if kind == "O" then if rest:sub(1, 3) == "=B;" then return T.news(who, rest:sub(4)) end; if rest:sub(1, 2) == "=R" then return T.awayHeard(who, rest) end; if rest:sub(1, 1) == "=" then return T.onNext(who, rest) end; return T.batchHeard(who, rest) end
   if kind == "F" then return T.passHeard(who, rest) end
   if kind == "B" then return T.news(who, rest) end
   if kind == "E" then return T.heardUse(who, rest) end
@@ -1682,7 +1682,7 @@ local function show()
   local function button(label, i, me, fn) local b = CreateFrame("Button", nil, win, "BackdropTemplate"); b:SetSize(104, 24); b:SetPoint("BOTTOMRIGHT", -12 - (i - 1) * 110, 10); flat(b, 0.169, 0.129, 0.251, 1); b.text = b:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall"); b.text:SetPoint("CENTER"); b.text:SetText(label); b.me = me; b:SetScript("OnClick", fn); win.buttons[#win.buttons + 1] = b; return b end
   button("Save (reload)", 1, false, function() ReloadUI() end)
   button("Test again", 2, false, function() run(); C_Timer.After(2, draw) end)
-  local news; news = button(db.quiet and "Boss news: off" or "Boss news: on", 2, true, function() db.quiet = not db.quiet or nil; news.text:SetText(db.quiet and "Boss news: off" or "Boss news: on") end); news.news = true
+  local news; news = button(db.news and "Boss news: on" or "Boss news: off", 2, true, function() db.news = not db.news or nil; news.text:SetText(db.news and "Boss news: on" or "Boss news: off") end); news.news = true
   local mapb; mapb = button(db.map.off and "Map icon: off" or "Map icon: on", 1, true, function() db.map.off = not db.map.off or nil; mapb.text:SetText(db.map.off and "Map icon: off" or "Map icon: on"); T.mini() end); mapb.news = true
   local off; off = button(whoami and db.on[whoami] and "Turn off" or "Turn on", 3, true, function() if db.on[whoami] then db.off[whoami] = true; db.on[whoami] = nil; off.text:SetText("Turn on") else db.off[whoami] = nil; db.on[whoami] = true; off.text:SetText("Turn off"); pcall(T.wake) end; pcall(enterRaid); open() end)
   win:Show(); open()
