@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.20.2 (test version), Dec 27, 2026
+- Practice rolls: drops are no longer skipped when somebody reloads at that moment, or when the item is new to the loot master's PC. Opening the loot again starts what is missing.
+- Practice rolls: if rolls can't start, the loot master sees why.
+
 ## 0.20.1 (test version), Dec 27, 2026
 - Practice rolls are shorter: 15 seconds, plus 3 for every extra item.
 

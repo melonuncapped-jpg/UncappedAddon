@@ -1,4 +1,4 @@
--- Uncapped Addon 0.20.1 (test version)
+-- Uncapped Addon 0.20.2 (test version)
 -- The guild addon of <Uncapped>. Works by itself, there is nothing to press.
 -- * In a raid it writes down bosses, pulls, who was there, drops, and who the loot was handed to. Dungeons are saved the same way, but only on this PC: they are never shared or sent.
 -- * Damage, healing and deaths per boss come from the game's own meter. They stay on this PC: nothing sends them and the website does not read them.
@@ -10,7 +10,7 @@
 -- Always on for every character in <Uncapped>, unless it is turned off in the Me tab. Outside <Uncapped> the addon is closed.
 -- /uncapped = open the window. The new window is in Window.lua, recipes and the BiS list are in Book.lua. /uncapped old = the window from 0.15
 
-local ADDON, VERSION, PREFIX, GUILD = "UncappedAddon", "0.20.1", "UNCAPPED3", "Uncapped"
+local ADDON, VERSION, PREFIX, GUILD = "UncappedAddon", "0.20.2", "UNCAPPED3", "Uncapped"
 local db, whoami
 local _, T = ...; T = T or {}   -- shared with Book.lua and Window.lua: practice runs, rolls, kill counters, weekly quest. T.on() = we are in a practice run right now
 local say = function(t) print("|cffd7b8ff[Uncapped Addon]|r " .. t) end
@@ -856,9 +856,14 @@ function T.snap()                            -- what this copy knows about its o
   rec.me = myCard(); rec.kills = {}; for i, x in ipairs(T.kills()) do if i <= 80 then rec.kills[i] = {n = x[2], c = x[3]} end end
   local have = 0; for _, u in ipairs(T.others()) do local n = short(UnitName(u)); if n and db.mates[n] then have = have + 1 end end; rec.cards = math.max(rec.cards or 0, have)
 end
+-- the last 80 things the roll part did, in your own file, to find out why something didn't happen
+function T.step(t) if not rec then return end; rec.steps = rec.steps or {}; rec.steps[#rec.steps + 1] = date("%H:%M:%S ") .. t; if #rec.steps > 80 then table.remove(rec.steps, 1) end end
 function T.loot()                            -- LOOT_OPENED: does the item wait in the window, and may the loot master hand it out from there?
-  if not rec or private() then return end; T.window = {}; local cand
+  if not rec then return end
+  if private() then if rec.practice and isOfficer(whoami) and T.lootMaster() ~= false and (GetNumLootItems() or 0) > 0 then local why = T.whyNot(); T.step("loot open, no rolls: " .. why); if T.toldWhy ~= why then T.toldWhy = why; say(WARN .. "No rolls right now: " .. why .. ". Open the loot again when that is fixed.|r") end end; return end
+  T.toldWhy = nil; T.window = {}; local cand
   for i = 1, GetNumLootItems() do local link = GetLootSlotLink(i); local id = good(link); if id then local ok3, from = pcall(function() return (GetLootSourceInfo(i)) end); T.window[#T.window + 1] = {i = link, from = ok3 and not isSecret(from) and type(from) == "string" and from or nil}; if GetMasterLootCandidate then local ok, c = pcall(GetMasterLootCandidate, i, 1); cand = cand or (ok and look(c) or "error") end end end
+  local names = {}; for i, l in ipairs(T.window) do names[i] = l.i:match("%[(.-)%]") or "?" end; T.step("loot: " .. (GetNumLootItems() or 0) .. " slots, " .. #T.window .. " to look at: " .. table.concat(names, ", "))
   if #T.window > 0 then rec.window = rec.window or {}; if #rec.window < 60 then rec.window[#rec.window + 1] = {t = now(), m = T.method(), n = #T.window, c = cand or "no function"} end; refresh(); if not T.auto(cand) then T.remindRoll() end end
 end
 -- an officer opened the loot of a practice run: one click to the page where the rolls start
@@ -1017,7 +1022,7 @@ function T.finish(v)
   T.note = tie and WARN .. "Tie: " .. o[1].n .. " and " .. o[2].n .. " (" .. total(o[1]) .. "). Roll again.|r" or v.won and GOOD .. v.won .. " wins|r " .. GRAY .. "with " .. rollText(o[1]) .. (o[1].sr and " (reserved it)" or "") .. "|r" or GRAY .. (not v.all and #T.reserved(v.id) > 0 and "Nobody who reserved it rolled. Now everybody may roll." or "Nobody rolled. It can be disenchanted.") .. "|r"
   say(v.name .. ": " .. T.note); T.last = v
   if not tie then for _, x in ipairs(o) do if x.n == whoami and x.sr then local p, how = T.after(rec, v.id, whoami, T.list()); T.mine = how == "won" and GRAY .. "You got it, so your points on it go back to 0.|r" or GOLD .. "You have +" .. p .. " on it for the next run.|r"; say(v.name .. ": " .. T.mine) end end end
-  v.note, v.mine = T.note, T.mine; T.award(v)
+  v.note, v.mine = T.note, T.mine; T.step("done: " .. v.name .. ", " .. (v.won or v.tied and "tie" or "nobody")); T.award(v)
   T.paint(); C_Timer.After(8, function() if T.pop and not T.open and T.last == v then T.pop:Hide() end end); refresh()
 end
 T.live, T.ties = {}, {}
@@ -1048,7 +1053,7 @@ function T.award(v)
   T.owed[#T.owed + 1] = {id = v.id, name = v.name, who = v.won, t = now(), tries = 0, from = v.from or from}; T.hand()
 end
 function T.stuck(x, why)
-  if x.told == why then return end; x.told = why; say(WARN .. x.name .. " goes to " .. x.who .. ", but " .. why .. "|r")
+  T.step("not handed over: " .. x.name .. ", " .. why); if x.told == why then return end; x.told = why; say(WARN .. x.name .. " goes to " .. x.who .. ", but " .. why .. "|r")
   toasts[#toasts + 1] = {title = GOLD .. x.name .. " for " .. x.who .. "|r", text = GRAY .. "It didn't go through yet.\nClick here to try again.|r", lines = 2, time = 15, click = function() x.tries, x.told = 0, nil; T.hand() end}; T.toast()
 end
 function T.hand()
@@ -1094,7 +1099,10 @@ do local queue, started, running, driving = {}, {}, false, false
 function T.manual(id) if driving then return end; for i, x in ipairs(queue) do if x.id == id and not x.asked and not x.v then table.remove(queue, i); return end end end
 local function here(id) for _, n in ipairs(T.reserved(id)) do if T.member(n) then return true end end; return false end
 local function step()
-  if not T.on() or db.map.noauto then queue, running = {}, false; return end
+  if db.map.noauto then queue, running = {}, false; return end
+  if not T.on() then                             -- somebody is reloading or far away for a moment: wait, don't forget the drops
+    T.off = (T.off or 0) + 1; if T.off == 1 then T.step("waiting: " .. T.whyNot()) end
+    if T.off > 45 then T.off = nil; queue, running = {}, false; T.step("gave up"); say(WARN .. "The rolls stopped: " .. T.whyNot() .. ". Open the loot again to start them.|r"); return end; C_Timer.After(2, step); return end; T.off = nil
   if T.open then C_Timer.After(1, step); return end
   local x = queue[1]; if not x then running = false; return end
   if x.v or (not x.asked and T.fast("0.20.0")) then          -- all at once
@@ -1105,7 +1113,7 @@ local function step()
     local n, rid = math.min(6, #queue), tostring(math.random(100000, 999999)); local secs = 15 + 3 * (n - 1)
     for k = 1, n do local y = queue[k]; if #T.reserved(y.id) > 0 and not here(y.id) then y.all = true end
       local state, note = send(T.runChannel() or "PARTY", ("O;%s;%d;%d;%d;%s;%d;%s"):format(rid, k, n, secs, y.all and "a" or "s", y.id, y.name:sub(1, 60))); save("Open a roll", state, note)
-      if state ~= "ok" then break end; y.v = T.addRoll(rid, k, n, secs, y.all, y.id, y.name, whoami); if y.v then y.v.from = y.from end end
+      if state ~= "ok" then T.step("not sent: " .. y.name .. ", " .. state); break end; y.v = T.addRoll(rid, k, n, secs, y.all, y.id, y.name, whoami); if y.v then y.v.from = y.from; if not y.on then y.on = true; started[y.key] = (started[y.key] or 0) + 1 end end; T.step((y.v and "roll: " or "roll failed: ") .. y.name .. (y.all and " for everybody" or "")) end
     if queue[1] and not queue[1].v then x.tries = (x.tries or 0) + 1; if x.tries > 12 then queue, running = {}, false; say("couldn't start the rolls. Press Testing and click a drop."); return end end
     C_Timer.After(queue[1].v and 2 or 5, step); return
   end
@@ -1118,7 +1126,7 @@ local function step()
   end
   if #T.reserved(x.id) > 0 and not here(x.id) then x.all = true end      -- nobody who reserved it is in the group
   driving = true; local ok = T.ask(x.id, x.name, x.all, true); driving = false
-  if ok then x.asked = true; if T.open then T.open.from = x.from end; C_Timer.After(2, step) else x.tries = (x.tries or 0) + 1; if x.tries > 12 then table.remove(queue, 1); say("couldn't start the roll for " .. x.name .. ". Press Testing and click it.") end; C_Timer.After(5, step) end
+  if ok then x.asked = true; T.step("roll: " .. x.name); if not x.on then x.on = true; started[x.key] = (started[x.key] or 0) + 1 end; if T.open then T.open.from = x.from end; C_Timer.After(2, step) else x.tries = (x.tries or 0) + 1; if x.tries > 12 then table.remove(queue, 1); say("couldn't start the roll for " .. x.name .. ". Press Testing and click it.") end; C_Timer.After(5, step) end
 end
 function T.auto(cand)
   if db.map.noauto or not T.on() or not isOfficer(whoami) then return false end
@@ -1127,7 +1135,8 @@ function T.auto(cand)
   for _, l in ipairs(T.window) do local id, name = l.i:match("item:(%d+).-%[(.-)%]"); id = tonumber(id); local ok, q = pcall(C_Item.GetItemQualityByID, id)
     if id and (#T.reserved(id) > 0 or not ok or isSecret(q) or not q or q >= 3) then
       local key = (l.from or "b" .. #rec.bosses) .. ":" .. id; count[key] = (count[key] or 0) + 1
-      if count[key] > (started[key] or 0) then started[key] = count[key]; queue[#queue + 1] = {id = id, name = name, from = l.from}; new = new + 1 end
+      local have = started[key] or 0; for _, y in ipairs(queue) do if y.key == key and not y.on then have = have + 1 end end
+      if count[key] > have then queue[#queue + 1] = {id = id, name = name, from = l.from, key = key}; new = new + 1; T.step("next: " .. name) end
     end end
   if new > 0 then say(GOOD .. new .. (new == 1 and " drop|r" or " drops|r") .. ". The rolls start by themselves, reserves first." .. (db.map.nogive and " You hand out the items." or " Keep the loot open, the winners get their items by themselves.")) end
   if #queue > 0 and not running then running = true; C_Timer.After(2, step) end; return true
@@ -1212,6 +1221,8 @@ function after.CHAT_MSG_SYSTEM(text)
 end
 function after.LOOT_SLOT_CLEARED(slot) if not isSecret(slot) then T.given(slot) end end
 function after.LOOT_OPENED()
+  -- an item this PC has never seen has no name in the first moment: look again a little later
+  if T.on() then local mine = {}; T.look3 = mine; for _, sec in ipairs({0.7, 2, 4}) do C_Timer.After(sec, function() if T.look3 == mine and (GetNumLootItems() or 0) > #(T.window or {}) then T.loot() end end) end end
   if T.on() then C_Timer.After(0.5, T.hand) end
   T.loot()
   local n = GetNumLootItems(); if isSecret(n) then save("Items in the loot window", "hidden"); return end
