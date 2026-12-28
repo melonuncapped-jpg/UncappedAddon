@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.20.1 (test version), Dec 27, 2026
+- Practice rolls are shorter: 15 seconds, plus 3 for every extra item.
+
 ## 0.20.0 (test version), Dec 27, 2026
 - Practice runs: all drops of a boss are rolled at the same time, in one window. Everybody in the group needs 0.20.0 for that, else it is one after the other like before.
 - Practice runs: the winner gets the item by itself while the loot master has the loot open. Can be switched off on the Testing page.

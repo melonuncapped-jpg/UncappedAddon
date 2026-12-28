@@ -1,4 +1,4 @@
--- Uncapped Addon 0.20.0 (test version)
+-- Uncapped Addon 0.20.1 (test version)
 -- The guild addon of <Uncapped>. Works by itself, there is nothing to press.
 -- * In a raid it writes down bosses, pulls, who was there, drops, and who the loot was handed to. Dungeons are saved the same way, but only on this PC: they are never shared or sent.
 -- * Damage, healing and deaths per boss come from the game's own meter. They stay on this PC: nothing sends them and the website does not read them.
@@ -10,7 +10,7 @@
 -- Always on for every character in <Uncapped>, unless it is turned off in the Me tab. Outside <Uncapped> the addon is closed.
 -- /uncapped = open the window. The new window is in Window.lua, recipes and the BiS list are in Book.lua. /uncapped old = the window from 0.15
 
-local ADDON, VERSION, PREFIX, GUILD = "UncappedAddon", "0.20.0", "UNCAPPED3", "Uncapped"
+local ADDON, VERSION, PREFIX, GUILD = "UncappedAddon", "0.20.1", "UNCAPPED3", "Uncapped"
 local db, whoami
 local _, T = ...; T = T or {}   -- shared with Book.lua and Window.lua: practice runs, rolls, kill counters, weekly quest. T.on() = we are in a practice run right now
 local say = function(t) print("|cffd7b8ff[Uncapped Addon]|r " .. t) end
@@ -1102,7 +1102,7 @@ local function step()
       for _, y in ipairs(queue) do local v = y.v; y.v = nil
         if not v then rest[#rest + 1] = y elseif v.tied and (y.ties or 0) < 3 then y.ties = (y.ties or 0) + 1; rest[#rest + 1] = y elseif not v.won and not v.tied and not v.all and #T.reserved(y.id) > 0 then y.all = true; rest[#rest + 1] = y end end
       queue = rest; C_Timer.After(5, step); return end
-    local n, rid = math.min(6, #queue), tostring(math.random(100000, 999999)); local secs = 20 + 5 * (n - 1)
+    local n, rid = math.min(6, #queue), tostring(math.random(100000, 999999)); local secs = 15 + 3 * (n - 1)
     for k = 1, n do local y = queue[k]; if #T.reserved(y.id) > 0 and not here(y.id) then y.all = true end
       local state, note = send(T.runChannel() or "PARTY", ("O;%s;%d;%d;%d;%s;%d;%s"):format(rid, k, n, secs, y.all and "a" or "s", y.id, y.name:sub(1, 60))); save("Open a roll", state, note)
       if state ~= "ok" then break end; y.v = T.addRoll(rid, k, n, secs, y.all, y.id, y.name, whoami); if y.v then y.v.from = y.from end end
@@ -1134,9 +1134,11 @@ function T.auto(cand)
 end end
 function T.ask(id, name, all, auto)                -- an officer clicked a drop. all = everybody may roll, also without a reserve
   if T.open or not isOfficer(whoami) or not T.on() then return end
-  local rid = tostring(math.random(100000, 999999)); local state, note = send(T.runChannel() or "PARTY", ("V;%s;%d;%d;%s"):format(rid, id, all and 25 or 20, name:sub(1, 60)))
+  local rid = tostring(math.random(100000, 999999)); local new = T.fast("0.20.0"); local state, note
+  if new then state, note = send(T.runChannel() or "PARTY", ("O;%s;1;1;15;%s;%d;%s"):format(rid, all and "a" or "s", id, name:sub(1, 60)))
+  else state, note = send(T.runChannel() or "PARTY", ("V;%s;%d;%d;%s"):format(rid, id, all and 25 or 15, name:sub(1, 60))) end
   save("Open a roll", state, note); if state ~= "ok" then if not auto then say("the game blocks addon messages right now. Try again after the fight.") end; return end
-  T.begin(rid, id, all and 25 or 20, name, whoami); return T.open ~= nil
+  if new then T.manual(id); T.addRoll(rid, 1, 1, 15, all, id, name, whoami) else T.begin(rid, id, all and 25 or 15, name, whoami) end; return T.open ~= nil
 end
 
 T.current = currentList
