@@ -59,6 +59,7 @@ T.look = {button = button, text = text, put = put, rounded = rounded, item = ite
     b:SetScript("OnEnter", function() b.bg.color({math.min(1, c[1] + 0.07), math.min(1, c[2] + 0.07), math.min(1, c[3] + 0.07)}) end); b:SetScript("OnLeave", function() b.bg.color(c) end); b:SetScript("OnClick", fn); return b end}
 local function whisper(raw) local fn = ChatFrameUtil and ChatFrameUtil.SendTell or ChatFrame_SendTell; if fn then fn(raw) end end
 local function hover(f, d)
+  T.tipId = d.link and T.entry(tonumber(d.link:match("item:(%d+)")) or 0) and tonumber(d.link:match("item:(%d+)")) or nil
   if d.link or d.tip then GameTooltip:SetOwner(f, "ANCHOR_CURSOR"); GameTooltip:ClearLines(); if d.link then pcall(GameTooltip.SetHyperlink, GameTooltip, d.link:match("item:[%-%d:]+") or d.link) else for _, t in ipairs(d.tip) do GameTooltip:AddLine(t) end end; GameTooltip:Show() end
 end
 local function clicked(d)
@@ -69,7 +70,7 @@ end
 ---------------------------------------------------------------- the pieces a page is made of, one pool per kind
 local make, paint, pool, used = {}, {}, {}, {}
 local function take(kind) local p = pool[kind]; if not p then p = {}; pool[kind] = p end; used[kind] = (used[kind] or 0) + 1; local f = p[used[kind]]
-  if not f then f = CreateFrame("Frame", nil, body); f:EnableMouse(true); f:SetScript("OnMouseUp", function(self) if self.d then clicked(self.d) end end); f:SetScript("OnEnter", function(self) if self.d then hover(self, self.d); if self.light and (self.d.click or self.d.link) then self.light(true) end end end); f:SetScript("OnLeave", function(self) GameTooltip:Hide(); if self.light then self.light(false) end end); make[kind](f); p[used[kind]] = f end; return f end
+  if not f then f = CreateFrame("Frame", nil, body); f:EnableMouse(true); f:SetScript("OnMouseUp", function(self) if self.d then clicked(self.d) end end); f:SetScript("OnEnter", function(self) if self.d then hover(self, self.d); if self.light and (self.d.click or self.d.link) then self.light(true) end end end); f:SetScript("OnLeave", function(self) T.tipId = nil; GameTooltip:Hide(); if self.light then self.light(false) end end); make[kind](f); p[used[kind]] = f end; return f end
 
 -- Simple: a line in a card
 function make.row(f)
@@ -378,12 +379,14 @@ local GEM = "|TInterface\\TargetingFrame\\UI-RaidTargetingIcon_3:13:13:0:0|t "  
 local STAR, BOLT = "|TInterface\\TargetingFrame\\UI-RaidTargetingIcon_1:13:13:0:0|t ", " |T" .. PATH .. "icon.tga:12:12:0:0|t"
 local function reserved(raid, id) local l = T.current(); return l and T.sameRaid(l.raid, raid) and l.sr[id] or {} end
 function P.boss(raid, o)
-  local rows, me = {}, C.me(); local b = T.bis()
-  for _, id in ipairs(o.ids) do local t, have = T.forMe(id); local x, sr, by, mineSR = T.entry(id) or {s = {}}, reserved(raid, id), {}, false; for s, k in pairs(x.s) do if k == "b" then by[#by + 1] = s end end; table.sort(by); for _, n in ipairs(sr) do mineSR = mineSR or n == me end
+  local rows, me, cards = {}, C.me(), {}
+  for _, id in ipairs(o.ids) do local t, have = T.forMe(id); local x, sr, by, mineSR = T.entry(id) or {s = {}}, reserved(raid, id), {b = {}, s = {}, g = {}, p = {}}, false; for s, k in pairs(x.s) do table.insert(by[k], s) end; for _, n in ipairs(sr) do mineSR = mineSR or n == me end
     local n = T.name(id); if not n then pcall(C_Item.RequestLoadItemDataByID, id) end; local slot = T.slot(id); local first = {}; for i, w in ipairs(sr) do first[i] = i <= 3 and w:match("^%S+") or nil end
     local mark = t == "b" and STAR .. GOLD .. "BiS for you|r" or t == "s" and GEM .. ACCENT .. "Strong for you|r" or t == "g" and GRAY .. "Side grade for you|r" or ""; local note = have and GOOD .. "you have it|r" or mineSR and GOOD .. "you reserved it|r" or ""
-    local more = #sr > 0 and "SR: " .. table.concat(first, ", ") .. (#sr > 3 and " +" .. #sr - 3 or "") or #by > 0 and "BiS: " .. table.concat(by, ", ", 1, math.min(#by, 3)) .. (#by > 3 and " +" .. #by - 3 or "") or ""
-    rows[#rows + 1] = {o = (t == "b" and 0 or t == "s" and 1 or t == "g" and 2 or #by > 0 and 3 or 4) + (have and 0.5 or 0), n = n or "zz", name = (n and item(id, n) or GRAY .. "loading item " .. id .. "|r"), icon = T.itemIcon(id), sub = (slot ~= "" and slot .. (more ~= "" and "  ·  " or "") or "") .. more, r = mark ~= "" and mark or note, rsub = mark ~= "" and note or "", link = "item:" .. id, wide = 130,
+    if t and note == "" then local w = T.rivals(id, cards); if t ~= "b" and w.up > 0 then note = GRAY .. w.up .. " ahead of you|r" elseif t == "b" and #w.b > 0 then note = GRAY .. "and for " .. #w.b .. (#w.b == 1 and " other|r" or " others|r") end end
+    local list, room = {}, 4; for _, k in ipairs({"b", "s", "g"}) do local l = by[k]; table.sort(l); if #l > 0 and room > 0 then local m = math.min(#l, room, 3); list[#list + 1] = (k == "g" and "Side" or T.TIER[k]) .. ": " .. table.concat(l, ", ", 1, m) .. (#l > m and " +" .. #l - m or ""); room = room - m end end
+    local more = #sr > 0 and "SR: " .. table.concat(first, ", ") .. (#sr > 3 and " +" .. #sr - 3 or "") or table.concat(list, "  ·  ")
+    rows[#rows + 1] = {o = (t == "b" and 0 or t == "s" and 1 or t == "g" and 2 or #by.b > 0 and 3 or 4) + (have and 0.5 or 0), n = n or "zz", name = (n and item(id, n) or GRAY .. "loading item " .. id .. "|r"), icon = T.itemIcon(id), sub = (slot ~= "" and slot .. (more ~= "" and "  ·  " or "") or "") .. more, r = mark ~= "" and mark or note, rsub = mark ~= "" and note or "", link = "item:" .. id, wide = 130,
       cells = {"|T" .. T.itemIcon(id) .. ":14:14:0:0:64:64:5:59:5:59|t " .. (n and item(id, n) or GRAY .. "item " .. id .. "|r"), GRAY .. slot .. "|r", GRAY .. more .. "|r", mark ~= "" and mark or note}} end
   table.sort(rows, function(p, q) if p.o ~= q.o then return p.o < q.o end; return p.n < q.n end)
   local n, own, strong = T.countBis(o.ids); return {{t = "hero", title = o.n, sub = raid .. ", " .. #o.ids .. " drops" .. (n > 0 and ", " .. n .. " BiS for you" .. (own > 0 and " (you have " .. own .. ")" or "") or "") .. (strong > 0 and ", " .. strong .. " Strong" or "")}, {t = "list", cols = {{"Drop", w = 250}, {"Slot", w = 80}, {"For", w = 298}, {"", w = 130, right = true}}, rows = rows}}
@@ -524,7 +527,11 @@ function P.link()
   local need, cols = T.needLink(), {{"", w = 260}, {"", w = 340}, {"", w = 158, right = true}}; local parts = {{t = "hero", title = need and "Connect your Discord" or "Links", sub = need and "You need it for soft reserves, which are coming soon. Two steps, once." or "Click one, then Ctrl+C and paste it in your browser."}}
   if need then parts[2] = {t = "list", title = "Connect", cols = cols, rows = {linkRow("1. Join our Discord", "Skip this if you are in there already", "discord.gg/Yc4UFgWdTS"), linkRow("2. Connect on uncapped.win", "Log in with Discord and pick your character. An officer approves it", "uncapped.win/#me"), P.connect().rows[2]}} end
   local rows = {linkRow("Our website", "uncapped.win: BiS list, loot log, roster, rules", "uncapped.win"), linkRow("This addon on CurseForge", "Updates by itself with the CurseForge app", "www.curseforge.com/wow/addons/uncapped")}; if not need then table.insert(rows, 1, linkRow("Our Discord", "Raid sign-ups, news and voice", "discord.gg/Yc4UFgWdTS")) end
-  parts[#parts + 1] = {t = "list", title = need and "More links" or nil, cols = cols, rows = rows}; return parts
+  parts[#parts + 1] = {t = "list", title = need and "More links" or nil, cols = cols, rows = rows}
+  local function send(name, sub, text) return {name = name, sub = sub, r = ACCENT .. "Copy the message|r", click = function() T.link(text, "Press Ctrl+C, then paste it to your friend with Ctrl+V: whisper, guild chat or Discord. Esc closes this.") end, cells = {WHITE .. name .. "|r", GRAY .. sub .. "|r", ACCENT .. "copy the message|r"}} end
+  parts[#parts + 1] = {t = "list", title = "Send it to a friend", cols = cols, rows = {      -- one chat line each, 255 letters at most
+    send("Invite to the guild", "Raid nights, Discord and website in one message", "Come raid with <Uncapped>! Tue and Wed, 8 PM server time. Discord: https://discord.gg/Yc4UFgWdTS  Website: https://uncapped.win"),
+    send("Get the addon", "For guildies who don't have it yet", "Our guild addon: next raid, BiS list, who can craft what. Get it here: https://www.curseforge.com/wow/addons/uncapped")}}; return parts
 end
 -- the lists in the middle: a head, or a line with name, sub, r and click
 local function lines(l, list, why) for _, x in ipairs(list and list.rows or {}) do l[#l + 1] = {name = x.name, sub = strip(x.sub) .. (why and x.rsub and ", " .. strip(x.rsub) or ""), r = strip(x.r or ""), click = x.click} end end
@@ -569,7 +576,7 @@ function P.connect()
   if not T.needLink() then return end; local ask = function() C.db().map.linked = C.now(); C.say("Thanks! An officer approves it once, then you are set."); U.draw() end
   return {t = "list", title = "Connect your Discord", right = "for soft reserves, coming soon", cols = {{"", w = 260}, {"", w = 340}, {"", w = 158, right = true}}, rows = {
     {name = "Sign up on uncapped.win", sub = "Once. An officer approves your character", r = ACCENT .. "Copy the link|r", click = T.copySite, cells = {WHITE .. "Sign up on uncapped.win|r", GRAY .. "once, an officer approves your character|r", ACCENT .. "copy the link|r"}},
-    {name = "Done already?", sub = "This goes away", r = ACCENT .. "I did it|r", click = ask, cells = {WHITE .. "Done already?|r", GRAY .. "this goes away|r", ACCENT .. "I did it|r"}}}}
+    {name = "Done already?", sub = "Stops the reminder. The links stay here", r = ACCENT .. "I did it|r", click = ask, cells = {WHITE .. "Done already?|r", GRAY .. "stops the reminder, the links stay here|r", ACCENT .. "I did it|r"}}}}
 end
 -- people from your dungeons, with your own mark and note. Only on this PC
 local function note(n, m)

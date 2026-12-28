@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.28.6 (test version), Dec 28, 2026
+- Bosses and loot: every drop says who it is BiS, Strong or a side grade for, and how many people have it higher on their list than you.
+- Point at a drop to see the names: ahead of you, same as you, who has it already, and who reserved it once the reserves are loaded.
+- Links: copy a ready message for a friend (Discord and website, or the addon) and paste it anywhere. The page always stays in the menu.
+
 ## 0.28.5 (test version), Dec 28, 2026
 - Connect Discord has the link to join our Discord now, as step 1. Our website and the CurseForge page are there too.
 - Connected already? The same spot in the menu is called Links and keeps all three.

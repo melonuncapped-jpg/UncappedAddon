@@ -201,13 +201,30 @@ function T.bisLine(id)
 end
 function T.bisFor(spec, tier) local b, o = T.bis(), {}; for id, x in pairs(b and b.items or {}) do if x.s[spec] == tier then o[#o + 1] = {id = id, slot = T.slot(id), place = x.place} end end; table.sort(o, function(a, c) local p, q = ORDER[a.slot] or 99, ORDER[c.slot] or 99; if p ~= q then return p < q end; return a.id < c.id end); return o end
 function T.specs(q) local o, words = {}, {}; for w in q:lower():gmatch("%S+") do words[#words + 1] = w end; for _, s in ipairs((T.bis() or {}).specs or {}) do local low, ok = " " .. s:lower() .. " " .. (SPEC[s:match("^(.*) %a+$") or ""] or ""):lower(), #words > 0; for _, w in ipairs(words) do ok = ok and low:find(" " .. w, 1, true) ~= nil end; if ok then o[#o + 1] = s end end; return o end
+-- the people on uncapped.win who want this drop and don't have it: b, s, g = names without me, has = names, up = how many have it higher on their list than me
+function T.rivals(id, cards)
+  local b, x, me = T.bis(), T.entry(id), C.me(); local o = {b = {}, s = {}, g = {}, has = {}, up = 0}; if not b or not x then return o end; cards = cards or {}; local _, full = T.specOf(me); local mine = BETTER[full and x.s[full] or ""] or 9
+  for n, s in pairs(b.who) do local t = x.s[s]; if n ~= me and t and o[t] then
+    if not cards[n] then local c, w = C.db().mates[n], {}; for i in ((c and c.ge) or ""):gmatch("%d+:(%d+):?%d*") do w[tonumber(i)] = true end; cards[n] = w end
+    if cards[n][id] or x.piece and cards[n][x.piece[s]] then table.insert(o.has, n) else table.insert(o[t], n); if BETTER[t] < mine then o.up = o.up + 1 end end end end
+  for _, l in ipairs({o.b, o.s, o.g, o.has}) do table.sort(l) end; return o
+end
+local function names(l, max) return table.concat(l, ", ", 1, math.min(#l, max)) .. (#l > max and " +" .. #l - max or "") end
+-- the extra lines when you point at a drop inside the addon window
+local function guildLines(tip, id, mine)
+  local w, x = T.rivals(id), T.entry(id); local at = BETTER[mine or ""] or 9; local function line(c, head, l) if #l > 0 then tip:AddLine(c .. head .. ": |r" .. WHITE .. names(l, 8) .. "|r", 1, 1, 1, true) end end
+  if #w.b + #w.s + #w.g + #w.has > 0 then tip:AddLine(" "); tip:AddLine(GRAY .. "In Uncapped|r") end
+  for _, k in ipairs({"b", "s", "g"}) do line(k == "b" and GOLD or k == "s" and ACCENT or GRAY, (mine and BETTER[k] < at and "Ahead of you, " or mine == k and "Same as you, " or "") .. TIER[k], w[k]) end; line(GOOD, "Has it", w.has)
+  local l = T.current(); if l and x and T.sameRaid(l.raid, x.place[1]) then local sr = l.sr[id] or {}; tip:AddLine(GOOD .. "Reserved: |r" .. (#sr > 0 and WHITE .. names(sr, 8) or GRAY .. "nobody yet") .. "|r", 1, 1, 1, true) end
+end
 local function onTooltip(tip, data)
-  local db = C.db(); if not db or db.map.notip or not db.bis or not C.active() then return end
+  local db = C.db(); if not db or db.map.notip and not T.tipId or not db.bis or not C.active() then return end
   local id = type(data) == "table" and data.id or nil; if not id and tip.GetItem then local _, link = tip:GetItem(); if link and not isSecret(link) then id = tonumber(link:match("item:(%d+)")) end end; if not id or isSecret(id) then return end
   local by, _, mine = T.bisLine(id); if not by then return end
   if mine then tip:AddLine(GOLD .. TIER[mine] .. " for you|r") end; local got = T.haveText and T.haveText(id); if got then tip:AddLine(GOOD .. "You have it: |r" .. WHITE .. got .. "|r") end
   if #by.b > 0 then tip:AddLine(ACCENT .. "BiS: |r" .. WHITE .. table.concat(by.b, ", ") .. "|r", 1, 1, 1, true) end; if #by.s > 0 then tip:AddLine(GRAY .. "Strong: " .. table.concat(by.s, ", ") .. "|r", 1, 1, 1, true) end
-  if #by.b + #by.s == 0 and #by.g > 0 then tip:AddLine(GRAY .. "Side grade: " .. table.concat(by.g, ", ") .. "|r", 1, 1, 1, true) end
+  if (T.tipId == id or #by.b + #by.s == 0) and #by.g > 0 then tip:AddLine(GRAY .. "Side grade: " .. table.concat(by.g, ", ") .. "|r", 1, 1, 1, true) end
+  if T.tipId == id then guildLines(tip, id, mine ~= "p" and mine or nil) end
 end
 if TooltipDataProcessor and TooltipDataProcessor.AddTooltipPostCall and Enum and Enum.TooltipDataType then pcall(TooltipDataProcessor.AddTooltipPostCall, Enum.TooltipDataType.Item, function(tip, data) if tip == GameTooltip or tip == ItemRefTooltip then pcall(onTooltip, tip, data) end end)
 elseif GameTooltip and GameTooltip.HookScript then pcall(GameTooltip.HookScript, GameTooltip, "OnTooltipSetItem", function(tip) pcall(onTooltip, tip) end) end
