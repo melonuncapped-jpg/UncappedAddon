@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.20.3 (test version), Dec 27, 2026
+- Practice rolls: when a roll is open for everybody, everybody is equal and the highest roll wins. Before, somebody with a reserve still came first.
+
 ## 0.20.2 (test version), Dec 27, 2026
 - Practice rolls: drops are no longer skipped when somebody reloads at that moment, or when the item is new to the loot master's PC. Opening the loot again starts what is missing.
 - Practice rolls: if rolls can't start, the loot master sees why.

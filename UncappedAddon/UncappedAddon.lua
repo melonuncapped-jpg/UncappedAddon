@@ -1,4 +1,4 @@
--- Uncapped Addon 0.20.2 (test version)
+-- Uncapped Addon 0.20.3 (test version)
 -- The guild addon of <Uncapped>. Works by itself, there is nothing to press.
 -- * In a raid it writes down bosses, pulls, who was there, drops, and who the loot was handed to. Dungeons are saved the same way, but only on this PC: they are never shared or sent.
 -- * Damage, healing and deaths per boss come from the game's own meter. They stay on this PC: nothing sends them and the website does not read them.
@@ -10,7 +10,7 @@
 -- Always on for every character in <Uncapped>, unless it is turned off in the Me tab. Outside <Uncapped> the addon is closed.
 -- /uncapped = open the window. The new window is in Window.lua, recipes and the BiS list are in Book.lua. /uncapped old = the window from 0.15
 
-local ADDON, VERSION, PREFIX, GUILD = "UncappedAddon", "0.20.2", "UNCAPPED3", "Uncapped"
+local ADDON, VERSION, PREFIX, GUILD = "UncappedAddon", "0.20.3", "UNCAPPED3", "Uncapped"
 local db, whoami
 local _, T = ...; T = T or {}   -- shared with Book.lua and Window.lua: practice runs, rolls, kill counters, weekly quest. T.on() = we are in a practice run right now
 local say = function(t) print("|cffd7b8ff[Uncapped Addon]|r " .. t) end
@@ -1004,12 +1004,12 @@ T.rollText = rollText
 -- what everybody who reserved it starts the next run with: won = back to 0, rolled and lost = more, didn't drop or didn't roll = the same
 function T.after(r, id, name, l)
   local p, seen = T.points(id, name, l), nil
-  for _, v in ipairs(r and r.open or {}) do if v.i == id and not v.tie then for _, x in ipairs(v.res) do if x.n == name and x.sr then
-    if v.w == name then p, seen = 0, "won" elseif not seen then p, seen = p + (l and l.step or 3), "lost" end end end end end
+  for _, v in ipairs(r and r.open or {}) do if v.i == id and not v.tie then for _, x in ipairs(v.res) do if x.n == name then
+    if v.w == name then p, seen = 0, "won" elseif x.sr and not seen then p, seen = p + (l and l.step or 3), "lost" end end end end end
   return p, seen
 end
 function T.order(v)
-  local sr, o = {}, {}; for _, n in ipairs(T.reserved(v.id)) do sr[n] = true end
+  local sr, o = {}, {}; if not v.all then for _, n in ipairs(T.reserved(v.id)) do sr[n] = true end end      -- open for everybody: no reserve and no points, the highest roll wins
   for n, x in pairs(v.got) do local p = sr[n] and T.points(v.id, n) or 0; o[#o + 1] = {n = n, r = x, sr = sr[n], p = p > 0 and p or nil} end
   table.sort(o, function(a, b) if (a.sr or false) ~= (b.sr or false) then return a.sr and true or false end; if total(a) ~= total(b) then return total(a) > total(b) end; return a.n < b.n end); return o
 end
@@ -1525,7 +1525,7 @@ function T.paint()
   local ok, icon = pcall(function() return C_Item.GetItemIconByID(v.id) end); p.icon:SetTexture(ok and icon or 134400)
   p.name:SetText(T.look.item(v.id, v.name)); local first = {}; for i, n in ipairs(T.reserved(v.id)) do first[i] = i <= 4 and n:match("^%S+") or nil end; local names = table.concat(first, ", ") .. (#T.reserved(v.id) > 4 and " and " .. #T.reserved(v.id) - 4 .. " more" or "")
   local o, sr, mine = T.order(v), T.reserved(v.id), false; for _, n in ipairs(sr) do mine = mine or n == whoami end
-  p.line:SetText(T.open and v.only and not v.got[whoami] and (v.only[whoami] and GOOD .. "Tie! Roll again.|r" or GRAY .. "Tie, they roll again.|r") or T.open and (v.got[whoami] and GOLD .. "You rolled " .. T.rollText({r = v.got[whoami], p = mine and T.points(v.id, whoami) or 0}) .. "|r" .. GRAY .. ".  Best: " .. o[1].n .. " " .. T.rollText(o[1]) .. "|r" or mine and GOOD .. "You reserved this." .. (T.points(v.id, whoami) > 0 and " +" .. T.points(v.id, whoami) .. " on your roll." or "") .. "|r" or #sr > 0 and (v.all and GRAY .. "Open for everybody now.|r" or GRAY .. "Reserved by " .. names .. ". Only they can roll.|r") or GRAY .. "Nobody reserved this. Everybody can roll.|r") or T.note or ""); p.more:SetText(not T.open and T.mine or "")
+  p.line:SetText(T.open and v.only and not v.got[whoami] and (v.only[whoami] and GOOD .. "Tie! Roll again.|r" or GRAY .. "Tie, they roll again.|r") or T.open and (v.got[whoami] and GOLD .. "You rolled " .. T.rollText({r = v.got[whoami], p = mine and not v.all and T.points(v.id, whoami) or 0}) .. "|r" .. GRAY .. ".  Best: " .. o[1].n .. " " .. T.rollText(o[1]) .. "|r" or mine and not v.all and GOOD .. "You reserved this." .. (T.points(v.id, whoami) > 0 and " +" .. T.points(v.id, whoami) .. " on your roll." or "") .. "|r" or #sr > 0 and (v.all and GRAY .. "Open for everybody now.|r" or GRAY .. "Reserved by " .. names .. ". Only they can roll.|r") or GRAY .. "Nobody reserved this. Everybody can roll.|r") or T.note or ""); p.more:SetText(not T.open and T.mine or "")
   local can = T.open ~= nil and not v.got[whoami] and T.pressed ~= v and T.may(v, whoami); p.roll:SetShown(can); p.no:SetShown(can); local on = T.open ~= nil; p.left:SetShown(on); p.track.show(on); p.bar.show(on)
   if on then p.track.set(16, 78, 328, 4, 2); p.bar.set(16, 78, math.max(4, 328 * math.max(0, v.ends - GetTime()) / v.secs), 4, 2); p.left:SetText(GRAY .. math.ceil(math.max(0, v.ends - GetTime() - 0.05)) .. " s|r") end
   local h = can and 144 or on and 98 or 82; p:SetHeight(h); p.card(360, h)
@@ -1557,7 +1557,7 @@ function T.paintAll()
       local btn = not v.done and v.can and not v.got[whoami] and not v.pressed and not v.passed; w.roll:SetShown(btn); w.no:SetShown(btn); w.res:SetShown(not btn); K.put(w.name, w, 51, 9, btn and 205 or 235, 16); K.put(w.sub, w, 51, 27, btn and 205 or 235, 14); K.put(w.res, w, 290, 16, 92, 18)
       w.res:SetText(v.done and (v.won == whoami and GOOD .. "You won|r" or v.won and WHITE .. v.won:match("^%S+") .. "|r" or v.tied and WARN .. "Tie|r" or GRAY .. "nobody|r") or v.got[whoami] and GOLD .. T.rollText({r = v.got[whoami]}) .. "|r" or v.passed and GRAY .. "passed|r" or "")
       w.sub:SetText(v.done and (v.won and GRAY .. "with " .. T.rollText(o[1]) .. "|r" .. (v.mine and v.won ~= whoami and "  " .. GOLD .. "+" .. T.after(rec, v.id, whoami, T.list()) .. " for you next run|r" or "") or v.tied and GRAY .. "They roll again.|r" or GRAY .. (not v.all and #sr > 0 and "Next: open for everybody." or "Nobody rolled.") .. "|r")
-        or v.got[whoami] and GRAY .. "Best: " .. o[1].n .. " " .. T.rollText(o[1]) .. "|r" or v.only and (v.can and GOOD .. "Tie! Roll again.|r" or GRAY .. "Tie, they roll again.|r") or not v.can and GRAY .. "Reserved by " .. names .. "|r" or mine and GOOD .. "You reserved this" .. (pts > 0 and ", +" .. pts or "") .. "|r" or GRAY .. (v.all and #sr > 0 and "Open for everybody now" or "Nobody reserved this") .. "|r")
+        or v.got[whoami] and GRAY .. "Best: " .. o[1].n .. " " .. T.rollText(o[1]) .. "|r" or v.only and (v.can and GOOD .. "Tie! Roll again.|r" or GRAY .. "Tie, they roll again.|r") or not v.can and GRAY .. "Reserved by " .. names .. "|r" or mine and not v.all and GOOD .. "You reserved this" .. (pts > 0 and ", +" .. pts or "") .. "|r" or GRAY .. (v.all and #sr > 0 and "Open for everybody now" or "Nobody reserved this") .. "|r")
     end
   end
   local h = 56 + #list * 56 + 10; f:SetHeight(h); f.card(430, h); if f.gone ~= b then f:Show() end
