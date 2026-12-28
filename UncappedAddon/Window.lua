@@ -59,7 +59,7 @@ T.look = {button = button, text = text, put = put, rounded = rounded, item = ite
     b:SetScript("OnEnter", function() b.bg.color({math.min(1, c[1] + 0.07), math.min(1, c[2] + 0.07), math.min(1, c[3] + 0.07)}) end); b:SetScript("OnLeave", function() b.bg.color(c) end); b:SetScript("OnClick", fn); return b end}
 local function whisper(raw) local fn = ChatFrameUtil and ChatFrameUtil.SendTell or ChatFrame_SendTell; if fn then fn(raw) end end
 local function hover(f, d)
-  T.tipId = d.link and T.entry(tonumber(d.link:match("item:(%d+)")) or 0) and tonumber(d.link:match("item:(%d+)")) or nil
+  T.tipId = d.link and not (d.who and f.hot) and T.entry(tonumber(d.link:match("item:(%d+)")) or 0) and tonumber(d.link:match("item:(%d+)")) or nil
   if d.link or d.tip then GameTooltip:SetOwner(f, "ANCHOR_CURSOR"); GameTooltip:ClearLines(); if d.link then pcall(GameTooltip.SetHyperlink, GameTooltip, d.link:match("item:[%-%d:]+") or d.link) else for _, t in ipairs(d.tip) do GameTooltip:AddLine(t) end end; GameTooltip:Show() end
 end
 local function clicked(d)
@@ -76,6 +76,8 @@ local function take(kind) local p = pool[kind]; if not p then p = {}; pool[kind]
 function make.row(f)
   f.bg = rounded(f); f.sep = fill(f, LINE, "ARTWORK"); f.dot = f:CreateTexture(nil, "ARTWORK"); f.dot:SetTexture(PATH .. "dot.tga"); f.icon = f:CreateTexture(nil, "ARTWORK"); f.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
   f.a, f.b, f.r, f.s = text(f, "SemiBold", 13), text(f, "Regular", 11), text(f, "Regular", 12.5, "RIGHT"), text(f, "Regular", 11, "RIGHT"); f.go = text(f, "Regular", 17); f.go:SetText(GRAY .. "›|r"); f.btn = button(f); f.light = function(on) f.bg.color(on and HOVER or CARD) end
+  local hot = CreateFrame("Frame", nil, f); f.hot = hot; hot:EnableMouse(true); hot:Hide(); hot:SetScript("OnMouseUp", function() if f.d then clicked(f.d) end end); hot:SetScript("OnLeave", function() GameTooltip:Hide(); f.light(false) end)
+  hot:SetScript("OnEnter", function(self) if f.d and f.d.who then T.tipId = nil; f.light(true); GameTooltip:SetOwner(self, "ANCHOR_CURSOR"); GameTooltip:ClearLines(); T.whoTip(GameTooltip, f.d.who); GameTooltip:Show() end end)      -- the right side: who is ahead of you
 end
 function paint.row(f, d, w, h)
   f.bg.set(0, 0, w, h, 10, d.first or false, d.last or false); f.bg.color(CARD); f.sep:SetShown(not d.first); put(f.sep, f, 14, 0, w - 28, 1)
@@ -85,6 +87,7 @@ function paint.row(f, d, w, h)
   f.btn:SetShown(d.btn ~= nil); if d.btn then f.btn.fn = d.btn[2]; f.btn.label(d.btn[1], 76); f.btn:ClearAllPoints(); f.btn:SetPoint("RIGHT", f, "RIGHT", -12, 0); right = right - 84 end
   local wide = d.r and d.r ~= "" and (d.wide or 150) or 0; f.r:SetShown(wide > 0); f.s:SetShown(wide > 0 and d.rsub ~= nil and d.rsub ~= "")
   if wide > 0 then f.r:SetText(d.r); f.s:SetText(GRAY .. (d.rsub or "") .. "|r"); put(f.r, f, right - wide, f.s:IsShown() and 6 or h / 2 - 8, wide, 16); put(f.s, f, right - wide, 23, wide, 14) end
+  f.hot:SetShown(d.who ~= nil and wide > 0); if d.who and wide > 0 then put(f.hot, f, w - wide - 22, 1, wide + 22, h - 2) end
   f.a:SetText(d.name); f.b:SetText(GRAY .. (d.sub or "") .. "|r"); local sub = d.sub and d.sub ~= ""; f.b:SetShown(sub and true or false); put(f.a, f, x, sub and 6 or h / 2 - 8, right - wide - x - 8, 16); put(f.b, f, x, 23, right - wide - x - 8, 14)
 end
 function make.h2(f) f.a, f.r = text(f, "SemiBold", 11.5), text(f, "Regular", 11.5, "RIGHT") end
@@ -386,7 +389,7 @@ function P.boss(raid, o)
     if t and note == "" then local w = T.rivals(id, cards); if t ~= "b" and w.up > 0 then note = GRAY .. w.up .. " ahead of you|r" elseif t == "b" and #w.b > 0 then note = GRAY .. "and for " .. #w.b .. (#w.b == 1 and " other|r" or " others|r") end end
     local list, room = {}, 4; for _, k in ipairs({"b", "s", "g"}) do local l = by[k]; table.sort(l); if #l > 0 and room > 0 then local m = math.min(#l, room, 3); list[#list + 1] = (k == "g" and "Side" or T.TIER[k]) .. ": " .. table.concat(l, ", ", 1, m) .. (#l > m and " +" .. #l - m or ""); room = room - m end end
     local more = #sr > 0 and "SR: " .. table.concat(first, ", ") .. (#sr > 3 and " +" .. #sr - 3 or "") or table.concat(list, "  ·  ")
-    rows[#rows + 1] = {o = (t == "b" and 0 or t == "s" and 1 or t == "g" and 2 or #by.b > 0 and 3 or 4) + (have and 0.5 or 0), n = n or "zz", name = (n and item(id, n) or GRAY .. "loading item " .. id .. "|r"), icon = T.itemIcon(id), sub = (slot ~= "" and slot .. (more ~= "" and "  ·  " or "") or "") .. more, r = mark ~= "" and mark or note, rsub = mark ~= "" and note or "", link = "item:" .. id, wide = 130,
+    rows[#rows + 1] = {o = (t == "b" and 0 or t == "s" and 1 or t == "g" and 2 or #by.b > 0 and 3 or 4) + (have and 0.5 or 0), n = n or "zz", name = (n and item(id, n) or GRAY .. "loading item " .. id .. "|r"), icon = T.itemIcon(id), sub = (slot ~= "" and slot .. (more ~= "" and "  ·  " or "") or "") .. more, r = mark ~= "" and mark or note, rsub = mark ~= "" and note or "", link = "item:" .. id, wide = 130, who = (mark ~= "" or note ~= "") and id or nil,
       cells = {"|T" .. T.itemIcon(id) .. ":14:14:0:0:64:64:5:59:5:59|t " .. (n and item(id, n) or GRAY .. "item " .. id .. "|r"), GRAY .. slot .. "|r", GRAY .. more .. "|r", mark ~= "" and mark or note}} end
   table.sort(rows, function(p, q) if p.o ~= q.o then return p.o < q.o end; return p.n < q.n end)
   local n, own, strong = T.countBis(o.ids); return {{t = "hero", title = o.n, sub = raid .. ", " .. #o.ids .. " drops" .. (n > 0 and ", " .. n .. " BiS for you" .. (own > 0 and " (you have " .. own .. ")" or "") or "") .. (strong > 0 and ", " .. strong .. " Strong" or "")}, {t = "list", cols = {{"Drop", w = 250}, {"Slot", w = 80}, {"For", w = 298}, {"", w = 130, right = true}}, rows = rows}}

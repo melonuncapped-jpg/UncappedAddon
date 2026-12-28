@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.28.8 (test version), Dec 28, 2026
+- Bosses and loot: point at "4 ahead of you" on the right to see only the people, in class color with their spec. Point at the item on the left for the item itself.
+
 ## 0.28.7 (test version), Dec 28, 2026
 - Bosses and loot: the boss list shows your Strong items next to your BiS, a gem next to the star.
 

@@ -210,6 +210,16 @@ function T.rivals(id, cards)
   for _, l in ipairs({o.b, o.s, o.g, o.has}) do table.sort(l) end; return o
 end
 local function names(l, max) return table.concat(l, ", ", 1, math.min(#l, max)) .. (#l > max and " +" .. #l - max or "") end
+-- pointing at "4 ahead of you": only the people, with their spec, best first
+function T.whoTip(tip, id)
+  local w, b, x = T.rivals(id), T.bis(), T.entry(id); local mine = T.forMe(id); local at = BETTER[mine or ""] or 9; tip:AddLine(T.name(id) or "This drop"); if mine then tip:AddLine(GOLD .. TIER[mine] .. " for you|r") end
+  local function part(head, l) if #l == 0 then return end; tip:AddLine(" "); tip:AddLine(head .. ", " .. #l .. "|r")
+    table.sort(l, function(p, q) local s, t = b.who[p] or "", b.who[q] or ""; local c, d = s:match("(%a+)$") or "", t:match("(%a+)$") or ""; if c ~= d then return c < d end; if s ~= t then return s < t end; return p < q end)
+    for i = 1, math.min(#l, 14) do local s = b.who[l[i]] or ""; tip:AddDoubleLine(C.classed(l[i], (s:match("(%a+)$") or ""):upper()), GRAY .. s .. "|r") end; if #l > 14 then tip:AddLine(GRAY .. "and " .. #l - 14 .. " more|r") end end
+  for _, k in ipairs({"b", "s", "g"}) do part((k == "b" and GOLD or k == "s" and ACCENT or GRAY) .. (BETTER[k] < at and "Ahead of you: " or mine == k and "Same as you: " or "Behind you: ") .. TIER[k], w[k]) end; part(GOOD .. "Has it already", w.has)
+  if #w.b + #w.s + #w.g + #w.has == 0 then tip:AddLine(GRAY .. "Nobody else on the roster has it on their list|r") end
+  local l = T.current(); local sr = l and x and T.sameRaid(l.raid, x.place[1]) and l.sr[id]; if sr and #sr > 0 then part(GOOD .. "Reserved it", {unpack(sr)}) end
+end
 -- the extra lines when you point at a drop inside the addon window
 local function guildLines(tip, id, mine)
   local w, x = T.rivals(id), T.entry(id); local at = BETTER[mine or ""] or 9; local function line(c, head, l) if #l > 0 then tip:AddLine(c .. head .. ": |r" .. WHITE .. names(l, 8) .. "|r", 1, 1, 1, true) end end
