@@ -1,4 +1,4 @@
--- Uncapped Addon 0.21.0 (test version)
+-- Uncapped Addon 0.22.0 (test version)
 -- The guild addon of <Uncapped>. Works by itself, there is nothing to press.
 -- * In a raid it writes down bosses, pulls, who was there, drops, and who the loot was handed to. Dungeons are saved the same way, but only on this PC: they are never shared or sent.
 -- * Damage, healing and deaths per boss come from the game's own meter. They stay on this PC: nothing sends them and the website does not read them.
@@ -10,7 +10,7 @@
 -- Always on for every character in <Uncapped>, unless it is turned off in the Me tab. Outside <Uncapped> the addon is closed.
 -- /uncapped = open the window. The new window is in Window.lua, recipes and the BiS list are in Book.lua. /uncapped old = the window from 0.15
 
-local ADDON, VERSION, PREFIX, GUILD = "UncappedAddon", "0.21.0", "UNCAPPED3", "Uncapped"
+local ADDON, VERSION, PREFIX, GUILD = "UncappedAddon", "0.22.0", "UNCAPPED3", "Uncapped"
 local db, whoami
 local _, T = ...; T = T or {}   -- shared with Book.lua and Window.lua: practice runs, rolls, kill counters, weekly quest. T.on() = we are in a practice run right now
 local say = function(t) print("|cffd7b8ff[Uncapped Addon]|r " .. t) end
@@ -675,6 +675,7 @@ local function announce(l) if l then send("GUILD", "S;" .. l.id .. ";" .. l.made
 T.announce = announce
 -- everybody in the guild gets the list, the chat line is only for people on it or in the group
 function T.concerns(l)
+  if not next(l.sr) then return false end
   local on = {}; for _, who in pairs(l.sr) do for _, n in ipairs(who) do on[n] = true end end; if on[whoami] or (rec and T.sameRaid(rec.raid, l.raid)) then return true end
   for _, u in ipairs(T.others()) do local n = short(UnitName(u)); if n and on[n] then return true end end; return false
 end
@@ -1154,7 +1155,8 @@ end
 T.current = currentList
 -- the list is locked and you are not on it
 function T.locked(l) return l.id:sub(1, 1) == "t" or l.made >= l.pull - 3600 or now() >= l.pull - 3600 end
-function T.noReserve(l) if not l then return end; for _, who in pairs(l.sr) do for _, n in ipairs(who) do if n == whoami then return end end end
+function T.noReserve(l) if not l or not next(l.sr) then return end;      -- nobody reserved anything: nothing to warn about
+  for _, who in pairs(l.sr) do for _, n in ipairs(who) do if n == whoami then return end end end
   return T.locked(l) and "Soft reserves are locked. You have no SR for this run, so rolls may not be available to you." or "You have no SR yet. Pick yours on uncapped.win before they lock." end
 local noted = {}
 function T.noteReserve()

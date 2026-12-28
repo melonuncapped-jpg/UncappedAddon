@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.22.0 (test version), Dec 27, 2026
+- Bosses and your BiS: every raid boss with its drops. BiS and Strong for your spec are marked and on top, with what you have, who reserved it and which specs it is BiS for. Bosses that are down tonight are marked.
+- The Guild tab shows who has the addon, with a button to see only them. Also on the "Who's in" page of a raid.
+- No warning about missing soft reserves when nobody reserved anything.
+
 ## 0.21.0 (test version), Dec 27, 2026
 - Next raids: when, how many signed up, who leads, and who's in by role, with who is online. The times come from the Raid-Helper sign-ups through uncapped.win, an officer pastes them once.
 - A pop-up 1 hour and 15 minutes before a raid, only for people who signed up. Can be switched off in Me, Settings.

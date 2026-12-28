@@ -145,7 +145,7 @@ local function readBis(text)
   local b = {made = tonumber(f[2]) or 0, text = text, specs = {}, items = {}, who = {}}; for x in f[3]:gmatch("[^,]+") do b.specs[#b.specs + 1] = x end
   local places = {}; for x in (f[4] .. ";"):gmatch("([^;]*);") do local raid, boss = x:match("^(.-)%^(.*)$"); places[#places + 1] = {raid or x, boss or ""} end
   for n, k in f[5]:gmatch("([^:,]+):(%d+)") do b.who[n] = b.specs[k + 1] end
-  for id, p, list in f[6]:gmatch("(%w+):(%d+):(%w+)") do local x = {place = places[p + 1] or {"", ""}, s = {}}; for k, t in list:gmatch("(%d+)(%a)") do x.s[b.specs[k + 1] or "?"] = t end; b.items[tonumber(id, 36)] = x end
+  for id, p, list in f[6]:gmatch("(%w+):(%d+):(%w*)") do local x = {place = places[p + 1] or {"", ""}, s = {}}; for k, t in list:gmatch("(%d+)(%a)") do x.s[b.specs[k + 1] or "?"] = t end; b.items[tonumber(id, 36)] = x end
   return b
 end
 function T.bis() local db = C.db(); if not db or not db.bis then return nil end; if not parsed or parsed.text ~= db.bis.text then parsed = readBis(db.bis.text) end; return parsed end
@@ -157,6 +157,24 @@ function T.pasteBis(text)
   local n = 0; for _ in pairs(b.items) do n = n + 1 end; C_Timer.After(3, function() T.givePage("=bis"); T.tellIndex() end); return "BiS list loaded, " .. n .. " items" .. (same and ", nothing new" or "") .. ". Everyone online has it in a few minutes, just stay logged in."
 end
 local TIER = {b = "BiS", s = "Strong", p = "Pre-raid"}
+-- raid → bosses → drops. Tier tokens count for the boss that drops them. Bosses in the order they were killed in the guild's raids
+local RAIDS = {"Hyjal Summit", "Barrow Deeps", "Onyxia's Lair"}; T.RAIDS = RAIDS
+local ALIAS = {["Kathris the Haunted"] = "Kathris", ["Dreambound Cache"] = "Nythus the Dreambound", ["Not on Wowhead yet"] = "Boss not known yet", ["Barrow Deeps"] = "Boss not known yet", ["Boss not named yet"] = "Boss not known yet", ["Ravus and Darlissa"] = "Ravus"}
+local function bossName(n) n = n:gsub("%s*%b()", ""):gsub(" / .*$", ""):match("^%s*(.-)%s*$"); return ALIAS[n] or n end
+local function sameBoss(a, b) a, b = a:lower(), b:lower(); return a == b or a:find(b, 1, true) ~= nil or b:find(a, 1, true) ~= nil end; T.sameBoss = sameBoss
+local journal
+function T.journal(raid)
+  local b = T.bis(); if not b then return {} end; if not journal or journal.b ~= b then journal = {b = b} end; if journal[raid] then return journal[raid] end
+  local list, by, order = {}, {}, {}
+  for id, x in pairs(b.items) do if x.place[1] == raid then local n = bossName(x.place[2]); local o = by[n]; if not o then o = {n = n, ids = {}}; by[n] = o; list[#list + 1] = o end; o.ids[#o.ids + 1] = id end end
+  local best; for _, r in ipairs(C.db().raids) do if T.sameRaid(r.raid, raid) and (not best or #r.bosses > #best.bosses) then best = r end end
+  for _, x in pairs(C.db().site) do local ok, r = pcall(C.unpackRaid, x); if ok and r and T.sameRaid(r.raid, raid) and (not best or #r.bosses > #best.bosses) then best = r end end
+  for i, k in ipairs(best and best.bosses or {}) do for _, o in ipairs(list) do if not order[o.n] and sameBoss(o.n, k.name) then order[o.n] = i end end end
+  local last = {["Trash"] = 900, ["Boss not known yet"] = 901}; table.sort(list, function(p, q) local x, y = last[p.n] or order[p.n] or 500, last[q.n] or order[q.n] or 500; if x ~= y then return x < y end; return p.n < q.n end); journal[raid] = list; return list
+end
+-- what a drop is for me: b = BiS, s = Strong, nil. And if I have it already
+function T.forMe(id) local b = T.bis(); local _, full = T.specOf(C.me()); local x = b and b.items[id]; local t = x and full and x.s[full] or nil; return t ~= "p" and t or nil, T.have and T.have(id) or nil end
+function T.countBis(ids) local n, own, strong = 0, 0, 0; for _, id in ipairs(ids) do local t, have = T.forMe(id); if t == "b" then n = n + 1; if have then own = own + 1 end elseif t == "s" and not have then strong = strong + 1 end end; return n, own, strong end
 T.TIER = TIER
 -- "BiS: Disc Priest, ..." for one item. mine = is it on the list of your own spec
 function T.bisLine(id)

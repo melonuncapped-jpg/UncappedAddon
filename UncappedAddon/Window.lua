@@ -203,18 +203,21 @@ local function personRow(n, g, btn)
   local me, x = C.me(), g[n] or {}; local c = n == me and C.unpackCard(C.myCard()) or C.db().mates[n] or {}; local on = x.on or n == me; local spec = T.specOf(n) or ""; if (x.level or 60) < 60 and x.level and x.level > 0 then spec = "Level " .. x.level end
   local jobs, long = {}, {}; for _, j in ipairs(T.jobsOf(n)) do jobs[#jobs + 1] = j[1]; long[#long + 1] = j[1] .. (j[2] and " " .. j[2] or "") end
   local miss, saved = tonumber(c.me), c.lo and c.lo:gsub(",", ", "):gsub(":", " "):gsub(" Summit", ""):gsub(" Deeps", ""):gsub("'s Lair", "") or ""; local seen = on and "online" or T.ago(x.ago)
-  return {n = n, dot = on and true or false, name = C.classed(n, x.c or c.c), sub = #jobs > 0 and table.concat(jobs, ", ") or on and x.zone or "", r = x.title and rankOf(x) or spec, rsub = (x.title and spec ~= "" and spec .. ((c.il or not on and x.ago) and ", " or "") or "") .. (c.il and "ilvl " .. math.floor(tonumber(c.il) or 0) or not on and x.ago and T.ago(x.ago) or ""), click = function() U.open(function() return P.person(n) end) end,
-    cells = {"", C.classed(n, x.c or c.c), rankOf(x), WHITE .. spec .. "|r", c.il and GOLD .. ("%.0f"):format(tonumber(c.il) or 0) .. "|r" or "", miss and (miss > 0 and WARN .. "-" .. miss or GOOD .. "ok") .. "|r" or "", WHITE .. table.concat(long, ", ") .. "|r", saved ~= "" and WHITE .. saved .. "|r" or GRAY .. "none|r", on and GOOD .. "online|r" or GRAY .. seen .. "|r"},
+  return {n = n, dot = on and true or false, name = C.classed(n, x.c or c.c) .. (c.v and " |T" .. PATH .. "icon.tga:12:12:0:0|t" or ""), sub = #jobs > 0 and table.concat(jobs, ", ") or on and x.zone or "", r = x.title and rankOf(x) or spec, rsub = (x.title and spec ~= "" and spec .. ((c.il or not on and x.ago) and ", " or "") or "") .. (c.il and "ilvl " .. math.floor(tonumber(c.il) or 0) or not on and x.ago and T.ago(x.ago) or ""), click = function() U.open(function() return P.person(n) end) end,
+    cells = {"", C.classed(n, x.c or c.c) .. (c.v and " |T" .. PATH .. "icon.tga:12:12:0:0|t" or ""), rankOf(x), WHITE .. spec .. "|r", c.il and GOLD .. ("%.0f"):format(tonumber(c.il) or 0) .. "|r" or "", miss and (miss > 0 and WARN .. "-" .. miss or GOOD .. "ok") .. "|r" or "", WHITE .. table.concat(long, ", ") .. "|r", saved ~= "" and WHITE .. saved .. "|r" or GRAY .. "none|r", on and GOOD .. "online|r" or GRAY .. seen .. "|r"},
     s = {on and 0 or 1, n, x.rank or 99, spec, tonumber(c.il) or -1, miss or 99, table.concat(long, ", "), saved, on and -1 or x.ago or 99999}, tip = c.v and T.tip and T.tip(n, c) or nil, on = on}
 end
 local GCOLS = {{"", w = 24}, {"Raider", w = 132}, {"Rank", w = 96}, {"Spec", w = 64}, {"ilvl", w = 44, right = true}, {"Ench", w = 50, right = true}, {"Professions", w = 172}, {"Saved", w = 106}, {"Seen", w = 70, right = true}}
+local HAS = "\1has"
 local pick                                  -- the rank picked on the Guild tab, nil = everybody
 function P.guild()
   local g, names, on, offl, all = T.roster(), {}, {}, {}, {}; for n in pairs(g) do names[#names + 1] = n end; if #names == 0 then for n in pairs(C.db().mates) do names[#names + 1] = n end; names[#names + 1] = C.me() end; table.sort(names)
-  local ranks, seen = {}, {}; for _, x in pairs(g) do if x.title and x.title ~= "" and not seen[x.title] then seen[x.title] = true; ranks[#ranks + 1] = x end end; table.sort(ranks, function(a, b) return a.rank < b.rank end); if pick and not seen[pick] then pick = nil end
+  local ranks, seen = {}, {}; for _, x in pairs(g) do if x.title and x.title ~= "" and not seen[x.title] then seen[x.title] = true; ranks[#ranks + 1] = x end end; table.sort(ranks, function(a, b) return a.rank < b.rank end); if pick and pick ~= HAS and not seen[pick] then pick = nil end; local function has(n) return n == C.me() or C.db().mates[n] ~= nil end
   local pills = {{t = "Everyone", on = not pick, fn = function() pick = nil; off = 0; U.draw() end}}; for _, x in ipairs(ranks) do if #pills < 14 then local t = x.title; pills[#pills + 1] = {t = t:gsub("|", ""), on = pick == t, fn = function() pick = pick ~= t and t or nil; off = 0; U.draw() end} end end
-  local total2 = 0; for _, n in ipairs(names) do if not pick or g[n] and g[n].title == pick then total2 = total2 + 1; local r = personRow(n, g); if r.on then on[#on + 1] = r else offl[#offl + 1] = r end end end; for _, r in ipairs(on) do all[#all + 1] = r end; for _, r in ipairs(offl) do all[#all + 1] = r end
-  local parts = {}; if #ranks > 1 then parts[1] = {t = "pills", pills = pills} end
+  local with, old = 0, 0; for _, n in ipairs(names) do if has(n) then with = with + 1; local c = C.db().mates[n]; if c and T.verNum(c.tv or c.v) < T.verNum(C.VERSION) then old = old + 1 end end end; table.insert(pills, 2, {t = "Has the addon", on = pick == HAS, fn = function() pick = pick ~= HAS and HAS or nil; off = 0; U.draw() end})
+  local total2 = 0; for _, n in ipairs(names) do if not pick or pick == HAS and has(n) or g[n] and g[n].title == pick then total2 = total2 + 1; local r = personRow(n, g); if r.on then on[#on + 1] = r else offl[#offl + 1] = r end end end; for _, r in ipairs(on) do all[#all + 1] = r end; for _, r in ipairs(offl) do all[#all + 1] = r end
+  local parts = {}; if #ranks > 0 then parts[1] = {t = "pills", pills = pills} end
+  if pick == HAS then parts[#parts + 1] = {t = "note", h = 30, note = with .. " of " .. #names .. " characters have the addon" .. (C.isOfficer(C.me()) and old > 0 and ", " .. old .. " with an older version" or "") .. ". Seen while you were online, in the last 14 days."} end
   if #on > 0 or not pick then parts[#parts + 1] = {t = "list", plain = true, title = "Online now", right = #on .. " of " .. total2, rows = on} end; if #offl > 0 then parts[#parts + 1] = {t = "list", plain = true, title = "Offline", rows = offl} end
   parts[#parts + 1] = {t = "list", term = true, key = "guild", cols = GCOLS, rows = all}; return parts
 end
@@ -314,13 +317,40 @@ local function table3(kind, title, cols) return function() local l = C.build[kin
 local srPage = table3("sr", "Soft reserves", {{"Item", w = 270}, {"BiS goes first", w = 250}, {"Reserved by", w = 238}})
 local eatPage = table3("eat", "Flasks and food", {{"Raider", w = 180}, {"Flask", w = 180}, {"Food", w = 80}, {"Elixirs", w = 318}})
 local rollPage = table3("roll", "Rolls", {{"Item", w = 270}, {"Reserved by", w = 200}, {"Rolls", w = 288}})
+-- bosses and their loot: what is BiS for you, what you have, who reserved it
+local STAR, BOLT = "|TInterface\\TargetingFrame\\UI-RaidTargetingIcon_1:13:13:0:0|t ", " |T" .. PATH .. "icon.tga:12:12:0:0|t"
+local function reserved(raid, id) local l = T.current(); return l and T.sameRaid(l.raid, raid) and l.sr[id] or {} end
+function P.boss(raid, o)
+  local rows, me = {}, C.me(); local b = T.bis()
+  for _, id in ipairs(o.ids) do local t, have = T.forMe(id); local x, sr, by, mineSR = b.items[id] or {s = {}}, reserved(raid, id), {}, false; for s, k in pairs(x.s) do if k == "b" then by[#by + 1] = s end end; table.sort(by); for _, n in ipairs(sr) do mineSR = mineSR or n == me end
+    local n = T.name(id); if not n then pcall(C_Item.RequestLoadItemDataByID, id) end; local slot = T.slot(id); local first = {}; for i, w in ipairs(sr) do first[i] = i <= 3 and w:match("^%S+") or nil end
+    local mark = t == "b" and STAR .. GOLD .. "BiS for you|r" or t == "s" and ACCENT .. "Strong for you|r" or ""; local note = have and GOOD .. "you have it|r" or mineSR and GOOD .. "you reserved it|r" or ""
+    local more = #sr > 0 and "SR: " .. table.concat(first, ", ") .. (#sr > 3 and " +" .. #sr - 3 or "") or #by > 0 and "BiS: " .. table.concat(by, ", ", 1, math.min(#by, 3)) .. (#by > 3 and " +" .. #by - 3 or "") or ""
+    rows[#rows + 1] = {o = (t == "b" and 0 or t == "s" and 1 or #by > 0 and 2 or 3) + (have and 0.5 or 0), n = n or "zz", name = (n and item(id, n) or GRAY .. "loading item " .. id .. "|r"), icon = T.itemIcon(id), sub = (slot ~= "" and slot .. (more ~= "" and "  ·  " or "") or "") .. more, r = mark ~= "" and mark or note, rsub = mark ~= "" and note or "", link = "item:" .. id, wide = 130,
+      cells = {"|T" .. T.itemIcon(id) .. ":14:14:0:0:64:64:5:59:5:59|t " .. (n and item(id, n) or GRAY .. "item " .. id .. "|r"), GRAY .. slot .. "|r", GRAY .. more .. "|r", mark ~= "" and mark or note}} end
+  table.sort(rows, function(p, q) if p.o ~= q.o then return p.o < q.o end; return p.n < q.n end)
+  local n, own, strong = T.countBis(o.ids); return {{t = "hero", title = o.n, sub = raid .. ", " .. #o.ids .. " drops" .. (n > 0 and ", " .. n .. " BiS for you" .. (own > 0 and " (you have " .. own .. ")" or "") or "") .. (strong > 0 and ", " .. strong .. " Strong" or "")}, {t = "list", cols = {{"Drop", w = 250}, {"Slot", w = 80}, {"For", w = 298}, {"", w = 130, right = true}}, rows = rows}}
+end
+function P.bosses(raid)
+  local rows, all, own = {}, 0, 0; local run, dungeon = C.rec(); run = run and not dungeon and T.sameRaid(run.raid, raid) and run or nil
+  for _, o in ipairs(T.journal(raid)) do local n, have, strong = T.countBis(o.ids); all, own = all + n, own + have; local down = false; for _, k in ipairs(run and run.bosses or {}) do if k.ok and T.sameBoss(o.n, k.name) then down = true end end
+    local sr = 0; for _, id in ipairs(o.ids) do for _, w in ipairs(reserved(raid, id)) do if w == C.me() then sr = sr + 1 end end end
+    local left = n - have; local bis = left > 0 and STAR .. GOLD .. left .. " BiS|r" or n > 0 and GOOD .. "you have it|r" or ""; local sub = (strong > 0 and strong .. " Strong for you" or #o.ids .. " drops") .. (sr > 0 and ", " .. sr .. " reserved by you" or "")
+    rows[#rows + 1] = {name = o.n, sub = sub, r = bis, rsub = down and GOOD .. "down|r" or "", cells = {WHITE .. o.n .. "|r", GRAY .. sub .. "|r", bis, down and GOOD .. "down|r" or ""}, click = function() U.open(function() return P.boss(raid, o) end) end} end
+  return {{t = "hero", title = raid, sub = all > 0 and "You still need " .. all - own .. " of your " .. all .. " BiS items from here" or "Your main spec is not on the BiS list yet"}, {t = "list", cols = {{"Boss", w = 270}, {"", w = 248}, {"For you", w = 140, right = true}, {"", w = 100, right = true}}, rows = rows}}
+end
+local function bossList(only)
+  local rows = {}; for _, raid in ipairs(T.RAIDS) do if not only or T.sameRaid(only, raid) then local j = T.journal(raid); if #j > 0 then local n, own = 0, 0; for _, o in ipairs(j) do local a, b = T.countBis(o.ids); n, own = n + a, own + b end
+    local left = n - own; local r = left > 0 and STAR .. GOLD .. left .. " BiS left|r" or n > 0 and GOOD .. "all done|r" or ""; rows[#rows + 1] = {name = raid, sub = "Bosses and loot", r = r, cells = {WHITE .. raid .. "|r", GRAY .. "bosses and loot|r", r}, click = function() U.open(function() return P.bosses(raid) end) end} end end end
+  return #rows > 0 and {t = "list", title = "Bosses and your BiS", cols = {{"Bosses and your BiS", w = 330}, {"", w = 228}, {"", w = 200, right = true}}, rows = rows} or nil
+end
 -- one raid that is coming up: who signed up, by role, and who is online right now
 function P.raid(r)
   local g, me, parts = T.roster(), T.mySpot(r), {}; local left = T.inTime(r.pull)
   parts[1] = {t = "hero", title = r.title, sub = T.raidDay(r.pull) .. (left ~= "" and ", " .. left or "") .. (r.raid ~= "" and ", " .. r.raid or "") .. (r.lead ~= "" and ", led by " .. r.lead or "")}
   parts[2] = {t = "note", h = 30, note = me and GOOD .. "You signed up as " .. T.ROLE[me.r] .. (me.s == "l" and ", late" or me.s == "t" and ", tentative" or me.s == "b" and ", bench" or "") .. ".|r" or GRAY .. "You are not on this sign-up. If you are, log in on uncapped.win once and pick your character.|r"}
   local function group(title, ok) local rows, on = {}, 0; for _, p in ipairs(r.who) do if ok(p) then local x = g[p.n]; local here = p.n == C.me() or x and x.on; if here then on = on + 1 end; local mark = here and GOOD .. "online|r" or x and GRAY .. "offline|r" or GRAY .. "-|r"; local note = p.s == "l" and "late" or p.s == "t" and "tentative" or ""
-      rows[#rows + 1] = {name = C.classed(p.n, x and x.c or p.c), sub = note ~= "" and note or nil, r = mark, cells = {C.classed(p.n, x and x.c or p.c), GRAY .. note .. "|r", mark}, click = x and function() U.open(function() return P.person(p.n) end) end or nil} end end
+      rows[#rows + 1] = {name = C.classed(p.n, x and x.c or p.c) .. ((p.n == C.me() or C.db().mates[p.n]) and BOLT or ""), sub = note ~= "" and note or nil, r = mark, cells = {C.classed(p.n, x and x.c or p.c), GRAY .. note .. "|r", mark}, click = x and function() U.open(function() return P.person(p.n) end) end or nil} end end
     if #rows > 0 then parts[#parts + 1] = {t = "list", title = title .. " (" .. #rows .. ")", right = on .. " online", cols = {{title, w = 330}, {"", w = 228}, {"", w = 200, right = true}}, rows = rows} end end
   for _, k in ipairs({"T", "H", "M", "R"}) do group(({T = "Tanks", H = "Healers", M = "Melee", R = "Ranged"})[k], function(p) return p.r == k and p.s ~= "b" end) end; group("Bench", function(p) return p.s == "b" end)
   if #r.who == 0 then parts[#parts + 1] = {t = "note", note = "Nobody signed up yet."} end; return parts
@@ -334,7 +364,7 @@ local function nextParts(parts, skip)
   local rows = {}; for i, x in ipairs(list) do if (i > 1 or skip) and #rows < 5 then local me = T.mySpot(x); local many = x.n .. (x.size > 0 and " of " .. x.size or "") .. " in"
     rows[#rows + 1] = {name = x.title, sub = T.raidDay(x.pull) .. (x.raid ~= "" and ", " .. x.raid or ""), r = many, rsub = me and "you: " .. T.ROLE[me.r] or "", cells = {WHITE .. x.title .. "|r", GRAY .. T.raidDay(x.pull) .. "|r", WHITE .. many .. "|r"}, click = function() U.open(function() return P.raid(x) end) end} end end
   if #rows > 0 then parts[#parts + 1] = {t = "list", title = "Coming up", cols = {{"Coming up", w = 330}, {"When", w = 228}, {"", w = 200, right = true}}, rows = rows} end
-  if C.isOfficer(C.me()) and (not made or C.now() - made > 86400) then parts[#parts + 1] = {t = "note", h = 30, note = made and "The raid times are from " .. date("%a, %I:%M %p", made):gsub(" 0", " ") .. ". Copy new ones on uncapped.win, Loot Log." or "No raid times yet. Copy everything for the addon on uncapped.win, Loot Log, and paste it in the search box."} end
+  if C.isOfficer(C.me()) and (not made or C.now() - made > 86400) then parts[#parts + 1] = {t = "note", h = 46, note = made and "The raid times are from " .. date("%a, %I:%M %p", made):gsub(" 0", " ") .. ". Copy new ones on uncapped.win, Loot Log." or "No raid times yet. Copy everything for the addon on uncapped.win, Loot Log, and paste it in the search box."} end
   return #list
 end
 function P.runs()
@@ -355,10 +385,12 @@ function P.runs()
     else add2("Raiders with reserves", WHITE .. picked .. "|r"); add2("Check code", GOLD .. (l and l.sum or "-") .. "|r"); add2("Flasks and food", GRAY .. "shows in the raid|r") end
     parts[#parts + 1] = {t = "night", live = live, small = live and "Live now" .. (run and #run.bosses > 0 and ", " .. C.downOf(run) .. " down" or "") or when, title = run and live and run.raid or l.raid, sub = l and "Soft reserves are loaded. " .. picked .. (picked == 1 and " raider" or " raiders") .. " picked." or "No soft reserve list for this raid.", termSub = (live and "live" or when) .. (l and ", SR loaded, " .. picked .. " picked" or ", no SR list"), mineTitle = "Your reserves", mine = #mine > 0 and mine or {{GRAY .. (l and (T.locked(l) and "None|r" or "None yet|r") or "-|r")}}, btn = l and {"See everyone", function() U.open(srPage) end} or nil, pair = {left, ready}}
     local none = l and T.noReserve(l); if none then parts[#parts + 1] = {t = "note", h = 34, note = WARN .. none .. "|r"} end
+    if live and run then local bl = bossList(run.raid); if bl then parts[#parts + 1] = bl end end
     if live and simple() then local rows = {}; for i, r in ipairs(ready.rows) do rows[i] = {name = strip(r.cells[1]), r = r.cells[2], click = r.click, tip = r.tip} end; parts[#parts + 1] = {t = "list", plain = true, title = "Ready check", rows = rows} end
     if live and run then local drops = {}; for i = #run.bosses, 1, -1 do for _, x in ipairs(run.bosses[i].loot) do if #drops < 6 and not T.isMat(x.i) then drops[#drops + 1] = {name = C.icon(x.i) .. C.pretty(x.i), sub = run.bosses[i].name, link = x.i, cells = {C.icon(x.i) .. C.pretty(x.i), GRAY .. run.bosses[i].name .. "|r"}} end end end; if #drops > 0 then parts[#parts + 1] = {t = "list", title = "Latest drops", rows = drops} end end
   end
   if live then nextParts(parts, true) end
+  if not live then local bl = bossList(); if bl then parts[#parts + 1] = bl end end
   local list = runList(true, simple() and 6 or 10); if #list.rows == 0 then parts[#parts + 1] = {t = "note", note = "No raids yet. The guild's raids show up here a few minutes after you log in."} else parts[#parts + 1] = list end
   return parts
 end
