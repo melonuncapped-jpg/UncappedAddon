@@ -312,6 +312,7 @@ T.ROLE = {T = "Tank", H = "Healer", M = "Melee", R = "Ranged", X = "DPS"}
 -- the sign-up only says "DPS". Melee or ranged comes from the spec on uncapped.win, else from the class, else we don't know
 local MELEE = {["Arms Warrior"] = 1, ["Fury Warrior"] = 1, ["Assassination Rogue"] = 1, ["Combat Rogue"] = 1, ["Subtlety Rogue"] = 1, ["Retribution Paladin"] = 1, ["Enhancement Shaman"] = 1, ["Feral DPS Druid"] = 1, ["Feral Tank Druid"] = 1, ["Survival Hunter"] = 1}
 local function dps(p) local b = T.bis(); local full = b and b.who[p.n]; if full and MELEE[full] then return "M" end; local c = full and full:match("(%a+)$"):upper() or p.c; if type(c) ~= "string" then return "X" end; c = c:upper(); return (c == "WARRIOR" or c == "ROGUE" or c == "PALADIN") and "M" or "R" end
+function T.farOrNear(n) local _, full = T.specOf(n); if full then return dps({n = n, c = full:match("(%a+)$")}) == "M" and "M" or MELEE[full] and "M" or "R" end; local c = C.classOf(n); if not c or c == "DRUID" or c == "SHAMAN" then return "X" end; return dps({n = n, c = c}) end      -- M, R, or X = can't tell
 local function readNext(text)
   local body, sum = text:match("^(UNN1~.*)~(%d+)$"); if not body or C.checksum(body) ~= tonumber(sum) then return nil end
   local made, list = body:match("^UNN1~(%d+)~(.*)$"); if not made then return nil end; local o = {made = tonumber(made), text = text, raids = {}}
