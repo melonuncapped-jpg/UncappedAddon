@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.41.0 (test version), Dec 29, 2026
+- Practice runs: a drop nobody reserved goes to the loot master, who gives it to somebody or lets everybody roll. The same when nobody who reserved it is there or rolls. Everybody sees who got it.
+- Practice runs work in Stratholme, whatever the game calls it.
+
 ## 0.40.0 (test version), Dec 29, 2026
 - Item pages: where an item comes from (bosses, quests, who can make it, how often it dropped in our runs), what it is, and what a vendor pays. Dungeon drops come from the addon Dungeon Journal, if you or somebody online has it.
 - Search: the item the page is about is first in the price list.

@@ -1,4 +1,4 @@
--- Uncapped Addon 0.40.0 (test version)
+-- Uncapped Addon 0.41.0 (test version)
 -- The guild addon of <Uncapped>. Works by itself, there is nothing to press.
 -- * In a raid it writes down bosses, pulls, who was there, drops, and who the loot was handed to. Dungeons are saved the same way, but only on this PC: they are never shared or sent.
 -- * Damage, healing and deaths per boss come from the game's own meter. Guild raids are shared with the guild (Nums.lua), dungeons stay on this PC.
@@ -11,7 +11,7 @@
 -- Always on for every character in <Uncapped>, unless it is turned off in the Me tab. Outside <Uncapped> the addon is closed.
 -- /uncapped = open the window. The new window is in Window.lua, recipes and the BiS list are in Book.lua. /uncapped old = the window from 0.15
 
-local ADDON, VERSION, PREFIX, GUILD = "UncappedAddon", "0.40.0", "UNCAPPED3", "Uncapped"
+local ADDON, VERSION, PREFIX, GUILD = "UncappedAddon", "0.41.0", "UNCAPPED3", "Uncapped"
 local db, whoami
 local _, T = ...; T = T or {}   -- shared with Book.lua and Window.lua: practice runs, rolls, kill counters, weekly quest. T.on() = we are in a practice run right now
 local say = function(t) print("|cffd7b8ff[Uncapped Addon]|r " .. t) end
@@ -644,7 +644,7 @@ local function onMessage(text, channel, sender)
   if kind == "Y" or kind == "Z" or kind == "X" then return onRaid(kind, who, rest) end
   if kind == "S" or kind == "Q" or kind == "L" then return onList(kind, who, rest) end
   if kind == "V" then return T.heard(who, rest) end
-  if kind == "O" then if rest:sub(1, 3) == "=B;" then return T.news(who, rest:sub(4)) end; if rest:sub(1, 3) == "=D;" then return T.dropHeard(who, rest:sub(4)) end; if rest:sub(1, 3) == "=L;" then return T.lootFirst(who, rest:sub(4)) end; if rest == "=Q" then return T.progressAgain() end; if rest:sub(1, 2) == "=Y" and T.parseHeard then return T.parseHeard(who, rest) end; if rest:sub(1, 2) == "=U" and T.numsHeard then return T.numsHeard(who, rest) end; if rest:sub(1, 2) == "=F" and T.funHeard then return T.funHeard(who, rest) end; if rest:sub(1, 2) == "=T" and T.bankHeard then return T.bankHeard(who, rest) end; if rest:sub(1, 2) == "=G" and T.ahHeard then return T.ahHeard(who, rest) end; if (rest:sub(1, 3) == "=E;" or rest:sub(1, 3) == "=V;" or rest:sub(1, 2) == "=H") and T.deHeard then return T.deHeard(who, rest) end; if rest:sub(1, 3) == "=K;" then return T.killsHeard(who, rest) end; if rest:sub(1, 2) == "=R" then return T.awayHeard(who, rest) end; if rest:sub(1, 1) == "=" then return T.onNext(who, rest) end; return T.batchHeard(who, rest) end
+  if kind == "O" then if rest:sub(1, 3) == "=B;" then return T.news(who, rest:sub(4)) end; if rest:sub(1, 3) == "=D;" then return T.dropHeard(who, rest:sub(4)) end; if rest:sub(1, 3) == "=L;" then return T.lootFirst(who, rest:sub(4)) end; if rest == "=Q" then return T.progressAgain() end; if rest:sub(1, 3) == "=M;" then return T.gaveHeard(who, rest) end; if rest:sub(1, 2) == "=Y" and T.parseHeard then return T.parseHeard(who, rest) end; if rest:sub(1, 2) == "=U" and T.numsHeard then return T.numsHeard(who, rest) end; if rest:sub(1, 2) == "=F" and T.funHeard then return T.funHeard(who, rest) end; if rest:sub(1, 2) == "=T" and T.bankHeard then return T.bankHeard(who, rest) end; if rest:sub(1, 2) == "=G" and T.ahHeard then return T.ahHeard(who, rest) end; if (rest:sub(1, 3) == "=E;" or rest:sub(1, 3) == "=V;" or rest:sub(1, 2) == "=H") and T.deHeard then return T.deHeard(who, rest) end; if rest:sub(1, 3) == "=K;" then return T.killsHeard(who, rest) end; if rest:sub(1, 2) == "=R" then return T.awayHeard(who, rest) end; if rest:sub(1, 1) == "=" then return T.onNext(who, rest) end; return T.batchHeard(who, rest) end
   if kind == "F" then return T.passHeard(who, rest) end
   if kind == "B" then return T.news(who, rest) end
   if kind == "E" then return T.heardUse(who, rest) end
@@ -1066,7 +1066,7 @@ function T.finish(v)
   local o = T.order(v); local tie = o[2] and total(o[1]) == total(o[2]) and o[1].sr == o[2].sr
   if tie then v.tied = {}; for _, x in ipairs(o) do if total(x) == total(o[1]) and x.sr == o[1].sr then v.tied[x.n] = true end end; T.ties[v.id] = {who = v.tied, t = now()} end
   v.res, v.won = o, not tie and o[1] and o[1].n or nil; if rec then rec.open = rec.open or {}; rec.open[#rec.open + 1] = {t = v.t, i = v.id, n = v.name, by = v.by, res = o, w = v.won, tie = tie or nil, hidden = v.hidden, all = v.all, out = v.out} end
-  T.note = tie and WARN .. "Tie: " .. o[1].n .. " and " .. o[2].n .. " (" .. total(o[1]) .. "). Roll again.|r" or v.won and GOOD .. v.won .. " wins|r " .. GRAY .. "with " .. rollText(o[1]) .. (o[1].sr and " (reserved it)" or "") .. "|r" or GRAY .. (not v.all and #T.reserved(v.id) > 0 and "Nobody who reserved it rolled. Now everybody may roll." or "Nobody rolled. " .. (T.deText and T.deText() or "It can be disenchanted.")) .. "|r"
+  T.note = tie and WARN .. "Tie: " .. o[1].n .. " and " .. o[2].n .. " (" .. total(o[1]) .. "). Roll again.|r" or v.won and GOOD .. v.won .. " wins|r " .. GRAY .. "with " .. rollText(o[1]) .. (o[1].sr and " (reserved it)" or "") .. "|r" or GRAY .. (not v.all and #T.reserved(v.id) > 0 and "Nobody who reserved it rolled. The loot master decides." or "Nobody rolled. " .. (T.deText and T.deText() or "It can be disenchanted.")) .. "|r"
   say(v.name .. ": " .. T.note); T.last = v
   if not tie then for _, x in ipairs(o) do if x.n == whoami and x.sr then local p, how = T.after(rec, v.id, whoami, T.list()); T.mine = how == "won" and GRAY .. "You got it, so your points on it go back to 0.|r" or GOLD .. "You have +" .. p .. " on it for the next run.|r"; say(v.name .. ": " .. T.mine) end end end
   v.note, v.mine = T.note, T.mine; T.step("done: " .. v.name .. ", " .. (v.won or v.tied and "tie" or "nobody")); T.award(v)
@@ -1143,25 +1143,31 @@ end
 -- the loot master (an officer) opened the loot: the rolls start by themselves, all items at once when everybody here has 0.20.0, else one after the other.
 -- First only the people who reserved it. Nobody rolled = open for everybody. The winner gets it from the loot master's copy (T.hand).
 do local queue, started, running, driving = {}, {}, false, false
-function T.manual(id) if driving then return end; for i, x in ipairs(queue) do if x.id == id and not x.asked and not x.v then table.remove(queue, i); return end end end
+function T.manual(id) T.dropChoice(id); if driving then return end; for i, x in ipairs(queue) do if x.id == id and not x.asked and not x.v then table.remove(queue, i); return end end end
 -- somebody got it already (handed out by hand): no roll for it
 function T.handedOut(id, who)
+  if not (T.gave and T.gave[id] and GetTime() - T.gave[id] < 20) then T.dropChoice(id) end
   if who == whoami or (T.gave and T.gave[id] and GetTime() - T.gave[id] < 20) then return end
   for i, x in ipairs(queue) do if x.id == id and not x.asked and not x.v then table.remove(queue, i); T.step("no roll, " .. who .. " has it: " .. x.name); say(GRAY .. "No roll for " .. x.name .. ", it was handed out already.|r"); return end end
 end
 local function here(id) for _, n in ipairs(T.reserved(id)) do if T.member(n) then return true end end; return false end
-local function step()
+-- nobody here reserved it, so no reserve decides: the loot master does, or lets everybody roll (Give.lua)
+local function toChoice(y, why) y.v, y.asked, y.all, y.ml, y.tries = nil, nil, nil, nil, nil; if not y.on then y.on = true; started[y.key] = (started[y.key] or 0) + 1 end; T.step("loot master decides: " .. y.name); T.addChoice(y, why) end
+local step
+function T.rollForAll(y) y.all, y.ml = true, true; queue[#queue + 1] = y; if not running then running = true; C_Timer.After(0.5, step) end end
+function step()
   if db.map.noauto then queue, running = {}, false; return end
   if not T.on() then                             -- somebody is reloading or far away for a moment: wait, don't forget the drops
     T.off = (T.off or 0) + 1; if T.off == 1 then T.step("waiting: " .. T.whyNot()) end
     if T.off > 45 then T.off = nil; queue, running = {}, false; T.step("gave up"); say(WARN .. "The rolls stopped: " .. T.whyNot() .. ". Open the loot again to start them.|r"); return end; C_Timer.After(2, step); return end; T.off = nil
   if T.open then C_Timer.After(1, step); return end
+  for i = #queue, 1, -1 do local y = queue[i]; if not y.v and not y.asked and not y.ml and not here(y.id) then table.remove(queue, i); toChoice(y, #T.reserved(y.id) > 0 and "Reserved, but by nobody who is here." or "Nobody reserved this.") end end
   local x = queue[1]; if not x then running = false; return end
   if not x.v and not x.asked and T.bossFight() then if not T.held then T.held = true; T.step("waiting: boss fight"); say(GOLD .. #queue .. (#queue == 1 and " roll waits" or " rolls wait") .. " until the boss fight is over.|r") end; C_Timer.After(3, step); return end; T.held = nil
   if x.v or (not x.asked and T.fast("0.20.0")) then          -- all at once
     if x.v then local rest = {}
       for _, y in ipairs(queue) do local v = y.v; y.v = nil
-        if not v then rest[#rest + 1] = y elseif v.tied and (y.ties or 0) < 3 then y.ties = (y.ties or 0) + 1; rest[#rest + 1] = y elseif not v.won and not v.tied and not v.all and #T.reserved(y.id) > 0 then y.all = true; rest[#rest + 1] = y end end
+        if not v then rest[#rest + 1] = y elseif v.tied and (y.ties or 0) < 3 then y.ties = (y.ties or 0) + 1; rest[#rest + 1] = y elseif not v.won and not v.tied and (not v.all or y.ml) then toChoice(y, v.all and "Nobody rolled." or "Nobody who reserved it rolled.") end end
       queue = rest; C_Timer.After(5, step); return end
     local n, rid = math.min(6, #queue), tostring(math.random(100000, 999999)); local secs = 15 + 3 * (n - 1)
     for k = 1, n do local y = queue[k]; if #T.reserved(y.id) > 0 and not here(y.id) then y.all = true end
@@ -1173,7 +1179,7 @@ local function step()
   if x.asked then
     local v = T.last; x.asked = nil; x.ties = x.ties or 0
     if v and v.id == x.id and v.tied and x.ties < 3 then x.ties = x.ties + 1
-    elseif v and v.id == x.id and not v.won and not v.tied and not x.all and #T.reserved(x.id) > 0 then x.all = true
+    elseif v and v.id == x.id and not v.won and not v.tied and (not x.all or x.ml) then table.remove(queue, 1); toChoice(x, v.all and "Nobody rolled." or "Nobody who reserved it rolled.")
     else table.remove(queue, 1) end
     C_Timer.After(4, step); return
   end
@@ -1191,8 +1197,8 @@ function T.auto(cand)
       local have = started[key] or 0; for _, y in ipairs(queue) do if y.key == key and not y.on then have = have + 1 end end
       if count[key] > have then queue[#queue + 1] = {id = id, name = name, from = l.from, key = key}; new = new + 1; T.step("next: " .. name) end
     end end
-  if new > 0 then say(GOOD .. new .. (new == 1 and " drop|r" or " drops|r") .. ". The rolls start by themselves, reserves first." .. (db.map.nogive and " You hand out the items." or " Keep the loot open, the winners get their items by themselves.")) end
-  if #queue > 0 and not running then running = true; C_Timer.After(2, step) end; return true
+  if new > 0 then say(GOOD .. new .. (new == 1 and " drop|r" or " drops|r") .. ". Reserved ones are rolled for by themselves, the rest comes to you." .. (db.map.nogive and " You hand out the items." or " Keep the loot open, the winners get their items by themselves.")) end
+  T.choiceBack(); if #queue > 0 and not running then running = true; C_Timer.After(2, step) end; return true
 end end
 function T.ask(id, name, all, auto)                -- an officer clicked a drop. all = everybody may roll, also without a reserve
   if T.open or not isOfficer(whoami) or not T.on() then return end
@@ -1564,9 +1570,9 @@ function BUILD.roll()
   local function add(l, from)
     local id, name = l.i:match("item:(%d+).-%[(.-)%]"); id = tonumber(id); if not id then return end; seen[id] = true
     local sr, v = {}, done[id] and table.remove(done[id], 1); local how = {}; for _, n in ipairs(on and T.reserved(id) or {}) do local p = T.points(id, n); sr[#sr + 1] = n .. (p > 0 and " +" .. p or "") end
-    if v then for i, x in ipairs(v.res) do if i <= 4 then how[#how + 1] = (x.n == v.w and GOOD or GRAY) .. x.n .. " " .. T.rollText(x) .. "|r" end end end
-    local free = v and not v.tie and not v.w and not v.all and #T.reserved(id) > 0; local go = on and officer and (not v or v.tie or free) and not T.open
-    out[#out + 1] = {l.i, link = l.i, #sr > 0 and GOOD .. table.concat(sr, ", ") .. "|r" or GRAY .. "nobody|r", v and (#how > 0 and (v.tie and WARN .. (go and "tie, click to roll again: |r" or "tie: |r") or "") .. table.concat(how, "  ") or free and go and WARN .. "nobody who reserved it rolled, click to open it for everybody|r" or GRAY .. "nobody rolled|r") .. (function() local o = {}; for n, r in pairs(v.out or {}) do o[#o + 1] = n .. " " .. r end; table.sort(o); return #o > 0 and "  " .. WARN .. "not on the list: " .. table.concat(o, ", ") .. "|r" or "" end)() or go and GOLD .. "click to open the roll|r" or GRAY .. (from or l.w and "with " .. l.w or "") .. "|r", click = go and function() T.ask(id, name, free) end or nil}
+    if v and v.ml then how[1] = GOOD .. "loot master gave it to " .. v.w .. "|r" end; if v then for i, x in ipairs(v.res) do if i <= 4 then how[#how + 1] = (x.n == v.w and GOOD or GRAY) .. x.n .. " " .. T.rollText(x) .. "|r" end end end
+    local free = v and not v.tie and not v.w and not v.all and #T.reserved(id) > 0; local pickMe = on and officer and T.choiceOf(id); local go = pickMe or on and officer and (not v or v.tie or free) and not T.open
+    out[#out + 1] = {l.i, link = l.i, #sr > 0 and GOOD .. table.concat(sr, ", ") .. "|r" or GRAY .. "nobody|r", pickMe and GOLD .. "click and decide who gets it|r" or v and (#how > 0 and (v.tie and WARN .. (go and "tie, click to roll again: |r" or "tie: |r") or "") .. table.concat(how, "  ") or free and go and WARN .. "nobody who reserved it rolled, click to open it for everybody|r" or GRAY .. "nobody rolled|r") .. (function() local o = {}; for n, r in pairs(v.out or {}) do o[#o + 1] = n .. " " .. r end; table.sort(o); return #o > 0 and "  " .. WARN .. "not on the list: " .. table.concat(o, ", ") .. "|r" or "" end)() or go and GOLD .. "click to open the roll|r" or GRAY .. (from or l.w and "with " .. l.w or "") .. "|r", click = go and function() if T.choiceOf(id) then T.choose(id) else T.ask(id, name, free) end end or nil}
   end
   for i = #r.bosses, 1, -1 do for _, l in ipairs(r.bosses[i].loot) do add(l) end end; for _, l in ipairs(r.loot) do add(l) end
   for _, l in ipairs(on and T.window or {}) do local id = tonumber(l.i:match("item:(%d+)")); if not seen[id] then add(l, "still on the boss") end end
@@ -1623,7 +1629,7 @@ function T.paintAll()
       local o, sr, first, mine = T.order(v), T.reserved(v.id), {}, false; for j, n in ipairs(sr) do mine = mine or n == whoami; if j <= 3 then first[j] = n:match("^%S+") end end; local names = table.concat(first, ", ") .. (#sr > 3 and " +" .. #sr - 3 or ""); local pts = mine and T.points(v.id, whoami) or 0
       local btn = not v.done and v.can and not v.got[whoami] and not v.pressed and not v.passed; w.roll:SetShown(btn); w.no:SetShown(btn); w.res:SetShown(not btn); K.put(w.name, w, 51, 9, btn and 205 or 235, 16); K.put(w.sub, w, 51, 27, btn and 205 or 235, 14); K.put(w.res, w, 290, 16, 92, 18)
       w.res:SetText(v.done and (v.won == whoami and GOOD .. "You won|r" or v.won and WHITE .. v.won:match("^%S+") .. "|r" or v.tied and WARN .. "Tie|r" or GRAY .. "nobody|r") or v.got[whoami] and GOLD .. T.rollText({r = v.got[whoami]}) .. "|r" or v.passed and GRAY .. "passed|r" or "")
-      w.sub:SetText(v.done and (v.won and GRAY .. "with " .. T.rollText(o[1]) .. "|r" .. (v.mine and v.won ~= whoami and "  " .. GOLD .. "+" .. T.after(rec, v.id, whoami, T.list()) .. " for you next run|r" or "") or v.tied and GRAY .. "They roll again.|r" or GRAY .. (not v.all and #sr > 0 and "Next: open for everybody." or "Nobody rolled.") .. "|r")
+      w.sub:SetText(v.done and (v.won and GRAY .. "with " .. T.rollText(o[1]) .. "|r" .. (v.mine and v.won ~= whoami and "  " .. GOLD .. "+" .. T.after(rec, v.id, whoami, T.list()) .. " for you next run|r" or "") or v.tied and GRAY .. "They roll again.|r" or GRAY .. (not v.all and #sr > 0 and "The loot master decides." or "Nobody rolled.") .. "|r")
         or v.got[whoami] and GRAY .. "Best: " .. o[1].n .. " " .. T.rollText(o[1]) .. "|r" or v.only and (v.can and GOOD .. "Tie! Roll again.|r" or GRAY .. "Tie, they roll again.|r") or not v.can and GRAY .. "Reserved by " .. names .. "|r" or mine and not v.all and GOOD .. "You reserved this" .. (pts > 0 and ", +" .. pts or "") .. "|r" or GRAY .. (v.all and #sr > 0 and "Open for everybody now" or "Nobody reserved this") .. "|r")
     end
   end
