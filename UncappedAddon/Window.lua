@@ -983,7 +983,7 @@ local ABOUT = {
     {"The rest", "your watchlist, your crafting cooldowns, and which items from the BiS list are in your bags or bank"}},
   {"Good to know",
     {"Your bags", "it looks for four things: items from the BiS list, loot from our raids, potions you used on a boss, and what came out of the weekly box. Nothing else in there is saved or sent"},
-    {"Never", "your whispers, what people write in chat, your gold or your mail. It only reads the game's own lines about loot and /roll"},
+    {"Never", "your whispers, what people write in chat, or your mail. It only reads the game's own lines about loot and /roll"},
     {"It doesn't act for you", "no clicking, trading or writing in chat. One exception: in a practice run the loot master's copy gives the item to whoever won the roll"},
     {"No locks on files", "the pages decide who sees what. But somebody who opens their own addon file on their PC could also find flasks and parses of others in it"},
     {"The website", "gets only what somebody uploads there by hand: bosses, who was there, drops and who has them. An addon can't reach the internet"},

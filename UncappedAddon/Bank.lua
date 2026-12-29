@@ -1,6 +1,6 @@
 -- Uncapped Addon: the guild bank, open for everybody. Who put in what, and what happened with the disenchants of a raid.
 -- The game's own bank log is read when somebody opens the guild bank. It only goes back 25 lines a tab, so it is kept here for 60 days.
--- Everybody sees deposits. What was taken out stays on the officer's PC who read it, and only officers see it. Your own gold is never read.
+-- Everybody sees deposits. What was taken out stays on the officer's PC who read it, and only officers see it.
 -- An officer can write a note on a line: where it came from, where it went. O;=TN;minute;in or out;name;item;count;when;note, notes about things taken out go to officers only
 -- O;=T;minute:name:item:count,... = deposits (item 0 = gold in copper) · O;=T?;number = what I have. Only officers' copies are believed, and the page says how many of them saw it
 local _, T = ...

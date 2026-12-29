@@ -64,7 +64,7 @@ The guild addon of **Uncapped** (World of Warcraft: Forever).
 - **Bosses and your BiS:** every raid boss with its drops. BiS and Strong for your spec are marked, with what you already have and who reserved it.
 - **Next raids:** when the next raids are and who signed up, from the guild's Raid-Helper sign-ups on uncapped.win. An officer pastes them once, everyone gets them. You get a pop-up 1 hour and 15 minutes before a raid you signed up for. You can turn it off in Settings.
 - **Who a drop is BiS for:** when somebody in your raid opens a boss, everyone in that raid with the addon sees the drops and who in the group has them as BiS (or Strong) on uncapped.win. Only you see it, only in your own raid. It never says who won. You can turn it off in Settings.
-- **Disenchants:** when you disenchant something that dropped in your guild raid, your raid's copies get what came out and your last Auctionator price for it. Officers and the raid leader see it on the Disenchants page. Your own gold is never read, and crystals you already had are never shown. When an officer opens that page, copies with Auctionator also answer with the lowest and highest price of those few mats in the last 7 days.
+- **Disenchants:** when you disenchant something that dropped in your guild raid, your raid's copies get what came out and your last Auctionator price for it. Officers and the raid leader see it on the Disenchants page. Crystals you already had are never shown. When an officer opens that page, copies with Auctionator also answer with the lowest and highest price of those few mats in the last 7 days.
 - **Auction prices:** search an item or drag it into the search box. Everyone online with Auctionator answers with their last price for that one item, how old it is, and the lowest and highest of the last 7 days. Nobody gets your whole list. You can turn it off in Settings. It goes both ways: if you don't share yours, you only see your own scans.
 - **Guild bank:** when an officer opens the guild bank, the addon reads the game's own bank log. Everyone in the guild sees the deposits (who, what, how many, and gold), kept for 60 days. What was taken out is only shown to officers. Officers can write a short note on a line, everyone sees the notes on deposits.
 - **Spend the gold:** officers can compare what raid gold could buy for the raiders in their group. It uses the gear people already share and the guild's auction prices.
@@ -89,7 +89,7 @@ When you win an item, somebody else didn't. A whole raid gave up its evening for
 
 ## What it never does
 
-- It never reads your whispers, your gold, your mail or what people write in chat. It only reads the game's own lines about loot and /roll.
+- It never reads your whispers, your mail or what people write in chat. It only reads the game's own lines about loot and /roll.
 - It never clicks, trades or writes in chat for you. It only rolls when you press the Roll button. One exception: in a practice run the loot master's copy gives the item to whoever won the roll.
 - The pages decide who sees what, but there is no lock on files: somebody who opens their own addon file could also find flasks and parses of others in it.
 - It can't reach the internet. Nothing gets to the website unless someone picks the file there.

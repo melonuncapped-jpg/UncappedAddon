@@ -1,5 +1,5 @@
 -- Uncapped Addon: disenchants in a guild raid. Who does them, what came out, and what that is worth.
--- Prices come from the last Auctionator scan of the person who disenchanted it. Your own gold is never read.
+-- Prices come from the last Auctionator scan of the person who disenchanted it.
 -- Only officers and the raid leader see the page. Messages: O;=E;when;name,name = who disenchants · O;=V;item;mat.count,...;mat.copper.days,... = what came out and the scan
 -- O;=H? = who has scans of the last 7 days · O;=H;mat.low.high,... = lowest and highest price in them
 local _, T = ...
