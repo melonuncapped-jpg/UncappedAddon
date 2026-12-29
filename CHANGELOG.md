@@ -7,6 +7,8 @@
 - Search "weekly" or "rotation": the four versions of the weekly quest with their dungeons, and what is in the box.
 - Not your thing? Shift-click the title of a part of your Overview to hide it. Hiding the weekly box also stops counting and sharing yours, and you don't see the others'. Settings brings it back.
 - Weekly box: boxes with only materials count too.
+- Settings, What it saves and shares: rewritten, with everything officers see in the Command center.
+- In a raid, only trades of items that dropped in that raid are shared. Before, other rare items you traded during a raid were in there too.
 - Sharing auction prices goes both ways now. Don't want to share yours? Turn it off in Settings, and you only see your own scans.
 
 ## 0.44.2 (test version), Dec 29, 2026

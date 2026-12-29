@@ -50,11 +50,12 @@ The guild addon of **Uncapped** (World of Warcraft: Forever).
   Your file also keeps /roll results, greens and blues, and the loot method. Those are not shared in game.
 - **Dungeons** (My runs): saves the same: bosses, loot, rolls and who was in the group. This stays on your PC. It is never shared in game, and the website doesn't read it (only practice runs, and those are guild groups).
 - **Do I have it?** The addon looks in your gear, bags and bank for items on the BiS list, and tells you on the item and in your BiS list. Apart from raid loot (next point) none of this is shared: not with the guild, not with officers, not with the website. For the bank it remembers the rare and better items from your last visit, on your PC.
+- **Command center** (officers and raid leaders only): loot and win limits, where raid loot went afterwards, attendance of the last 10 weeks, who is often at the bottom in damage, healing or parses, who dies a lot, who often has no flask, and the disenchants. It needs several raids, one bad night never shows. All of it is put together from the things on this page.
 - **Raid loot:** we track where raid loot and raid materials go, openly, to keep it fair for everyone: who won it, and if it was traded, sold to a vendor or disenchanted later. Only items that dropped in our own guild raids, nothing you win in a pug and nothing else from your bags. You see your own list in Overview. Officers and raid leaders see everyone's, and who came to our raids.
 - **People you ran with** (People I ran with): the names of everyone in your dungeons. You can mark them cool or avoid and write a note, and you get a line in your own chat when you group with them again. Only on your PC, nobody else can see it.
 - **Runs:** every raid under Past raids, your own dungeons under My runs. Click one to see all of it: each boss with its loot, rolls and who has the item now, the group in class colors, damage and healing. Point at an item for its tooltip, shift-click to link it.
 - **Your numbers:** damage, healing and deaths per boss from the game's own meter. Guild raids are shared with guild members who have this addon, dungeons stay on your PC.
-- **Sharing:** your class, spec, level, gear, enchants, professions, the recipes you know, durability, raid lockouts, dungeon and raid boss kills, the weekly dungeon quest and what came out of your weekly satchels go to guild members who have this addon. In a raid it also shares trades and disenchants of rare and better items.
+- **Sharing:** your class, spec, level, gear, enchants, professions, the recipes you know, durability, raid lockouts, dungeon and raid boss kills, the weekly dungeon quest and what came out of your weekly satchels go to guild members who have this addon. In a raid it also shares trades and disenchants of items that dropped in that raid. It also shows which addon version you have.
 - **Guild list** (officers only): an officer's copy writes the guild list into its own file: name, rank, level, class, when somebody was last online, professions. It is for uncapped.win. No notes and no zones, and it isn't sent in game.
 - **Soft reserves** (Next raid): the soft reserve list from uncapped.win. An officer pastes it once, everyone gets it.
 - **Flasks and food** (Next raid): who had a flask, elixirs and food on before each pull, in guild raids and practice runs. The addon looks between fights, because the game hides buffs in a fight. Officers see the raid, everyone else sees their own line. After a boss your copy also tells the raid which potions and runes you used and if your weapon had an oil or stone. It stays on the PCs in the raid, the website doesn't read it.
@@ -77,6 +78,7 @@ The guild addon of **Uncapped** (World of Warcraft: Forever).
 
 ## What it never does
 
-- It never reads whispers or gold, and it never saves chat.
-- It never clicks, trades or writes in chat for you. It only rolls when you press the Roll button.
+- It never reads your whispers, your gold, your mail or what people write in chat. It only reads the game's own lines about loot and /roll.
+- It never clicks, trades or writes in chat for you. It only rolls when you press the Roll button. One exception: in a practice run the loot master's copy gives the item to whoever won the roll.
+- The pages decide who sees what, but there is no lock on files: somebody who opens their own addon file could also find flasks and parses of others in it.
 - It can't reach the internet. Nothing gets to the website unless someone picks the file there.

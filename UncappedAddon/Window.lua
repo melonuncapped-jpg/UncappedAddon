@@ -950,9 +950,42 @@ function P.silent(few, letter)
   if #l > few then rows[#rows + 1] = {name = ACCENT .. "See all|r", r = GRAY .. #l .. "|r", click = function() U.open(function() return {{t = "hero", title = "Recipes not shared yet", sub = "They need version 0.16 or newer, and have to open their profession window once."}, P.silent(5000, letter)} end) end, cells = {"", ACCENT .. "see all " .. #l .. "|r"}} end
   return {t = "list", title = letter and "Might know it too" or "Recipes not shared yet", right = letter and "recipes not shared yet" or "the search can't find these", cols = {{"", w = 24}, {"Who", w = 180}, {"Profession", w = 140}, {"Why", w = 270}, {"", w = 144, right = true}}, rows = rows}
 end
+local ABOUT = {
+  {"Everybody in the guild with the addon sees",
+    {"Your character", "class, spec, level, item level (now and your best), gear, enchants, durability, professions, the recipes you know, raid lockouts, how often you killed each boss, and which addon version you have"},
+    {"Your weekly", "the weekly dungeon quest, which of its dungeons you did, and what came out of your weekly box. Turn the box off and you don't see the others' either"},
+    {"Our raids", "bosses, who was there, who got which drop, trades and disenchants of raid drops, damage, healing and deaths. While a raid is running: bosses down and wipes"},
+    {"Auction prices", "your last Auctionator price, how many were up and the last 7 days, for one item at a time when somebody asks. Turn it off and you only see your own"},
+    {"Parses", "they come from our public Warcraft Logs, pasted by a raider. You see your own, and the orange and pink ones of everybody"},
+    {"Guild bank deposits", "from the game's own bank log, read when an officer opens the guild bank"},
+    {"Pointless numbers", "from your Statistics page, plus steps, jumps and emotes counted here. You can stop sharing on that page"},
+    {"If you fill it in", "who your raider is, when you play an alt. It never fills itself in"},
+    {"When you search", "the item goes to the guild's copies, to ask for its price or where it drops. They don't see why you ask"}},
+  {"Only officers and raid leaders see (the Command center)",
+    {"Raid loot afterwards", "if something you won in our raids was later traded, sold to a vendor or disenchanted. Your copy tells an officer's copy. Only items from our own raids, never from a pug. You see your own list in Overview"},
+    {"Performance", "who is often at the bottom in damage, healing or parses, who dies a lot, and who often has no flask. It needs several raids, one bad night never shows"},
+    {"Attendance", "who came to our raids in the last 10 weeks, and which misses an officer excused"},
+    {"Flasks and food", "who had them before each pull in guild raids. Everybody else only sees their own line"},
+    {"Guild bank", "what was taken out"},
+    {"The guild list", "an officer's copy saves it from the game for the website: name, rank, level, class, last online, professions. No notes, no zones"}},
+  {"Your raid gets",
+    {"After a boss", "which potions and runes you used, and if your weapon had an oil or stone. When you disenchant a raid drop: what came out, and your last Auctionator price for it"}},
+  {"Only on your PC, never sent",
+    {"Your dungeons", "bosses, loot, rolls, damage and healing, and who was in the group. Only practice runs are shared"},
+    {"People you ran with", "their names, your cool or avoid, and your notes"},
+    {"Raid details", "every /roll (only the winning one is shared with the drop), and who looted which green or blue"},
+    {"The rest", "your watchlist, your crafting cooldowns, and which items from the BiS list are in your bags or bank"}},
+  {"Good to know",
+    {"Your bags", "it looks for four things: items from the BiS list, loot from our raids, potions you used on a boss, and what came out of the weekly box. Nothing else in there is saved or sent"},
+    {"Never", "your whispers, what people write in chat, your gold or your mail. It only reads the game's own lines about loot and /roll"},
+    {"It doesn't act for you", "no clicking, trading or writing in chat. One exception: in a practice run the loot master's copy gives the item to whoever won the roll"},
+    {"No locks on files", "the pages decide who sees what. But somebody who opens their own addon file on their PC could also find flasks and parses of others in it"},
+    {"The website", "gets only what somebody uploads there by hand: bosses, who was there, drops and who has them. An addon can't reach the internet"},
+    {"Turn it all off", "Settings, This character. Then it saves nothing and sends nothing"}},
+}
 function P.about()
-  local rows = {}; for _, x in ipairs({{"The guild gets", "class, spec, level, gear, enchants, professions, recipes you know, durability, raid lockouts, boss kills, weekly quest and weekly box, and finished guild raids with damage, healing and deaths"}, {"Your raid gets", "potions and runes you used on a boss, if your weapon had an oil or stone, and when you disenchant a raid drop: what came out and your last Auctionator price for it"}, {"Raid loot", "we track where raid loot and raid materials go, openly, to keep it fair for everyone: who won it, and if it was traded, sold to a vendor or disenchanted. Only items from our own guild raids, nothing you win in a pug"}, {"Your raid loot record", "is in Overview. Officers and raid leaders see everyone's, everybody else only their own. Officers also see who came to our raids"}, {"If you fill it in", "who your raider is, when you play an alt. Settings, This is my alt. It never fills itself in"}, {"Parses", "come from our public Warcraft Logs, pasted by a raider. The addon shows you your own, and only the orange and pink ones of everybody else"}, {"Guildmates can also ask", "where an item drops, if you have the addon Dungeon Journal. One item at a time"}, {"Pointless numbers", "from your Statistics page, plus steps, jumps and emotes counted here. Guildmates see them under Settings, Statistics, and you can stop sharing there"}, {"Guildmates can ask", "your last Auctionator price and the last 7 days, for one item at a time. Without Auctionator, the item name you search goes to the guild's copies. You can turn it off in Settings"}, {"Officers' copies save", "the guild list from the game, for the website: names, rank, level, class, last online and professions. No notes, no zones"}, {"Only on your PC", "your dungeons, with their damage and healing, and your crafting cooldowns. They are never sent"}, {"Your bags and bank", "the addon looks if you already have an item from the BiS list. Apart from raid loot (above) none of it is shared: not with the guild, not with officers, not with the website"}, {"Your watchlist", "is only on your PC. Guildmates' copies get asked for the price of those items, not why"}, {"People you ran with", "names from your dungeons, and your cool, avoid and notes. Only on your PC. Nobody else can see them"}, {"The guild bank", "the game's own log is read when you open the guild bank. Deposits are shown to everyone, what was taken out only to officers"}, {"Officers see", "who has a flask and food before a pull, in guild raids. Everybody else sees only themselves"}, {"Never", "whispers, gold, chat. It doesn't click, trade or write in chat for you"}, {"The website gets", "only what an officer uploads by hand: bosses, who was there, drops and who has them"}}) do rows[#rows + 1] = {t = "hero", title = x[1]}; rows[#rows] = {t = "note", h = 44, note = WHITE .. x[1] .. ": |r" .. GRAY .. x[2] .. ".|r"} end
-  table.insert(rows, 1, {t = "hero", title = "What it saves and shares", sub = "Version " .. C.VERSION .. (T.quiet() and ", test version" or "")}); return rows
+  local rows = {{t = "hero", title = "What it saves and shares", sub = "All of it, version " .. C.VERSION}}
+  for _, g in ipairs(ABOUT) do rows[#rows + 1] = {t = "note", h = 30, note = ACCENT .. g[1] .. "|r"}; for i = 2, #g do local x = g[i]; rows[#rows + 1] = {t = "note", h = 12 + 17 * math.ceil((#x[1] + #x[2] + 3) / 118), note = WHITE .. x[1] .. ": |r" .. GRAY .. x[2] .. ".|r"} end end; return rows
 end
 -- items you farm or want to buy, with the guild's newest price
 function P.watch(few)

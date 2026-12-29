@@ -433,6 +433,11 @@ end
 local function good(link) if isSecret(link) or type(link) ~= "string" then return end; local id, name = link:match("item:(%d+).-%[(.-)%]"); if not id then return end
   local ok, q = pcall(C_Item.GetItemQualityByID, tonumber(id)); if ok and q and not isSecret(q) and q < (T.on() and 2 or 3) then return end; return tonumber(id), name end
 T.good = good
+-- your own old gear is your business: only an item that dropped in this raid counts
+local function droppedHere(id)
+  local function has(list) for _, l in ipairs(list) do if tonumber((l.i:match("item:(%d+)"))) == id then return true end end end
+  if not rec then return false end; if has(rec.loot) or has(rec.small or {}) then return true end; for _, b in ipairs(rec.bosses) do if has(b.loot) then return true end end; return false
+end
 local trade
 local function onTrade(event, a, b)
   if event == "TRADE_SHOW" then local g = UnitIsInMyGuild("NPC"); trade = {guild = not isSecret(g) and g, who = short(UnitName("NPC")), mine = {}, theirs = {}}
@@ -441,18 +446,13 @@ local function onTrade(event, a, b)
     for i = 1, 6 do local id, n = good(GetTradePlayerItemLink(i)); if id then trade.mine[#trade.mine + 1] = {id, n} end; id, n = good(GetTradeTargetItemLink(i)); if id then trade.theirs[#trade.theirs + 1] = {id, n} end end
   elseif event == "UI_INFO_MESSAGE" and trade and not isSecret(b) and b == ERR_TRADE_COMPLETE then
     local t = trade; trade = nil; if not t.who or not rec or (dungeon and not t.guild) then return end
-    for _, x in ipairs(t.mine) do addTrail(x[1], x[2], whoami, t.who, "g"); tell("G", x[1], x[2], t.who) end
-    for _, x in ipairs(t.theirs) do addTrail(x[1], x[2], t.who, whoami, "r"); tell("R", x[1], x[2], t.who) end
+    for _, x in ipairs(t.mine) do if droppedHere(x[1]) then addTrail(x[1], x[2], whoami, t.who, "g"); tell("G", x[1], x[2], t.who) end end
+    for _, x in ipairs(t.theirs) do if droppedHere(x[1]) then addTrail(x[1], x[2], t.who, whoami, "r"); tell("R", x[1], x[2], t.who) end end
   end
 end
 -- own disenchants: which good item left the bags right after the cast
 local DE, bags = 13262, nil
 local function goodBags() local o = {}; for bag = 0, 4 do for slot = 1, C_Container.GetContainerNumSlots(bag) do local id, n = good(C_Container.GetContainerItemLink(bag, slot)); if id then local x = o[id] or {0, n}; x[1] = x[1] + 1; o[id] = x end end end; return o end
--- your own old gear is your business: only an item that dropped in this raid counts
-local function droppedHere(id)
-  local function has(list) for _, l in ipairs(list) do if tonumber((l.i:match("item:(%d+)"))) == id then return true end end end
-  if not rec then return false end; if has(rec.loot) then return true end; for _, b in ipairs(rec.bosses) do if has(b.loot) then return true end end; return false
-end
 local function onCast(event, unit, _, spell)
   if not rec or private() or isSecret(spell) or spell ~= DE or unit ~= "player" then return end
   if event == "UNIT_SPELLCAST_START" then bags = goodBags(); T.matsWas = T.matCount and T.matCount()
@@ -1850,7 +1850,7 @@ end
 local wake
 function wake()
   if not whoami then return end; local m = member()
-  if m and not db.on[whoami] and not db.off[whoami] then db.on[whoami] = true; greeted = true; say(VERSION .. " is on for this character. It records raids and dungeons and shares your gear, professions and recipes with the guild. Type |cffffff00/uncapped|r to see what it saves.") end
+  if m and not db.on[whoami] and not db.off[whoami] then db.on[whoami] = true; greeted = true; say(VERSION .. " is on for this character. It records raids and dungeons and shares your gear, professions and recipes with the guild. Everything it saves and shares: |cffffff00/uncapped|r, Settings, What it saves and shares.") end
   greet(); pcall(T.mini)
   if not m and not T.again then C_Timer.After(20, function() T.again = true; pcall(wake) end) end                              -- the game is sometimes slow to say which guild you are in
   if m == false and T.again and db.on[whoami] then db.on[whoami] = nil; db.mates = {}; db.lists = {}; db.shared = {}; db.nums = {}; db.site = {}; db.siteMade, db.siteHave = nil, nil; db.recipes, db.bis, db.next, db.away = {}, nil, nil, nil end      -- this character left the guild: forget what the others shared. Characters that were never in it don't touch anything
