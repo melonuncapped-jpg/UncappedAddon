@@ -72,18 +72,24 @@ function T.toChat(id, tries)
   local e = chatBox(); if not e then if not tries then C.say("Open a chat line first (Enter), then shift-click the item.") end; return end
   local _, full = (C_Item.GetItemInfo or GetItemInfo)(id); if full and not C.isSecret(full) then e:Insert(full) elseif (tries or 0) < 8 then pcall(C_Item.RequestLoadItemDataByID, id); C_Timer.After(0.25, function() T.toChat(id, (tries or 0) + 1) end) end
 end
--- opens the page of an item, or searches for the name when it is a recipe
+-- the name goes into the search box. Something the search doesn't know (a grey drop, say) opens its own page instead
 function T.lookUp(link, name)
   if type(link) ~= "string" or C.isSecret(link) or not C.active() then return end; if not UncappedAddonWindow or not UncappedAddonWindow:IsShown() then T.toggle() end; if not UncappedAddonWindow or not UncappedAddonWindow:IsShown() then return end
-  local id = tonumber(link:match("item:(%d+)")); if id then box:SetText(""); box:ClearFocus(); q, stack = nil, {}; U.open(function() return P.ah(id) end)
-  elseif name and name ~= "" and (link:find("^enchant:") or link:find("^spell:") or link:find("^trade")) then box:ClearFocus(); U.ask((name:gsub("^[^:]+: ", ""))) end
+  local id = tonumber(link:match("item:(%d+)")); if id then name = T.name(id) or name; box:ClearFocus()
+    local ok, l = pcall(function() return name and name ~= "" and P.search(name) end); if ok and l and not l.none then U.ask(name) else box:SetText(""); q, stack = nil, {}; U.open(function() return P.ah(id) end) end
+  elseif name and name ~= "" and (link:find("enchant:") or link:find("spell:") or link:find("^trade")) then box:ClearFocus(); U.ask((name:gsub("^[^:]+: ", ""))) end
 end
 local tookAt = -9
-local function take2(link, name, always) if not UncappedAddonWindow or not UncappedAddonWindow:IsShown() or GetTime() == tookAt or not always and chatBox() then return end; tookAt = GetTime(); T.lookUp(link, name) end
+local function typing() local e = chatBox(); if not e then return false end; if not e.HasFocus then return true end; local ok, on = pcall(e.HasFocus, e); return ok and on and true or false end      -- some chat styles always have an "active" line, even when nobody types
+local function take2(link, name, always) if not UncappedAddonWindow or not UncappedAddonWindow:IsShown() or GetTime() == tookAt or not always and typing() then return end; tookAt = GetTime(); T.lookUp(link, name) end
 if hooksecurefunc then
-  -- a link in the chat: shift + click = into the open chat line, or into this window when it is open and no chat line is. Shift + right click = always into this window
-  if SetItemRef then hooksecurefunc("SetItemRef", function(link, shown, b) if type(link) ~= "string" or C.isSecret(link) or not IsShiftKeyDown() then return end; local ok, err = pcall(take2, link, type(shown) == "string" and shown:match("%[(.-)%]") or nil, b == "RightButton"); if not ok then C.save("Link from the chat", "error", C.clean(err)) end end) end
-  if HandleModifiedItemClick then hooksecurefunc("HandleModifiedItemClick", function(link) if type(link) == "string" and not C.isSecret(link) and IsShiftKeyDown() and link:find("item:%d") then pcall(take2, link:match("item:[%-%d:]+")) end end) end
+  -- a link in the chat: shift + click = into the open chat line, or into this window when it is open and nobody is typing. Shift + right click = always into this window.
+  -- The game has several ways a click can go, so all of them are listened to. Only the first one counts
+  local function took(link, shown, b) if type(link) ~= "string" or C.isSecret(link) or C.isSecret(shown) or not IsShiftKeyDown() then return end; local ok, err = pcall(take2, link:match("|H(.-)|h") or link, (type(shown) == "string" and shown or link):match("%[(.-)%]"), b == "RightButton"); if not ok then C.save("Link from the chat", "error", C.clean(err)) end end
+  if SetItemRef then hooksecurefunc("SetItemRef", took) end
+  if HandleModifiedItemClick then hooksecurefunc("HandleModifiedItemClick", function(link) took(link) end) end
+  if ChatFrameUtil and ChatFrameUtil.InsertLink then hooksecurefunc(ChatFrameUtil, "InsertLink", function(link) took(link) end) end
+  for i = 1, 20 do local f = _G["ChatFrame" .. i]; if type(f) == "table" and f.HookScript then pcall(f.HookScript, f, "OnHyperlinkClick", function(_, link, shown, b) took(link, shown, b) end) end end
 end
 -- parts of the Overview somebody doesn't want: shift-click the title, or Settings. The weekly box also stops counting and sharing
 local BITS = {{"check", "My raid check"}, {"parse", "Your parses"}, {"watch", "Watchlist"}, {"cds", "Cooldowns"}, {"week", "This week"}, {"box", "Weekly box"}, {"loot", "My raid loot"}, {"ready", "Are you ready?"}}

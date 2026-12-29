@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.47.3 (test version), Dec 29, 2026
+- Shift-click an item link in chat while the window is open: its name goes into the search box. It should work with both mouse buttons now.
+
 ## 0.47.2 (test version), Dec 29, 2026
 - The menu says Members now, it was "Who's in".
 - The version number at the bottom of the menu says "in testing".
