@@ -604,10 +604,10 @@ function P.bank()
     rows[#rows + 1] = {name = who .. GRAY .. ", " .. x.raid .. ", " .. date("%b %d", x.start) .. "|r", sub = "Disenchanted " .. x.items .. (x.items == 1 and " item: " or " items: ") .. out, r = got, rsub = "into the bank after", wide = 230, plain = true, cells = {who, GRAY .. x.raid .. ", " .. date("%b %d", x.start) .. "|r", WHITE .. out .. "|r", got}} end end
   if #rows > 0 then parts[#parts + 1] = {t = "list", title = "Raid disenchants", right = "came out, and put in the bank after", cols = {{"Who", w = 150}, {"Raid", w = 168}, {"Came out", w = 220}, {"Into the bank after", w = 220, right = true}}, rows = rows} end
   local days, any = {}, false; for i, x in ipairs(l) do if i <= 150 then any = true; local n = x.i > 0 and (T.name(x.i) or MATNAME[x.i]); if x.i > 0 and not n then pcall(C_Item.RequestLoadItemDataByID, x.i); n = "item " .. x.i end; local what = x.i == 0 and GOLD .. T.gold(x.c) .. "|r" or (x.c > 1 and WHITE .. x.c .. "x |r" or "") .. item(x.i, n); local seen = T.bankSeen(x); local who = C.classed(x.n, C.classOf(x.n)); local out = x.k ~= "in"; local when = date("%a, %b %d", x.t); local say = seen .. (seen == 1 and " log" or " logs")
-    days[#days + 1] = {name = who, icon = x.i > 0 and T.itemIcon(x.i) or 133784, sub = when .. (out and "" or ", seen in " .. say), r = (out and WARN .. "took |r" or "") .. what, wide = 330, link = x.i > 0 and "item:" .. x.i or nil, plain = true, cells = {GRAY .. when .. "|r", who, (out and WARN .. "took |r" or "") .. what, GRAY .. (out and "officers only" or say) .. "|r"}} end end
-  if any then parts[#parts + 1] = {t = "list", title = officer and "Everything" or "Deposits", right = officer and "only officers see what was taken out" or "newest first", cols = {{"When", w = 130}, {"Who", w = 170}, {"What", w = 318}, {"Seen in", w = 140, right = true}}, rows = days}
+    days[#days + 1] = {name = who, icon = x.i > 0 and T.itemIcon(x.i) or 133784, sub = (x.note and x.note.t and WHITE .. x.note.t .. "|r" .. GRAY .. " (" .. ((x.note.by or ""):match("^%S+") or "?") .. "), " or "") .. when .. (out and "" or ", seen in " .. say), click = officer and function() U.note(x) end or nil, r = (out and WARN .. "took |r" or "") .. what, rsub = officer and (x.note and x.note.t and "change the note" or "add a note") or nil, wide = 250, link = x.i > 0 and "item:" .. x.i or nil, plain = true, cells = {GRAY .. when .. "|r", who, (out and WARN .. "took |r" or "") .. what, x.note and x.note.t and WHITE .. x.note.t .. "|r" or officer and ACCENT .. "add a note|r" or ""}} end end
+  if any then parts[#parts + 1] = {t = "list", title = officer and "Everything" or "Deposits", right = officer and "only officers see what was taken out" or "newest first", cols = {{"When", w = 90}, {"Who", w = 140}, {"What", w = 228}, {"Note", w = 300}}, rows = days}
   else parts[#parts + 1] = {t = "note", h = 60, note = "Nothing here yet. The log is read when somebody opens the guild bank in game. When an officer does it, everyone with the addon gets the deposits."} end
-  parts[#parts + 1] = {t = "note", h = 60, note = "This is the game's own bank log, kept for 60 days. Times can be off by an hour or two. \"Seen in 2 logs\" means two copies read the same line in the game."}
+  parts[#parts + 1] = {t = "note", h = 60, note = "This is the game's own bank log, kept for 60 days." .. (officer and " Click a line to write where it came from or where it went. Everyone sees notes on deposits, only officers see notes on things taken out." or "") .. " Times can be off by an hour or two. \"Seen in 2 logs\" means two copies read the same line in the game."}
   return parts
 end
 -- what is the best use of the gold: officers and the raid leader only
@@ -691,14 +691,16 @@ function P.connect()
     {name = "Done already?", sub = "Stops the reminder. The links stay here", r = ACCENT .. "I did it|r", click = ask, cells = {WHITE .. "Done already?|r", GRAY .. "stops the reminder, the links stay here|r", ACCENT .. "I did it|r"}}}}
 end
 -- people from your dungeons, with your own mark and note. Only on this PC
-local function note(n, m)
+local function note(n, m, ask, now, done)
   local f = win.noteBox; if not f then
     f = CreateFrame("Frame", "UncappedAddonNote", UIParent, "BackdropTemplate"); win.noteBox = f; f:SetSize(430, 78); f:SetPoint("CENTER", 0, 120); f:SetFrameStrata("DIALOG"); T.flat(f, 0.078, 0.071, 0.11, 0.98); tinsert(UISpecialFrames, "UncappedAddonNote")
     f.t = text(f, "Regular", 12); f.t:SetPoint("TOPLEFT", 14, -12); local e = CreateFrame("EditBox", nil, f, "BackdropTemplate"); e:SetSize(402, 28); e:SetPoint("BOTTOM", 0, 14); T.flat(e, 0.169, 0.129, 0.251, 1); font(e, "Regular", 13); e:SetTextInsets(8, 8, 0, 0); e:SetAutoFocus(false); e:SetMaxLetters(80); f.e = e
-    e:SetScript("OnEscapePressed", function() f:Hide() end); e:SetScript("OnEnterPressed", function() local t = e:GetText():gsub("[|%c]", " "):gsub("^%s+", ""):gsub("%s+$", ""); f.m.note = t ~= "" and t or nil; f:Hide(); U.draw() end)
+    e:SetScript("OnEscapePressed", function() f:Hide() end); e:SetScript("OnEnterPressed", function() local t = e:GetText():gsub("[|%c]", " "):gsub("^%s+", ""):gsub("%s+$", ""); f:Hide(); if f.done then f.done(t) else f.m.note = t ~= "" and t or nil end; U.draw() end)
   end
-  f.m = m; f.t:SetText(GRAY .. "Your note about |r" .. n .. GRAY .. ". Enter saves it. Only you see it.|r"); f.e:SetText(m.note or ""); f:Show(); f.e:SetFocus()
+  f.m, f.done = m, done; f.e:SetMaxLetters(done and 100 or 80); f.t:SetText(ask or GRAY .. "Your note about |r" .. n .. GRAY .. ". Enter saves it. Only you see it.|r"); f.e:SetText(done and (now or "") or m.note or ""); f:Show(); f.e:SetFocus()
 end
+-- a note on a line of the guild bank
+function U.note(x) local what = x.i == 0 and T.gold(x.c) or (x.c > 1 and x.c .. "x " or "") .. (T.name(x.i) or "item " .. x.i); note(x.n, x, GRAY .. (x.k == "in" and "Where did it come from? |r" or "Where did it go? |r") .. WHITE .. x.n .. ", " .. what .. "|r" .. GRAY .. (x.k == "in" and ". Everyone sees it.|r" or ". Only officers see it.|r"), x.note and x.note.t, function(t) T.bankNote(x, t) end) end
 function P.metOne(n)
   local m = T.met()[n]; if not m then return {{t = "note", note = n .. " is not in your list anymore."}} end
   local function row(name, sub, r, fn) return {name = name, sub = sub, r = r, click = function() fn(); U.draw() end, plain = true, cells = {WHITE .. name .. "|r", GRAY .. sub .. "|r", r}} end; local on = GOOD .. "yes|r"

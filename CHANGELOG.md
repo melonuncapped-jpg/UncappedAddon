@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.35.0 (test version), Dec 29, 2026
+- Guild bank: officers can click a line and write where it came from or where it went. Everyone sees notes on deposits, only officers see notes on things taken out.
+
 ## 0.34.0 (test version), Dec 29, 2026
 - Damage and healing per pull: every pull should have its numbers now, wipes too. Some pulls had none, and a few had the numbers of an older fight. Those wrong ones are removed.
 - The scroll bars can be dragged.

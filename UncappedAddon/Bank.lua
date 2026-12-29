@@ -1,6 +1,7 @@
 -- Uncapped Addon: the guild bank, open for everybody. Who put in what, and what happened with the disenchants of a raid.
 -- The game's own bank log is read when somebody opens the guild bank. It only goes back 25 lines a tab, so it is kept here for 60 days.
 -- Everybody sees deposits. What was taken out stays on the officer's PC who read it, and only officers see it. Your own gold is never read.
+-- An officer can write a note on a line: where it came from, where it went. O;=TN;minute;in or out;name;item;count;when;note, notes about things taken out go to officers only
 -- O;=T;minute:name:item:count,... = deposits (item 0 = gold in copper) · O;=T?;number = what I have. Only officers' copies are believed, and the page says how many of them saw it
 local _, T = ...
 local C = T.core
@@ -22,18 +23,33 @@ end
 
 ---------------------------------------------------------------- telling the others
 local line = {}
-local function pump() local x = table.remove(line, 1); if not x then line.on = nil; return end; local s = C.send("GUILD", x.t); if s ~= "ok" then x.n = (x.n or 0) + 1; if x.n < 6 then table.insert(line, 1, x) end end; C_Timer.After(s == "ok" and 2 or 20, pump) end
+local function noteLine(x) return {to = isIn(x) and "GUILD" or "OFFICER", t = ("O;=TN;%d;%s;%s;%d;%d;%d;%s"):format(math.floor(x.t / 60), x.k, x.n:gsub("[:,;]", ""), x.i, x.c, x.note.at, x.note.t or "")} end
+local function pump() local x = table.remove(line, 1); if not x then line.on = nil; return end; local s = C.send(x.to or "GUILD", x.t); if s ~= "ok" then x.n = (x.n or 0) + 1; if x.n < 6 then table.insert(line, 1, x) end end; C_Timer.After(s == "ok" and 2 or 20, pump) end
 local function tell(list)
   if not C.isOfficer(C.me()) then return end; local text, n = "", 0; local function out() if text ~= "" then line[#line + 1] = {t = "O;=T;" .. text}; text = "" end end
-  for _, x in ipairs(list) do if isIn(x) and n < 90 then n = n + 1; local e = ("%d:%s:%d:%d"):format(math.floor(x.t / 60), x.n:gsub("[:,;]", ""), x.i, x.c); if #text + #e > 235 then out() end; text = text .. (text == "" and "" or ",") .. e end end; out()
+  for _, x in ipairs(list) do if isIn(x) and n < 90 then n = n + 1; local e = ("%d:%s:%d:%d"):format(math.floor(x.t / 60), x.n:gsub("[:,;]", ""), x.i, x.c); if #text + #e > 235 then out() end; text = text .. (text == "" and "" or ",") .. e end end; out(); n = 0; for _, x in ipairs(list) do if isIn(x) and x.note and n < 40 then n = n + 1; line[#line + 1] = noteLine(x) end end
   if not line.on and line[1] then line.on = true; pump() end
 end
 local function deposits() local o = {}; for _, x in ipairs(book().list) do if isIn(x) and now() - x.t < 21 * 86400 then o[#o + 1] = x end end; return o end
 local gave = -9999
-function T.bankAsk() if C.active() then C.send("GUILD", "O;=T?;" .. #deposits()) end end
+local function count() local d, n = deposits(), 0; for _, x in ipairs(d) do if x.note then n = n + 1 end end; return #d + n end
+local function trim(t) t = (t or ""):gsub("[|%c]", " "):gsub("^%s+", ""):gsub("%s+$", ""); while #t > 120 do t = t:sub(1, -2) end; t = t:gsub("[\192-\255]?[\128-\191]*$", function(e) local b = e:byte(); return b and b >= 192 and #e < (b >= 240 and 4 or b >= 224 and 3 or 2) and "" or e end); return t end      -- never half a letter
+function T.bankNote(x, t)                    -- an officer writes, empty takes it away again
+  if not C.isOfficer(C.me()) then return end; t = trim(t); if t == (x.note and x.note.t or "") then return end; x.note = {t = t ~= "" and t or nil, by = C.me(), at = now()}
+  line[#line + 1] = noteLine(x); if not line.on then line.on = true; pump() end; C.refresh()
+end
+local function noteHeard(who, rest)
+  local m, k, n, i, c, at, t = rest:match("^=TN;(%d+);(%a+);([^;]+);(%d+);(%d+);(%d+);(.*)$"); if not m or not C.isOfficer(who) then return end; m, i, c, at = tonumber(m) * 60, tonumber(i), tonumber(c), tonumber(at); n = n:gsub("|", "")
+  if k ~= "in" and (k ~= "out" or not C.isOfficer(C.me())) or m > now() + 7200 or m < now() - KEEP or at > now() + 600 or c < 1 or c > 1e9 then return end
+  local best, gap; for _, y in ipairs(book().list) do if y.k == k and y.n == n and y.i == i and y.c == c then local d = math.abs(y.t - m); if d <= math.max(7500, (now() - m) * .05) and (not gap or d < gap) then best, gap = y, d end end end
+  if not best then merge({{t = m, k = k, n = n, i = i, c = c}}, who); for _, y in ipairs(book().list) do if y.k == k and y.n == n and y.i == i and y.c == c and y.t == m then best = y end end end
+  if best and not (best.note and best.note.at >= at) then t = trim(t); best.note = {t = t ~= "" and t or nil, by = who, at = at}; C.refresh() end
+end
+function T.bankAsk() if C.active() then C.send("GUILD", "O;=T?;" .. count()) end end
 function T.bankHeard(who, rest)
+  if rest:sub(1, 4) == "=TN;" then return noteHeard(who, rest) end
   local n = tonumber(rest:match("^=T%?;(%d+)$"))
-  if n then local mine = deposits(); if #mine > n and C.isOfficer(C.me()) and GetTime() - gave > 600 then local at = GetTime(); C_Timer.After(math.random(5, 60), function() if gave < at then gave = GetTime(); tell(mine) end end) end; return end
+  if n then local mine = deposits(); if count() > n and C.isOfficer(C.me()) and GetTime() - gave > 600 then local at = GetTime(); C_Timer.After(math.random(5, 60), function() if gave < at then gave = GetTime(); tell(mine) end end) end; return end
   local t = rest:match("^=T;(.+)$"); if not t or not C.isOfficer(who) then return end; gave = GetTime(); local o = {}
   for m, name, i, c in t:gmatch("(%d+):([^:,]+):(%d+):(%d+)") do m, i, c = tonumber(m) * 60, tonumber(i), tonumber(c); if m < now() + 7200 and m > now() - KEEP and c > 0 and c < 1e9 then o[#o + 1] = {t = m, k = "in", n = name:gsub("|", ""), i = i, c = c} end end; merge(o, who)
 end
