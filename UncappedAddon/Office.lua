@@ -92,20 +92,24 @@ end
 local perfs, perfsAt = nil, -99
 function T.perf()
   if perfs and GetTime() - perfsAt < 5 then return perfs end
-  local by, g = {}, T.roster(); local function get(n, c) if not n or not g[n] and n ~= C.me() then return end; local p = by[n]; if not p then local _, full = T.specOf(n); p = {n = n, c = c or g[n] and g[n].c, spec = full, d = 0, dn = 0, h = 0, hn = 0, k = 0, died = 0, raids = {}, nr = 0, ps = 0, pn = 0, low = 0, nights = 0, look = 0, flask = 0, food = 0}; by[n] = p end; return p end
+  local by, g = {}, T.roster(); local function get(n, c) if not n or not g[n] and n ~= C.me() then return end; local p = by[n]; if not p then local _, full = T.specOf(n); p = {n = n, c = c or g[n] and g[n].c, spec = full, d = 0, dn = 0, h = 0, hn = 0, k = 0, died = 0, raids = {}, nr = 0, tk = 0, off = 0, kind = {h = {s = 0, n = 0, nights = 0}, d = {s = 0, n = 0, nights = 0}, t = {s = 0, n = 0, nights = 0}}, look = 0, flask = 0, food = 0}; by[n] = p end; return p end
   local function role(p) if p.r == "TANK" or p.r == "HEALER" then return p.r end; local _, full = T.specOf(p.n); full = full or ""; return (full:find("Protection") or full:find("Tank")) and "TANK" or (full:find("Holy") or full:find("Discipline") or full:find("Restoration")) and "HEALER" or "DAMAGER" end
   for _, run in ipairs(T.guildRuns()) do local r = run.r; if not run.live then pcall(T.addNums, r) end
     for _, b in ipairs(r.bosses) do if b.ok and b.dm and (b.len or 0) >= 20 then local groups = {DAMAGER = {}, HEALER = {}}
-      for _, q in ipairs(b.here or {}) do local x = q.n and b.dm[q.n]; local p = x and get(q.n, q.c); if x then local ro = role(q); if p then p.role = p.role or ro; p.k = p.k + 1; if (x.k or 0) > 0 then p.died = p.died + 1 end; if not p.raids[run.key] then p.raids[run.key] = true; p.nr = p.nr + 1 end end; if groups[ro] then table.insert(groups[ro], {p = p, v = ro == "HEALER" and (x.h or 0) or (x.d or 0)}) end end end
+      for _, q in ipairs(b.here or {}) do local x = q.n and b.dm[q.n]; local p = x and get(q.n, q.c); if x then local ro = role(q); local healed = (x.h or 0) > (x.d or 0); if ro == "HEALER" and not healed then ro = "OFF"; if p then p.off = p.off + 1 end end; if p then if ro == "TANK" then p.tk = p.tk + 1 end; p.k = p.k + 1; if (x.k or 0) > 0 then p.died = p.died + 1 end; if not p.raids[run.key] then p.raids[run.key] = true; p.nr = p.nr + 1 end end; if groups[ro] then table.insert(groups[ro], {p = p, v = ro == "HEALER" and (x.h or 0) or (x.d or 0)}) end end end
       for ro, l in pairs(groups) do if #l >= 4 then table.sort(l, function(a, c) return a.v < c.v end); local cut = math.floor(#l / 4 + 0.5); for i, y in ipairs(l) do if y.p and y.v > 0 then local a, m = ro == "HEALER" and "h" or "d", ro == "HEALER" and "hn" or "dn"; y.p[m] = y.p[m] + 1; if i <= cut then y.p[a] = y.p[a] + 1 end end end end end end end
     if r.bosses then local ok, l = pcall(T.consumed, r); if ok then for _, s in ipairs(l) do local p = s.k > 0 and get(s.n); if p then p.look = p.look + s.k; p.flask = p.flask + s.any; p.food = p.food + s.d end end end end end
-  for _, x in ipairs(T.parseNights()) do for n, l in pairs(x.by) do local p = get(n); if p then p.nights = p.nights + 1; for _, y in ipairs(l) do p.ps = p.ps + y.p; p.pn = p.pn + 1; if not p.worst or y.p < p.worst then p.worst = y.p end; if not p.best or y.p > p.best then p.best = y.p end; if y.p < 25 then p.low = p.low + 1 end end end end end
-  local o = {}; for _, p in pairs(by) do p.avg = p.pn > 0 and p.ps / p.pn or nil; o[#o + 1] = p end; table.sort(o, function(a, b) return a.n < b.n end); perfs, perfsAt = o, GetTime(); return o
+  for _, x in ipairs(T.parseNights()) do for n, l in pairs(x.by) do local p = get(n); if p then local seen = {}; for _, y in ipairs(l) do local k = y.h and "h" or y.t and "t" or "d"; local z = p.kind[k]; if not seen[k] then seen[k] = true; z.nights = z.nights + 1 end; z.s = z.s + y.p; z.n = z.n + 1; if not z.worst or y.p < z.worst then z.worst = y.p end end end end end
+  local o = {}; for _, p in pairs(by) do local z = p.kind; local all = z.h.n + z.d.n + z.t.n
+    -- a tank: the spec, or tanked in a third of the kills or parses (off-tanks). A healer who did damage on a fight is not judged on that fight
+    p.role = role({n = p.n}); if p.role ~= "TANK" and (p.k > 0 and p.tk / p.k >= 1 / 3 or all > 0 and z.t.n / all >= 1 / 3) then p.role = "TANK" elseif not p.spec and z.h.n > z.d.n then p.role = "HEALER" end
+    local my = p.role == "HEALER" and z.h or p.role == "TANK" and (z.t.n > 0 and z.t or z.d) or z.d; p.avg, p.worst, p.pn, p.nights = my.n > 0 and my.s / my.n or nil, my.worst, my.n, my.nights; if p.role == "HEALER" then p.off = math.max(p.off, z.d.n) end; o[#o + 1] = p end; table.sort(o, function(a, b) return a.n < b.n end); perfs, perfsAt = o, GetTime(); return o
 end
 -- consistently at the bottom: list of {p, share, text}
 function T.lowest4(kind)
   local o = {}; for _, p in ipairs(T.perf()) do local v, n
-    if kind == "parse" then if p.nights >= 2 and p.pn >= 6 and p.avg < 40 then v, n = 100 - p.avg, p.pn end
+    if p.role == "TANK" then v = nil      -- tanks have their own list: threat and staying alive don't show in a parse
+    elseif kind == "ph" or kind == "pd" then if (p.role == "HEALER") == (kind == "ph") and p.nights >= 2 and p.pn >= 6 and p.avg < 40 then v, n = 100 - p.avg, p.pn end
     elseif kind == "d" or kind == "h" then local a, m = p[kind], p[kind .. "n"]; if p.nr >= 2 and m >= 6 and a / m >= 0.4 then v, n = a / m * 100, m end
     elseif kind == "died" then if p.nr >= 2 and p.k >= 6 and p.died / p.k >= 0.15 then v, n = p.died / p.k * 100, p.k end
     elseif p.look >= 6 and p.flask / p.look < 0.75 then v, n = 100 - p.flask / p.look * 100, p.look end

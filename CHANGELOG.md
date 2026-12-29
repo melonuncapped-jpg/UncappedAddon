@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.44.2 (test version), Dec 29, 2026
+- Command center, Performance: damage and healers have their own lists, tanks and off-tanks are in a folded list, and healers aren't judged on fights where they did damage.
+
 ## 0.44.1 (test version), Dec 29, 2026
 - Command center: the win limit counts BiS, Strong and Side grade, and the round robin looks at the highest spot that is there.
 
