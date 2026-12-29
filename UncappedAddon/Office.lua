@@ -145,8 +145,8 @@ local function on(event, unit, _, spell)
   elseif event == "TRADE_CLOSED" then local was, who = deal, partner; deal = nil; if was then C_Timer.After(2.5, function() pcall(gone, was, "t", who) end) end
   elseif event == "UNIT_SPELLCAST_START" then dust = not isSecret(spell) and spell == 13262 and snap() or nil
   elseif event == "UNIT_SPELLCAST_SUCCEEDED" then if isSecret(spell) or spell ~= 13262 or not dust then return end; local was = dust; dust = nil; C_Timer.After(5, function() pcall(gone, was, "d") end)
-  elseif event == "ENCOUNTER_END" then local r, dungeon = C.rec(); if r and not dungeon and #T.deers() > 0 then r.deers = {unpack(T.deers())} end; cache = nil
-  elseif event == "PLAYER_ENTERING_WORLD" and not T.asked44 then T.asked44 = true; C_Timer.After(math.random(80, 140), function() if C.active() and C.isOfficer(C.me()) then C.send("GUILD", "O;=W?"); C.send("OFFICER", "O;=X?") end end) end
+  elseif event == "ENCOUNTER_END" then local r, dungeon = C.rec(); if r and not dungeon and T.deSee() then r.led = true end; if r and not dungeon and #T.deers() > 0 then r.deers = {unpack(T.deers())} end; cache = nil
+  elseif event == "PLAYER_ENTERING_WORLD" and not T.asked44 then T.asked44 = true; C_Timer.After(math.random(80, 140), function() if C.active() and C.isOfficer(C.me()) then C.send("GUILD", "O;=W?"); C.send("OFFICER", "O;=X?") elseif C.active() then C.send("GUILD", "O;=X?") end end) end
 end
 f:SetScript("OnEvent", function(_, event, ...) if not C.db() or not C.me() or not C.active() then return end; local ok, err = pcall(on, event, ...); if not ok then C.save("Raid loot record", "error", C.clean(err)) end end)
 local answered = {}
@@ -183,11 +183,38 @@ function T.attendance()
   table.sort(o, function(a, b) local x, y = a.came / math.max(1, a.all - a.excused), b.came / math.max(1, b.all - b.excused); if x ~= y then return x < y end; return a.n < b.n end); return {list = o, weeks = oldest}
 end
 function T.excuse(n, key, on)
-  if not C.isOfficer(C.me()) then return end; excuses()[n .. "/" .. key] = {on = on, by = C.me(), at = now()}; C.send("OFFICER", ("O;=X;%s;%s;%d;%d"):format(n, key, on and 1 or 0, now())); C.refresh()
+  if not C.isOfficer(C.me()) then return end; excuses()[n .. "/" .. key] = {on = on, by = C.me(), at = now()}; local text = ("O;=X;%s;%s;%d;%d"):format(n, key, on and 1 or 0, now()); C.send("OFFICER", text); local x = T.roster()[n]; if x and x.on and x.raw and n ~= C.me() and not C.isOfficer(n) then C.send("WHISPER", text, x.raw) end; C.refresh()
 end
 function T.excuseHeard(who, rest)
-  if not C.isOfficer(who) or not C.isOfficer(C.me()) then return end
+  -- a raider asks which of their own misses were excused. The answer goes to that person only
+  if rest == "=X?" and not C.isOfficer(who) then
+    if not C.isOfficer(C.me()) or GetTime() - (T.toldExcuse and T.toldExcuse[who] or -9999) < 1800 then return end; T.toldExcuse = T.toldExcuse or {}; T.toldExcuse[who] = GetTime(); local x = T.roster()[who]; if not x or not x.raw then return end; local i = 0
+    for k, y in pairs(excuses()) do local n, key = k:match("^(.-)/(.+)$"); if n == who and now() - y.at < WEEKS * WEEK and i < 20 then i = i + 1; C_Timer.After(math.random(3, 30) + i * 2, function() C.send("WHISPER", ("O;=X;%s;%s;%d;%d"):format(n, key, y.on and 1 or 0, y.at), x.raw) end) end end; return end
+  if not C.isOfficer(who) or not C.isOfficer(C.me()) and rest:match("^=X;([^;/]+);") ~= C.me() then return end
   if rest == "=X?" then if GetTime() - (T.gaveExcuse or -9999) < 600 then return end; T.gaveExcuse = GetTime(); local i = 0; for k, x in pairs(excuses()) do if x.by == C.me() and now() - x.at < WEEKS * WEEK and i < 40 then i = i + 1; local n, key = k:match("^(.-)/(.+)$"); C_Timer.After(5 + i * 3, function() C.send("OFFICER", ("O;=X;%s;%s;%d;%d"):format(n, key, x.on and 1 or 0, x.at)) end) end end; return end
   local n, key, on2, at = rest:match("^=X;([^;/]+);(%w+);([01]);(%d+)$"); at = tonumber(at); if not at or at > now() + 600 then return end; local k = n:gsub("|", "") .. "/" .. key; local old = excuses()[k]; if old and old.at >= at then return end
   excuses()[k] = {on = on2 == "1", by = who, at = at}; C.refresh()
 end
+---------------------------------------------------------------- what somebody was missing: flask or elixir, and food, before each pull of one raid
+-- {k = pulls that were looked at, a = with flask or elixir, d = with food, text = "No flask or elixir: Boss, Boss. No food: Boss"}, or nil
+function T.lacked(r, n)
+  local o, F, D = {k = 0, a = 0, d = 0}, {}, {}; local function add(l, b) for _, x in ipairs(l) do if x[1] == b then x[2] = x[2] + 1; return end end; l[#l + 1] = {b, 1} end
+  for _, b in ipairs(r.bosses or {}) do local x = b.con and b.con[n]; if x and not x.no then o.k = o.k + 1; if x.f or (x.n or 0) > 0 then o.a = o.a + 1 else add(F, b.name) end; if x.d then o.d = o.d + 1 else add(D, b.name) end end end; if o.k == 0 then return end
+  local function names(l) local t = {}; for i, x in ipairs(l) do if i <= 4 then t[i] = x[1] .. (x[2] > 1 and " x" .. x[2] or "") end end; return table.concat(t, ", ") .. (#l > 4 and " and " .. #l - 4 .. " more" or "") end
+  local t = {}; if #F > 0 then t[1] = "No flask or elixir: " .. names(F) end; if #D > 0 then t[#t + 1] = "No food: " .. names(D) end; o.text = #t > 0 and table.concat(t, ". ") or nil; return o
+end
+---------------------------------------------------------------- the logs of our raids: an addon can't fetch them, so somebody carries the parses over
+-- my own guild raids of the last 4 days that have a kill, are over, and have no parses in the addon yet
+function T.logsDue()
+  local o, P = {}, T.parseNights(); for _, g in ipairs(T.guildRuns()) do local r = g.r
+    if not g.live and r.from == nil and (r.led or C.isOfficer(C.me())) and now() - g.start < 4 * 86400 then local last; for _, b in ipairs(r.bosses) do if b.ok and (not last or b.t > last) then last = b.t end end
+      if last and now() - last > 600 then local have = false; for _, x in ipairs(P) do have = have or T.sameRaid(x.raid, g.raid) and math.abs(x.start - g.start) < 12 * 3600 end; if not have then o[#o + 1] = {key = g.key, raid = g.raid, start = g.start} end end end end; return o
+end
+-- one pop-up a day until they are in, for officers and whoever led the raid. Never inside a raid or in a fight
+local function remind()
+  local db = C.db(); if not db or not C.me() or not C.active() or db.map.noalert or C.rec() or IsInRaid() or InCombatLockdown() then return end; db.told = db.told or {}; local new = {}
+  for _, x in ipairs(T.logsDue()) do local k = "log" .. x.key; if not db.told[k] then db.told[k] = now(); new[#new + 1] = x.raid .. ", " .. date("%b %d", x.start) end end; if #new == 0 then return end; local what = table.concat(new, " and ")
+  C.say(C.GOLD .. "Bring the logs in:|r " .. what .. ". Upload the log to our guild on Warcraft Logs, then copy the parses on uncapped.win and paste them into the search box here.")
+  T.addToast({title = C.GOLD .. "Bring the logs in|r", text = C.GRAY .. what .. "\nClick to see the three steps.|r", lines = 2, time = 20, click = function() T.openLogs() end})
+end
+local function tick() C_Timer.After(60, tick); pcall(remind) end; C_Timer.After(90, tick)

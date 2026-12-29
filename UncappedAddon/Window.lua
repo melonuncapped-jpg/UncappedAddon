@@ -86,7 +86,7 @@ if hooksecurefunc then
   if HandleModifiedItemClick then hooksecurefunc("HandleModifiedItemClick", function(link) if type(link) == "string" and not C.isSecret(link) and IsShiftKeyDown() and link:find("item:%d") then pcall(take2, link:match("item:[%-%d:]+")) end end) end
 end
 -- parts of the Overview somebody doesn't want: shift-click the title, or Settings. The weekly box also stops counting and sharing
-local BITS = {{"parse", "Your parses"}, {"watch", "Watchlist"}, {"cds", "Cooldowns"}, {"week", "This week"}, {"box", "Weekly box"}, {"loot", "My raid loot"}, {"ready", "Are you ready?"}}
+local BITS = {{"check", "My raid check"}, {"parse", "Your parses"}, {"watch", "Watchlist"}, {"cds", "Cooldowns"}, {"week", "This week"}, {"box", "Weekly box"}, {"loot", "My raid loot"}, {"ready", "Are you ready?"}}
 local function hidden(k) local h = C.db().hide; return h and h[k] or false end
 function T.hideBit(k) local db = C.db(); db.hide = db.hide or {}; db.hide[k] = not db.hide[k] or nil; local name = k; for _, x in ipairs(BITS) do if x[1] == k then name = x[2] end end
   C.say(db.hide[k] and "Hidden: " .. name .. "." .. (k == "box" and " Your boxes aren't written down or shared any more, and you don't see the others'." or k == "loot" and " Raid loot is still tracked for everyone, it's part of the loot rules." or "") .. " Settings brings it back." or name .. " is back."); if k == "box" then C.changed(); C_Timer.After(130, C.changed) end; U.draw() end
@@ -408,14 +408,31 @@ local function roomCome(parts)
   if #rows == 0 then parts[#parts + 1] = {t = "note", h = 30, note = "No guild raids on this PC yet."}; return end
   parts[#parts + 1] = {t = "list", table = true, key = "come", title = #rows .. " raiders, " .. a.weeks .. (a.weeks == 1 and " week" or " weeks") .. " of raids", right = "click a column to sort, a name to see the misses", cols = {{"Raider", w = 180}, {"Came", w = 80, right = true}, {"Raids", w = 110, right = true}, {"Missed", w = 84, right = true}, {"Excused", w = 90, right = true}, {"Missed in a row", w = 124, right = true}, {"Last raid", w = 90, right = true}}, rows = rows}
 end
+-- one line per raid: what was missing before a pull
+local CHECK = {{"Raid", w = 120}, {"Date", w = 60}, {"Flask or elixir", w = 100, right = true}, {"Food", w = 80, right = true}, {"Missing", w = 398}}
+local function checkRows(n, few, click)
+  local rows = {}; for _, g in ipairs(T.guildRuns()) do local x = #rows < few and T.lacked(g.r, n); if x then local a, b = x.a .. " of " .. x.k, x.d .. " of " .. x.k; local t = x.text or "Nothing, ready on every pull"
+    rows[#rows + 1] = {name = g.raid .. GRAY .. "  " .. date("%b %d", g.start) .. "|r", sub = t, r = (x.a < x.k and WARN or GOOD) .. a .. "|r" .. GRAY .. " flask, |r" .. (x.d < x.k and WARN or GOOD) .. b .. "|r" .. GRAY .. " food|r", wide = 190, plain = not click, click = click, tip = {WHITE .. g.raid .. "|r", GRAY .. t .. "|r"}, cells = {WHITE .. g.raid .. "|r", GRAY .. date("%b %d", g.start) .. "|r", (x.a < x.k and WARN or GOOD) .. a .. "|r", (x.d < x.k and WARN or GOOD) .. b .. "|r", (x.text and WHITE or GRAY) .. t .. "|r"}} end end; return rows
+end
 local function perfOf(n)
   local p; for _, x in ipairs(T.perf()) do if x.n == n then p = x end end; local parts = {{t = "hero", title = who(n, p and p.c), sub = (select(2, T.specOf(n)) or "") .. ". " .. SECRET}}
   if p then parts[2] = {t = "nums", nums = {{p.avg and T.parseColor(p.avg) .. ("%.0f"):format(p.avg) .. "|r" or "-", "Average parse, " .. p.nights .. (p.nights == 1 and " night" or " nights")}, {(pc(p.role == "HEALER" and p.h or p.d, p.role == "HEALER" and p.hn or p.dn)), "of kills in the lowest quarter"}, {(pc(p.died, p.k)), "of kills died"}, {(pc(p.flask, p.look)), "of pulls with flask or elixir"}}} end
-  local con = {}; for _, g in ipairs(T.guildRuns()) do local ok, l = pcall(T.consumed, g.r); if ok then for _, s in ipairs(l) do if s.n == n and s.k > 0 then local a, b = s.any .. " of " .. s.k, s.d .. " of " .. s.k; con[#con + 1] = {name = g.raid, sub = date("%a, %b %d", g.start), r = WHITE .. a .. "|r" .. GRAY .. " flask or elixir, |r" .. WHITE .. b .. "|r" .. GRAY .. " food|r", wide = 260, plain = true, cells = {WHITE .. g.raid .. "|r", GRAY .. date("%b %d", g.start) .. "|r", (s.any < s.k and WARN or GOOD) .. a .. "|r", (s.d < s.k and WARN or GOOD) .. b .. "|r"}} end end end end
-  if #con > 0 then parts[#parts + 1] = {t = "list", title = "Consumables, raid by raid", right = "pulls with it on", cols = {{"Raid", w = 270}, {"Date", w = 150}, {"Flask or elixir", w = 170, right = true}, {"Food", w = 168, right = true}}, rows = con} end
+  local con = checkRows(n, 99); if #con > 0 then parts[#parts + 1] = {t = "list", title = "Flask and food, raid by raid", right = "before each pull", cols = CHECK, rows = con} end
+  local come = comeOf(n); if come[2] then parts[#parts + 1] = come[2]; come[2].title = "Attendance"; come[2].right = strip(come[1].sub):match("^[^.]+") .. ", the last 10 weeks" end; local won = lootList(n, 6); if #won.rows > 0 then parts[#parts + 1] = won end
   for _, x in ipairs(T.parsesOf(n)) do local rows = {}; for i, y in ipairs(x.list) do local v = T.parseColor(y.p) .. y.p .. "|r"; rows[i] = {name = y.boss, r = v, plain = true, cells = {WHITE .. y.boss .. "|r", GRAY .. (y.h and "healing" or y.t and "tank" or "damage") .. "|r", v}} end; parts[#parts + 1] = {t = "list", title = x.raid .. ", " .. date("%b %d", x.start), right = "average " .. x.avg, cols = {{"Boss", w = 330}, {"", w = 270}, {"Parse", w = 158, right = true}}, rows = rows} end
   return parts
 end
+-- the same page about yourself, for everybody. Officers see nothing about you that isn't on it
+function P.mine() local l = perfOf(C.me()); l[1] = {t = "hero", title = "What officers see about me", sub = "The same page officers open about you. Other raiders can't see it."}; if #l == 1 then l[2] = {t = "note", h = 30, note = "Nothing yet. It fills up with your first guild raid."} end; return l end
+function T.myCheck() local go = function() U.open(P.mine) end; local rows = checkRows(C.me(), 3, go); rows[#rows + 1] = {name = ACCENT .. "What officers see about me|r", sub = "Parses, deaths, flask and food, attendance and raid loot", click = go, cells = {ACCENT .. "what officers see|r", "", "", "", GRAY .. "parses, deaths, attendance and loot|r"}}; return {t = "list", title = "My raid check", right = "only you and officers see this", cols = CHECK, rows = rows} end
+-- the three steps from a log to the addon
+function P.logs()
+  local due, rows = T.logsDue(), {}; for i, x in ipairs(due) do rows[i] = {name = x.raid, r = GRAY .. date("%a, %b %d", x.start) .. "|r", plain = true, cells = {WHITE .. x.raid .. "|r", "", GRAY .. date("%a, %b %d", x.start) .. "|r"}} end; if #due == 0 then rows[1] = {name = "All in", plain = true, cells = {GOOD .. "all in|r"}} end
+  local function step(i, a, b, btn) return {name = i .. ". " .. a, sub = b, plain = true, btn = btn, cells = {WHITE .. i .. ". " .. a .. "|r", GRAY .. b .. "|r", btn and ACCENT .. "copy link|r" or ""}} end; local cols = {{"", w = 200}, {"", w = 448}, {"", w = 110, right = true}}
+  return {{t = "hero", title = "Bring the logs in", sub = "The game can't read Warcraft Logs, so one of us carries the parses over. Everybody else gets them from the addon."}, {t = "list", title = "Not in the addon yet", cols = cols, rows = rows},
+    {t = "list", title = "Three steps", cols = cols, rows = {step(1, "Upload the log", "To our guild on Warcraft Logs, as Public", {"Copy link", function() T.link("forever.warcraftlogs.com/guild/reports-list/842697") end}), step(2, "Copy the parses", "On uncapped.win, about half an hour after the upload", {"Copy link", function() T.link("uncapped.win/#parses") end}), step(3, "Paste them here", "Click the search box at the top of this window and press Ctrl+V")}}}
+end
+function T.openLogs() if not UncappedAddonWindow or not UncappedAddonWindow:IsShown() then T.toggle() end; U.open(P.logs) end
 local function openPerf(n) return officerPage(function() return perfOf(n) end) end
 local function roomPerf(parts)
   parts[#parts + 1] = {t = "note", h = 60, note = "Compared inside a role, boss kills only. Nobody is called low after one bad night: it takes 2 raids and 6 kills. Tanks and off-tanks are left out, and a healer isn't judged on fights where they did damage. Deaths are how often. The addon can't see from what, the logs can."}
@@ -443,6 +460,7 @@ local function parseNight(x)      -- in four parts, by what somebody did that ni
   return parts
 end
 local function roomParse(parts)
+  local due = T.logsDue(); if #due > 0 then local t = #due .. (#due == 1 and " raid has" or " raids have") .. " no parses here yet"; parts[#parts + 1] = {t = "list", rows = {{name = WARN .. t .. "|r", sub = "See the three steps", click = function() U.open(P.logs) end, cells = {WARN .. t .. "|r", GRAY .. "see the three steps|r"}}}} end
   local rows = {}; for i, x in ipairs(T.parseNights()) do local n, s, k = 0, 0, 0; for _, l in pairs(x.by) do n = n + 1; for _, y in ipairs(l) do s, k = s + y.p, k + 1 end end; local v = T.parseColor(s / k) .. ("%.0f"):format(s / k) .. "|r"; rows[i] = {name = x.raid, sub = date("%a, %b %d", x.start) .. ", " .. n .. " raiders", r = v .. GRAY .. " average|r", click = officerPage(function() return parseNight(x) end), cells = {WHITE .. x.raid .. "|r", GRAY .. date("%b %d", x.start) .. "|r", GRAY .. n .. " raiders|r", v}} end
   if #rows == 0 then parts[#parts + 1] = {t = "note", h = 44, note = "No parses yet. They come from Warcraft Logs with the button on uncapped.win."}; return end
   parts[#parts + 1] = {t = "list", title = "Raid nights", right = "click one for everybody's parses", cols = {{"Raid", w = 300}, {"Date", w = 150}, {"", w = 150}, {"Average", w = 158, right = true}}, rows = rows}
@@ -667,7 +685,7 @@ local function wants(raid) local o = {}; for _, name in ipairs(T.RAIDS) do if T.
 local function readyRows()
   local c, rows = C.unpackCard(C.myCard()), {}; local function a(name, v, sub) rows[#rows + 1] = {name = name, sub = sub, r = v, plain = true, cells = {WHITE .. name .. "|r", GRAY .. (sub or "") .. "|r", v}} end
   local miss, du = tonumber(c.me), tonumber(c.du); a("Enchants", not miss and GRAY .. "?|r" or miss > 0 and WARN .. miss .. " missing|r" or GOOD .. "all done|r", miss and miss > 0 and table.concat(T.bare(c), ", ") or nil); a("Durability", not du and GRAY .. "?|r" or (du < 40 and WARN or du < 90 and WHITE or GOOD) .. du .. "%|r"); if c.il then a("Item level", WHITE .. c.il .. "|r") end
-  a("This addon", C.newer() and WARN .. C.newer() .. " is out|r" or GOOD .. "newest|r"); if T.needLink() then a("Discord", WARN .. "not connected|r") end; return rows
+  a("This addon", C.newer() and WARN .. C.newer() .. " is out|r" or GOOD .. "newest|r"); if T.needLink() then a("Discord", WARN .. "not connected|r") end; local due = T.logsDue(); if #due > 0 then a("Logs", WARN .. #due .. " to bring in|r"); rows[#rows].plain = nil; rows[#rows].click = function() T.openLogs() end end; return rows
 end
 local function raidParts(r)
   local g, me, left = T.roster(), T.mySpot(r), T.inTime(r.pull); local want = wants(r.raid ~= "" and r.raid or r.title)
@@ -956,17 +974,18 @@ local ABOUT = {
     {"Your weekly", "the weekly dungeon quest, which of its dungeons you did, and what came out of your weekly box. Turn the box off and you don't see the others' either"},
     {"Our raids", "bosses, who was there, who got which drop, trades and disenchants of raid drops, damage, healing and deaths. While a raid is running: bosses down and wipes"},
     {"Auction prices", "your last Auctionator price, how many were up and the last 7 days, for one item at a time when somebody asks. Turn it off and you only see your own"},
-    {"Parses", "they come from our public Warcraft Logs, pasted by a raider. You see your own, and the orange and pink ones of everybody"},
+    {"Parses", "they come from our public Warcraft Logs, pasted by one of us. You see your own, and the orange and pink ones of everybody"},
     {"Guild bank deposits", "from the game's own bank log, read when an officer opens the guild bank"},
     {"Pointless numbers", "from your Statistics page, plus steps, jumps and emotes counted here. You can stop sharing on that page"},
     {"If you fill it in", "who your raider is, when you play an alt. It never fills itself in"},
     {"When you search", "the item goes to the guild's copies, to ask for its price or where it drops. They don't see why you ask"}},
   {"Only officers and raid leaders see (the Command center)",
+    {"What they see about you", "you see the same page: Overview, My raid check. Nobody but you and officers can open it"},
     {"Everybody added up", "most of the raid numbers are in our public Warcraft Logs too, one raid at a time. Officers see them added up over many raids, for everybody, next to flasks, attendance and loot. The logs alone don't show it like that"},
     {"Raid loot afterwards", "if something you won in our raids was later traded, sold to a vendor or disenchanted. Your copy tells an officer's copy. Only items from our own raids, never from a pug. You see your own list in Overview"},
     {"Performance", "who is often at the bottom in damage, healing or parses, who dies a lot, and who often has no flask. It needs several raids, one bad night never shows"},
     {"Attendance", "who came to our raids in the last 10 weeks, and which misses an officer excused"},
-    {"Flasks and food", "who had them before each pull in guild raids. Everybody else only sees their own line"},
+    {"Flasks and food", "who had them before each pull in guild raids. Everybody else only sees their own, with the pulls where something was missing"},
     {"Guild bank", "what was taken out"},
     {"The guild list", "an officer's copy saves it from the game for the website: name, rank, level, class, last online, professions. No notes, no zones"}},
   {"Why we look at raid loot after the raid",
@@ -1093,7 +1112,7 @@ function P.me()
   local _, full = T.specOf(me); local tops = {}
   local function bit(k, p) if not p or hidden(k) then return end; p.hide = k; p.tip = {WHITE .. (p.title or "") .. "|r", GRAY .. "Shift-click to hide this. Settings brings it back.|r"}; return p end
   local function two(a, b) if a and b then tops[#tops + 1] = {t = "cols", {a}, {b}} else tops[#tops + 1] = a or b end end
-  tops[1] = bit("parse", parseRow()); tops[#tops + 1] = bit("watch", P.watch(6)); two(bit("cds", {t = "list", title = "Cooldowns", rows = cd}), bit("week", {t = "list", title = "This week", rows = week}))
+  tops[1] = bit("check", T.myCheck()); tops[#tops + 1] = bit("parse", parseRow()); tops[#tops + 1] = bit("watch", P.watch(6)); two(bit("cds", {t = "list", title = "Cooldowns", rows = cd}), bit("week", {t = "list", title = "This week", rows = week}))
   tops[#tops + 1] = bit("box", boxList()); tops[#tops + 1] = bit("loot", myLoot(4)); two(bit("ready", {t = "list", title = "Are you ready?", rows = readyRows()}), P.yours()); return {{t = "hero", title = me or "?", sub = (full and full .. ". " or "") .. "Your runs and cooldowns stay on your PC."}, {t = "nums", nums = nums}, unpack(tops)}
 end
 

@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.46.0 (test version), Dec 29, 2026
+- Overview, My raid check: your last raids with the pulls where you had no flask, elixir or food.
+- What officers see about me: the same page officers open about you, with parses, deaths, flask and food, attendance and raid loot. Other raiders can't see it.
+- Officers and raid leaders: a reminder after the raid to upload the log and bring the parses into the addon, with the three steps.
+- If an officer excuses a miss, you see it too.
+
 ## 0.45.0 (test version), Dec 29, 2026
 - Shift-click any item in the window while you are typing in chat, and its link goes into your message.
 - Shift-click an item link in chat (or an item in your bags) while the window is open and you are not typing, and its page opens with prices and where it comes from. Shift + right click a chat link does it also while you are typing.
