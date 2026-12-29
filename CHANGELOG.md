@@ -4,6 +4,7 @@
 - Command center, Performance: damage and healers have their own lists, tanks and off-tanks are in a folded list, and healers aren't judged on fights where they did damage.
 - Command center, Parses: a raid night is split into tanks, healers, melee and ranged.
 - The side buttons of your mouse go back and forward in the window, like in a browser.
+- Point at somebody on Who's in to see which of the three weekly dungeons they did.
 
 ## 0.44.1 (test version), Dec 29, 2026
 - Command center: the win limit counts BiS, Strong and Side grade, and the round robin looks at the highest spot that is there.

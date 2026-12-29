@@ -129,6 +129,17 @@ function T.wkOf(n, c, level)
   if n == C.me() then local v = T.weekly(); if v == "done" then return v end; if v then return "has", v end; return UnitLevel("player") >= 60 and "no" or nil end
   if not c or not valid(c) then return end; if c.w == "done" then return "done" end; if c.w then return "has", c.w, c.wh end; if (level or 0) > 0 and level < 60 or (tonumber(c.l) or 60) < 60 then return end; return "no"
 end
+-- which of the three somebody did: {{dungeon, true/false}}, and "done" / "has" / "no". No list = their version doesn't say which ones
+function T.wkParts(n, c)
+  local wk = T.wkNow(); local s, v, h = T.wkOf(n, c); if not wk or not s then return end; if n == C.me() then h = T.wkCard("wh") elseif s == "done" then h = "111" end
+  if s == "no" or not h or c and c.wq and tonumber(c.wq) ~= wk.id then return s, v, nil, wk end; local o = {}; for i, p in ipairs(places(wk)) do o[i] = {p[1], h:sub(i, i) == "1"} end; return s, v, o, wk
+end
+-- the lines for the box when you point at somebody
+function T.wkTip(n, c, o)
+  local s, v, l, wk = T.wkParts(n, c); if not s then return end
+  o[#o + 1] = {T.wkIcon(13) .. " " .. WHITE .. wk.name .. "|r", s == "done" and GOOD .. "done|r" or s == "no" and WARN .. "doesn't have it|r" or GOLD .. v:gsub("/", " of ") .. "|r"}
+  if s == "has" then if l then for _, x in ipairs(l) do o[#o + 1] = {(x[2] and GOOD or GRAY) .. "     " .. x[1] .. "|r", x[2] and GOOD .. "done|r" or WARN .. "needs it|r"} end else o[#o + 1] = GRAY .. "     which ones shows after they update|r" end end
+end
 -- guild members who have it this week, with what they still need
 function T.wkGuild()
   local wk, mine = T.wkNow(); local o = {}; if not wk then return o end

@@ -1711,7 +1711,7 @@ function T.tip(n, c)
     for _, raid in ipairs(T.RAIDS) do local key, all2 = raidKey(raid), seen[raid]; local k = all2 and all2[2] or 0; local w = us[key] or 0; local mine2 = {week[key]}
       if k > 0 and k >= w then mine2[#mine2 + 1] = k .. (k == 1 and " kill" or " kills") elseif w > 0 then mine2[#mine2 + 1] = w .. (w == 1 and " kill" or " kills") .. " with us" end
       if #mine2 > 0 then o[#o + 1] = WHITE .. raid .. "|r  " .. GRAY .. table.concat(mine2, ", ") .. "|r" end end
-    return o
+    pcall(T.wkTip, n, c, o); return o
   end
   local function add(k, v) if v and v ~= "" then o[#o + 1] = {GRAY .. k .. "|r", WHITE .. v .. "|r"} end end
   add("saved", c.lo and c.lo:gsub(",", ", "):gsub(":", " ")); add("professions", c.j and c.j:gsub(",", ", "):gsub(":", " ")); add("enchants missing", c.me and tostring(c.me)); add("addon", c.v and tostring(c.v))
@@ -1719,7 +1719,7 @@ function T.tip(n, c)
   local us = T.withUs(n); for _, raid in ipairs(T.RAIDS) do local w = us[raidKey(raid)]; if w then add(raid, w .. (w == 1 and " kill" or " kills") .. " with us") end end
   if #all > 0 then o[#o + 1] = GRAY .. #all .. " bosses killed|r" end
   for i = 1, math.min(#all, 60), 2 do o[#o + 1] = {boss(all[i]), boss(all[i + 1])} end; rest = #all - 60
-  if rest > 0 then o[#o + 1] = GRAY .. "and " .. rest .. " more|r" end; return o
+  if rest > 0 then o[#o + 1] = GRAY .. "and " .. rest .. " more|r" end; pcall(T.wkTip, n, c, o); return o
 end
 function T.tipLine(t) if type(t) == "table" then GameTooltip:AddDoubleLine(t[1], t[2]) else GameTooltip:AddLine(t) end end
 function BUILD.me()

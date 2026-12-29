@@ -437,6 +437,7 @@ function P.person(n)
   if #jobs > 0 then parts[#parts + 1] = {t = "list", title = "Professions", rows = jobs} end
   local lock = {}; for name, k in (T.lockOf(n, c) or ""):gmatch("([^:,]+):([%d/]+)") do lock[#lock + 1] = {name = name, r = k, cells = {WHITE .. name .. "|r", "", WHITE .. k .. "|r"}} end; if #lock > 0 then parts[#parts + 1] = {t = "list", title = "Saved to", rows = lock} end
   local items = gear(c); if #items > 0 then parts[#parts + 1] = {t = "list", title = "Gear", right = c.me and tonumber(c.me) > 0 and "no enchant: " .. table.concat(T.bare(c), ", ") or "all enchanted", rows = items} end
+  local st, _, wl, wk = T.wkParts(n, c); if st == "has" and wl then local r = {}; for i, x in ipairs(wl) do local t = x[2] and GOOD .. "done|r" or WARN .. "needs it|r"; r[i] = {name = x[1], r = t, plain = true, cells = {WHITE .. x[1] .. "|r", "", t}} end; parts[#parts + 1] = {t = "list", title = T.wkIcon(14) .. " Weekly: " .. wk.name, rows = r} end
   if T.deSee() or n == me then local l = lootList(n, 6); if #l.rows > 0 then l.right = n == me and "only officers and you see this" or "only officers and this raider see this"; parts[#parts + 1] = l end end
   local f = P.found(n, 12); if f then parts[#parts + 1] = f end
   if c.v then local cv = c.tv or c.v; parts[#parts + 1] = {t = "note", h = 26, note = "Addon version " .. cv .. (T.verNum(cv) < T.verNum(C.VERSION) and " (older than yours)" or T.verNum(cv) > T.verNum(C.VERSION) and " (newer than yours)" or "")} end
