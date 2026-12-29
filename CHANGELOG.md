@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.33.4 (test version), Dec 28, 2026
+- While you are in a raid, the first page is called Current raid and says live. After the raid it is Next raid again.
+
 ## 0.33.3 (test version), Dec 28, 2026
 - My BiS has the "Why this list" text from the website: which stats count for your spec, best first, and the idea behind it. Click Hide to fold it.
 
