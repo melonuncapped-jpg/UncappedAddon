@@ -308,10 +308,20 @@ local MCOLS = {{"", w = 24}, {"Who", w = 180}, {"Where", w = 270}, {"Skill", w =
 local function crafterRows(id, p) local o = {}
   for _, x in ipairs(T.crafters(id)) do local skill, me = T.skill(x.n, p), x.n == C.me(); local g = T.roster()[x.n]; o[#o + 1] = {dot = x.on and true or false, name = C.classed(x.n, g and g.c or C.classOf(x.n)), sub = me and "That's you" or x.on and "Online" .. (x.zone and ", " .. x.zone or "") or x.ago and "Last seen " .. T.ago(x.ago) .. " ago" or "Offline", btn = x.on and not me and {"Whisper", function() whisper(x.raw) end} or nil, r = not x.on and GRAY .. "Offline|r" or nil,
     cells = {"", C.classed(x.n, g and g.c or C.classOf(x.n)), x.on and WHITE .. (x.zone or "online") .. "|r" or GRAY .. (x.ago and "last seen " .. T.ago(x.ago) .. " ago" or "offline") .. "|r", WHITE .. (skill > 0 and skill or "") .. "|r", me and GRAY .. "you|r" or x.on and ACCENT .. "whisper|r" or GRAY .. "offline|r"}} end; return o end
+-- the same "why" as on My Spec on the website: which stats count, and what the idea is
+local function whyParts(spec)
+  local w = T.WHY and T.WHY[spec]; if not w then return end; local db = C.db(); local shut = db.map.nowhy
+  local head = {t = "list", title = "Why this list", right = shut and "Show" or "Hide", click = function() db.map.nowhy = not db.map.nowhy or nil; U.draw() end, rows = {}}; if shut then return {head} end
+  local s = WHITE .. "Stats, best first: |r" .. GOLD .. w.order:gsub(" > ", "|r" .. GRAY .. "  ›  |r" .. GOLD) .. "|r"; if w.from then s = s .. "\nThe order is from " .. w.from .. ". Gear has far more healing on it than mp5, so big healing pieces still win." end
+  s = s .. "\n" .. w.why; if w.sim then s = s .. "\n" .. WHITE .. "Second simulation: |r" .. GRAY .. w.sim end; if w.two then s = s .. "\n" .. WHITE .. "Two ways to see it|r" .. GRAY; for i, x in ipairs(w.two) do s = s .. "\n" .. ("AB"):sub(i, i) .. ". " .. x end end
+  s = s .. "\nA guideline, not a loot rule."; local lines = 0; for one in (strip(s) .. "\n"):gmatch("(.-)\n") do lines = lines + math.max(1, math.ceil(#one / ((PW - 40) / (simple() and 6.7 or 6)))) end
+  return {head, {t = "note", h = math.ceil(lines * (simple() and 15.5 or 14.5)) + 14, note = s:gsub("|r", "|r" .. GRAY)}}
+end
 local function bisRow(x, spec) local n, got = T.name(x.id), T.haveText(x.id); local where = x.place[1] .. (x.place[2] ~= "" and ", " .. x.place[2] or ""); return {icon = T.itemIcon(x.id), name = n and item(x.id, n) or GRAY .. "item " .. x.id .. "|r", sub = where, r = GRAY .. x.slot .. "|r", rsub = got and GOOD .. got .. "|r" or nil, link = "item:" .. x.id, plain = true, click = n and function() U.ask(n) end or nil, cells = {GRAY .. x.slot .. "|r", n and item(x.id, n) or GRAY .. "item " .. x.id .. "|r", WHITE .. where .. "|r", got and GOOD .. got .. "|r" or ""}} end
 function P.bis(spec)
   local parts = {{t = "hero", title = spec, sub = "BiS list from " .. date("%b %d", T.bis().made) .. ", the same as on uncapped.win"}}
   local got, all = T.haveOf(spec); parts[2] = {t = "note", h = 26, note = "You have " .. got .. " of " .. all .. " BiS items. Only you can see that."}
+  for _, x in ipairs(whyParts(spec) or {}) do parts[#parts + 1] = x end
   for _, k in ipairs({"b", "s", "g", "p"}) do local rows = {}; for i, x in ipairs(T.bisFor(spec, k)) do rows[i] = bisRow(x) end; if #rows > 0 then parts[#parts + 1] = {t = "list", table = true, title = T.TIER[k], right = tostring(#rows), cols = {{"Slot", w = 90}, {"Item", w = 270}, {"From", w = 288}, {"You", w = 110, right = true}}, rows = rows} end end
   return parts
 end

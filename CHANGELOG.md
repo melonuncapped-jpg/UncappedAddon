@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.33.3 (test version), Dec 28, 2026
+- My BiS has the "Why this list" text from the website: which stats count for your spec, best first, and the idea behind it. Click Hide to fold it.
+
 ## 0.33.2 (test version), Dec 28, 2026
 - Next raid says that you sign up on Discord, with a button for the link. The page only shows who signed up there.
 
