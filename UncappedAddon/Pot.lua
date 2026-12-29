@@ -1,6 +1,7 @@
 -- Uncapped Addon: disenchants in a guild raid. Who does them, what came out, and what that is worth.
 -- Prices come from the last Auctionator scan of the person who disenchanted it. Your own gold is never read.
 -- Only officers and the raid leader see the page. Messages: O;=E;when;name,name = who disenchants · O;=V;item;mat.count,...;mat.copper.days,... = what came out and the scan
+-- O;=H? = who has scans of the last 7 days · O;=H;mat.low.high,... = lowest and highest price in them
 local _, T = ...
 local C = T.core
 local now, isSecret = C.now, C.isSecret
@@ -19,6 +20,24 @@ function T.matCount() local o, get = {}, C_Item and C_Item.GetItemCount or GetIt
 local function myScan() local o = {}; for _, id in ipairs(MATS) do local p, d = T.scan(id); if p then o[#o + 1] = id .. "." .. p .. "." .. (d or "") end end; return table.concat(o, ",") end
 local function readScan(t) local o = {}; for id, p, d in (t or ""):gmatch("(%d+)%.(%d+)%.(%d*)") do o[tonumber(id)] = {p = tonumber(p), d = tonumber(d)} end; return o end
 local function readMats(t) local o = {}; for id, n in (t or ""):gmatch("(%d+)%.(%d+)") do id, n = tonumber(id), tonumber(n); if T.isMat("item:" .. id .. ":") and n > 0 and n <= 20 then o[#o + 1] = {id, n} end end; return o end
+
+-- the last 7 days in this copy's scans: Auctionator keeps the lowest and the highest cheapest offer of every day. Only the few mats are read, never the whole list
+local WEEK = 7
+function T.scanWeek(id)
+  local a = Auctionator; local db, zero = a and a.Database, a and a.Constants and a.Constants.SCAN_DAY_0; if not db or not db.GetPriceHistory or not zero then return end
+  local ok, days = pcall(db.GetPriceHistory, db, tostring(id)); if not ok or type(days) ~= "table" then return end; local from, lo, hi = math.floor((time() - zero) / 86400) - WEEK + 1, nil, nil
+  for _, d in ipairs(days) do local l, h, day = whole(d.minSeen), whole(d.maxSeen), whole(d.rawDay); if l and h and day and day >= from and l > 0 then lo, hi = math.min(lo or l, l), math.max(hi or h, h) end end
+  return lo and math.floor(lo), hi and math.floor(hi)
+end
+local function myWeek() local o = {}; for _, id in ipairs(MATS) do local lo, hi = T.scanWeek(id); if lo then o[#o + 1] = id .. "." .. lo .. "." .. hi end end; return table.concat(o, ",") end
+local weeks, askedWeek, toldWeek = {}, -9999, -9999      -- person -> {at, text}
+function T.askWeek() if GetTime() - askedWeek < 600 then return end; askedWeek = GetTime(); C.send("GUILD", "O;=H?") end
+-- one mat: lowest, highest, how many people's scans
+function T.week7(id)
+  local lo, hi, n = nil, nil, 0; local function add(t) for i, l, h in t:gmatch("(%d+)%.(%d+)%.(%d+)") do if tonumber(i) == id then l, h = tonumber(l), tonumber(h); lo, hi, n = math.min(lo or l, l), math.max(hi or h, h), n + 1 end end end
+  add(myWeek()); for who, w in pairs(weeks) do if GetTime() - w.at < 43200 then add(w.t) else weeks[who] = nil end end; return lo, hi, n
+end
+T.MATLIST = MATS
 
 -- what came out goes to the disenchant it belongs to
 local prices = {}                            -- person -> scan text, for a price before the first disenchant
@@ -46,6 +65,8 @@ function T.pickDE(n)
   C.db().deers = {at = now(), names = o}; tellPicks(); C.refresh(); if n == C.me() then keep(n, 0, "", myScan()) end
 end
 function T.deHeard(who, rest)
+  if rest == "=H?" then if GetTime() - toldWeek > 300 then toldWeek = GetTime(); C_Timer.After(math.random(1, 15), function() local t = myWeek(); if t ~= "" then C.send("GUILD", "O;=H;" .. t) end end) end; return true end
+  local wk = rest:match("^=H;([%d%.,]+)$"); if wk then weeks[who] = {at = GetTime(), t = wk}; C.refresh(); return true end
   local at, names = rest:match("^=E;(%d+);(.*)$"); at = tonumber(at)
   if at then if not (C.isOfficer(who) or leads(who)) or at > now() + 600 or #names > 200 then return true end; local d = C.db().deers; if d and d.at >= at then return true end
     local o = {}; for n in names:gmatch("[^,]+") do if #o < 6 then o[#o + 1] = (n:gsub("|", "")) end end; C.db().deers = {at = at, names = o}; if isPicked(C.me()) and inRun() then C_Timer.After(math.random(1, 5), function() say(0, "") end) end; C.refresh(); return true end

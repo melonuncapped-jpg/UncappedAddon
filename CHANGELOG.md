@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.30.0 (test version), Dec 28, 2026
+- Disenchants page: lowest and highest price of each mat in the last 7 days, from the Auctionator scans of everyone in the guild who is online. The total shows its range too.
+
 ## 0.29.0 (test version), Dec 28, 2026
 - New page Disenchants, for officers and the raid leader: what was disenchanted in a raid, by whom, what came out and what it is worth, split in three (guild bank, raid, upgrades).
 - Prices come from the last Auctionator scan of the person who disenchanted it. Without one, your own scan is used and the page says so.
