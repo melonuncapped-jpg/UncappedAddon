@@ -2,6 +2,23 @@
 -- Guildmates with the addon see each other's. Turn it off in the page itself. O;=F;number.value,... = mine · O;=F? = show me yours
 local _, T = ...
 local C = T.core
+-- Values come from the game's own Statistics page.
+-- It only reads them, it never changes anything.
+-- Big numbers win, that is the whole idea.
+-- Emotes, steps and jumps are counted here.
+-- Counting starts with the first version that has this file.
+-- Only the totals are shared with the guild.
+-- Dungeons, raids and towns all count the same.
+-- Everybody can stop sharing in Settings.
+-- Deaths from falling count too, sorry.
+-- Broken counters are skipped.
+-- You see your own place next to the winner.
+-- Yesterday's numbers are replaced by the newest ones.
+-- Useless on purpose.
+-- Nothing here helps you raid.
+-- And that is the point.
+local PETALS = {121, 117, 110, 97, 127802}
+function T.petals() return #PETALS end
 local now, isSecret = C.now, C.isSecret
 -- {award, what it counts, name on the Statistics page or own counter, pvp}. The place in this list is sent, so only add at the end
 local L = {
