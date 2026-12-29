@@ -68,7 +68,11 @@ local function hover(f, d)
 end
 ---------------------------------------------------------------- links: from here into the chat box, and from the chat (or a bag) into here
 local function chatBox() local ok, e = pcall(function() return ChatFrameUtil and ChatFrameUtil.GetActiveWindow and ChatFrameUtil.GetActiveWindow() or ChatEdit_GetActiveWindow and ChatEdit_GetActiveWindow() or nil end); return ok and e and e.Insert and e or nil end
+local function typing() local e = chatBox(); if not e then return false end; if not e.HasFocus then return true end; local ok, on = pcall(e.HasFocus, e); return ok and on and true or false end      -- some chat styles always have an "active" line, even when nobody types
+-- an open note takes the name of anything you shift-click, from the chat, a bag or this window. A chat line where you are typing goes first
+function T.toNote(name) local f = win and win.noteBox; if not f or not f:IsShown() or typing() then return false end; if name and name ~= "" then f.e:Insert("[" .. name .. "] "); f.e:SetFocus() end; return true end
 function T.toChat(id, tries)
+  if T.toNote(T.name(id)) then return end
   local e = chatBox(); if not e then if not tries then C.say("Open a chat line first (Enter), then shift-click the item.") end; return end
   local _, full = (C_Item.GetItemInfo or GetItemInfo)(id); if full and not C.isSecret(full) then e:Insert(full) elseif (tries or 0) < 8 then pcall(C_Item.RequestLoadItemDataByID, id); C_Timer.After(0.25, function() T.toChat(id, (tries or 0) + 1) end) end
 end
@@ -80,8 +84,9 @@ function T.lookUp(link, name)
   elseif name and name ~= "" and (link:find("enchant:") or link:find("spell:") or link:find("^trade")) then box:ClearFocus(); U.ask((name:gsub("^[^:]+: ", ""))) end
 end
 local tookAt = -9
-local function typing() local e = chatBox(); if not e then return false end; if not e.HasFocus then return true end; local ok, on = pcall(e.HasFocus, e); return ok and on and true or false end      -- some chat styles always have an "active" line, even when nobody types
-local function take2(link, name, always) if not UncappedAddonWindow or not UncappedAddonWindow:IsShown() or GetTime() == tookAt or not always and typing() then return end; tookAt = GetTime(); T.lookUp(link, name) end
+local function take2(link, name, always)
+  if GetTime() ~= tookAt and (link:find("item:") or link:find("enchant:") or link:find("spell:")) and T.toNote(T.name(tonumber(link:match("item:(%d+)")) or 0) or name and (name:gsub("^[^:]+: ", "")) or nil) then tookAt = GetTime(); return end
+  if not UncappedAddonWindow or not UncappedAddonWindow:IsShown() or GetTime() == tookAt or not always and typing() then return end; tookAt = GetTime(); T.lookUp(link, name) end
 if hooksecurefunc then
   -- a link in the chat: shift + click = into the open chat line, or into this window when it is open and nobody is typing. Shift + right click = always into this window.
   -- The game has several ways a click can go, so all of them are listened to. Only the first one counts
@@ -961,19 +966,21 @@ end
 -- people from your dungeons, with your own mark and note. Only on this PC
 local function note(n, m, ask, now, done)
   local f = win.noteBox; if not f then
-    f = CreateFrame("Frame", "UncappedAddonNote", UIParent, "BackdropTemplate"); win.noteBox = f; f:SetSize(430, 78); f:SetPoint("CENTER", 0, 120); f:SetFrameStrata("DIALOG"); T.flat(f, 0.078, 0.071, 0.11, 0.98); tinsert(UISpecialFrames, "UncappedAddonNote")
-    f.t = text(f, "Regular", 12); f.t:SetPoint("TOPLEFT", 14, -12); local e = CreateFrame("EditBox", nil, f, "BackdropTemplate"); e:SetSize(402, 28); e:SetPoint("BOTTOM", 0, 14); T.flat(e, 0.169, 0.129, 0.251, 1); font(e, "Regular", 13); e:SetTextInsets(8, 8, 0, 0); e:SetAutoFocus(false); e:SetMaxLetters(80); f.e = e
+    f = CreateFrame("Frame", "UncappedAddonNote", UIParent, "BackdropTemplate"); win.noteBox = f; f:SetSize(430, 78); local at = C.db().notepos; if at then f:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", at.x, at.y) else f:SetPoint("CENTER", 0, 120) end; f:SetFrameStrata("DIALOG")
+    f:SetMovable(true); f:SetClampedToScreen(true); f:EnableMouse(true); f:RegisterForDrag("LeftButton"); f:SetScript("OnDragStart", f.StartMoving); f:SetScript("OnDragStop", function() f:StopMovingOrSizing(); local x, y = f:GetLeft(), f:GetTop(); if x and y then C.db().notepos = {x = math.floor(x), y = math.floor(y)} end end); T.flat(f, 0.078, 0.071, 0.11, 0.98); tinsert(UISpecialFrames, "UncappedAddonNote")
+    f.t = text(f, "Regular", 12); f.t:SetPoint("TOPLEFT", 14, -12); local e = CreateFrame("EditBox", nil, f, "BackdropTemplate"); e:SetHeight(28); e:SetPoint("BOTTOMLEFT", 14, 14); e:SetPoint("BOTTOMRIGHT", -14, 14); T.flat(e, 0.169, 0.129, 0.251, 1); font(e, "Regular", 13); e:SetTextInsets(8, 8, 0, 0); e:SetAutoFocus(false); e:SetMaxLetters(80); f.e = e
     e:SetScript("OnEscapePressed", function() f:Hide() end); e:SetScript("OnEnterPressed", function() local t = e:GetText():gsub("[|%c]", " "):gsub("^%s+", ""):gsub("%s+$", ""); f:Hide(); if f.done then f.done(t) else f.m.note = t ~= "" and t or nil end; U.draw() end)
   end
-  f.m, f.done = m, done; f.e:SetMaxLetters(done and 100 or 80); f.t:SetText(ask or GRAY .. "Your note about |r" .. n .. GRAY .. ". Enter saves it. Only you see it.|r"); f.e:SetText(done and (now or "") or m.note or ""); f:Show(); f.e:SetFocus()
+  f.m, f.done = m, done; f.e:SetMaxLetters(done and 100 or 160); f.t:SetText(ask or GRAY .. "Your note about |r" .. n .. GRAY .. ". Enter saves it. Only you see it.|r"); f:SetWidth(math.max(430, math.min(720, (f.t:GetStringWidth() or 0) + 30))); f.e:SetText(done and (now or "") or m.note or ""); f:Show(); f.e:SetFocus()
 end
 -- a note on a line of the guild bank
 function U.note(x) local what = x.i == 0 and T.gold(x.c) or (x.c > 1 and x.c .. "x " or "") .. (T.name(x.i) or "item " .. x.i); note(x.n, x, GRAY .. (x.k == "in" and "Where did it come from? |r" or "Where did it go? |r") .. WHITE .. x.n .. ", " .. what .. "|r" .. GRAY .. (x.k == "in" and ". Everyone sees it.|r" or ". Only officers see it.|r"), x.note and x.note.t, function(t) T.bankNote(x, t) end) end
+function T.metShow(n) if not win or not win:IsShown() then T.toggle() end; if win and win:IsShown() and T.met()[n] then U.go("met"); U.open(function() return P.metOne(n) end) end end
 function P.metOne(n)
   local m = T.met()[n]; if not m then return {{t = "note", note = n .. " is not in your list anymore."}} end
   local function row(name, sub, r, fn) return {name = name, sub = sub, r = r, click = function() fn(); U.draw() end, plain = true, cells = {WHITE .. name .. "|r", GRAY .. sub .. "|r", r}} end; local on = GOOD .. "yes|r"
   return {{t = "hero", title = C.classed(n, m.c), sub = m.k .. (m.k == 1 and " run" or " runs") .. " together, last " .. (m.w or "?") .. ", " .. date2(m.at) .. (m.g and ", guild" or "")}, {t = "list", title = "Only you see this", rows = {
-    row("Cool", "Would run with them again", m.mark == "good" and on or "", function() m.mark = m.mark ~= "good" and "good" or nil end), row("Avoid", "You get a line in your chat when you group with them", m.mark == "bad" and on or "", function() m.mark = m.mark ~= "bad" and "bad" or nil end),
+    row("Cool", "Would run with them again", m.mark == "good" and on or "", function() m.mark = m.mark ~= "good" and "good" or nil end), row("Avoid", "You get a line in your chat when you group with them", m.mark == "bad" and on or "", function() m.mark = m.mark ~= "bad" and "bad" or nil end), row("Ninja looter", "A pop-up with a sound when they are in your group", m.mark == "ninja" and WARN .. "yes|r" or "", function() m.mark = m.mark ~= "ninja" and "ninja" or nil end),
     row("Note", m.note or "Nothing written yet", ACCENT .. (m.note and "change|r" or "write|r"), function() note(n, m) end), row("Forget", "Takes them off your list", ACCENT .. "forget|r", function() T.met()[n] = nil; stack, mid.sel = {}, nil end)}}}
 end
 function P.metRows(l, few, title)
@@ -989,7 +996,7 @@ end
 -- the two lists that are only yours
 function P.yours()
   local _, full = T.specOf(C.me()); local rows, n = {}, #T.metList(); if full and T.bis() then local got, all = T.haveOf(full); rows[1] = {name = "Your BiS list", sub = full, r = WHITE .. got .. " of " .. all .. "|r", click = function() U.open(function() return P.bis(full) end) end, cells = {WHITE .. "Your BiS list|r", GRAY .. full .. "|r", GOLD .. got .. " of " .. all .. "|r"}} end
-  rows[#rows + 1] = {name = "People you ran with", sub = "Mark them cool or avoid, and write a note", r = WHITE .. n .. "|r", click = function() U.open(P.metAll) end, cells = {WHITE .. "People you ran with|r", GRAY .. "mark them cool or avoid, and write a note|r", GOLD .. n .. "|r"}}
+  rows[#rows + 1] = {name = "People you ran with", sub = "Mark them cool, avoid or ninja looter, and write a note", r = WHITE .. n .. "|r", click = function() U.open(P.metAll) end, cells = {WHITE .. "People you ran with|r", GRAY .. "mark them cool or avoid, and write a note|r", GOLD .. n .. "|r"}}
   return {t = "list", title = "Only you see this", rows = rows}
 end
 -- crafters whose recipes are not known yet, so a search can't find them
@@ -1028,7 +1035,7 @@ local ABOUT = {
     {"After a boss", "which potions and runes you used, and if your weapon had an oil or stone. When you disenchant a raid drop: what came out, and your last Auctionator price for it"}},
   {"Only on your PC, never sent",
     {"Your dungeons", "bosses, loot, rolls, damage and healing, and who was in the group. Only practice runs are shared"},
-    {"People you ran with", "their names, your cool or avoid, and your notes"},
+    {"People you ran with", "their names, your marks (cool, avoid, ninja looter), and your notes"},
     {"Raid details", "every /roll (only the winning one is shared with the drop), and who looted which green or blue"},
     {"The rest", "your watchlist, your crafting cooldowns, and which items from the BiS list are in your bags or bank"}},
   {"Good to know",

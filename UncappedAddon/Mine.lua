@@ -38,19 +38,20 @@ end
 local function afar() local b = mybank(); if not b then return end; local all, yes = 0, 0; for id in pairs(b.ids) do all = all + 1; if count(id, true) > count(id, false) then yes = yes + 1 end end; if all > 0 then C.save("Bank check with the bank closed", yes > 0 and "ok" or "empty", yes .. " of " .. all .. " found") end end
 
 ---------------------------------------------------------------- people you ran dungeons with
--- db.met["Name"] = {c = class, g = in the guild, k = runs, at = last time, w = last dungeon, run = start of that run, mark = "good" or "bad", note = your words}
+-- db.met["Name"] = {c = class, g = in the guild, k = runs, at = last time, w = last dungeon, run = start of that run, mark = "good", "bad" or "ninja", note = your words}
 local KEEP = 1000
 local told = {}
 local function units() local o, n = {}, call(GetNumGroupMembers) or 0; if call(IsInRaid) then for i = 1, n do o[i] = "raid" .. i end else for i = 1, n - 1 do o[i] = "party" .. i end end; return o end
 local function nameOf(u) local n = short(UnitName(u)); if n and n ~= UNKNOWNOBJECT and n ~= "Unknown" and n ~= C.me() then return n end end
 function T.met() local db = C.db(); db.met = db.met or {}; return db.met end
-function T.metWord(m) return m.mark == "good" and GOOD .. "cool|r" or m.mark == "bad" and WARN .. "avoid|r" or "" end
+function T.metWord(m) return m.mark == "good" and GOOD .. "cool|r" or m.mark == "bad" and WARN .. "avoid|r" or m.mark == "ninja" and WARN .. "ninja looter|r" or "" end
 local function look()
   if not C.db() or not C.me() or not C.active() then return end; local met, here = T.met(), {}; local run, dungeon = C.rec()
   for _, u in ipairs(units()) do local n = nameOf(u)
     if n then
       here[n] = true; local m = met[n]
-      if m and (m.mark or m.note) and not told[n] then told[n] = true; C.say(n .. ": " .. (m.mark and T.metWord(m) or "your note") .. (m.note and (m.mark and ", " or " ") .. "\"" .. m.note .. "\"" or "") .. GRAY .. " (last run: " .. (m.w or "?") .. ", " .. date("%b %d", m.at) .. ". Only you see this.)|r") end
+      if m and (m.mark or m.note) and not told[n] then told[n] = true; C.say(n .. ": " .. (m.mark and T.metWord(m) or "your note") .. (m.note and (m.mark and ", " or " ") .. "\"" .. m.note .. "\"" or "") .. GRAY .. " (last run: " .. (m.w or "?") .. ", " .. date("%b %d", m.at) .. ". Only you see this.)|r")
+        if m.mark == "ninja" then local id = "Interface\\Icons\\Ability_Stealth"; T.addToast({title = WARN .. "Ninja looter in your group|r", text = WHITE .. n .. "|r" .. GRAY .. (m.note and ": " .. m.note or ", " .. (m.w or "?") .. ", " .. date("%b %d", m.at)) .. "\nOnly you see this.|r", icon = id, lines = math.ceil((#n + #(m.note or "") + 2) / 40) + 1, time = 20, click = function() if T.metShow then T.metShow(n) end end}, true); pcall(PlaySound, SOUNDKIT and SOUNDKIT.RAID_WARNING or 8959, "Master") end end
       if run and dungeon then
         if not m then m = {k = 0}; met[n] = m end; local _, c = UnitClass(u); if c and not isSecret(c) then m.c = c end; local g = call(UnitIsInMyGuild, u); m.g = g and true or nil
         if m.run ~= run.start then m.run = run.start; m.k = m.k + 1 end; m.at, m.w = now(), run.raid

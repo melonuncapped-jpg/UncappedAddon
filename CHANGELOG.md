@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.47.4 (test version), Dec 29, 2026
+- Notes: while the note box is open, shift-click an item anywhere (chat, bags or the addon's window) and its name goes into the note.
+- The note box can be moved, and it stays where you put it. Notes about people can be longer.
+- People I ran with: a new mark, Ninja looter. You get a pop-up with a sound and your note when they are in your group again. Only you see it, it is never sent.
+
 ## 0.47.3 (test version), Dec 29, 2026
 - Shift-click an item link in chat while the window is open: its name goes into the search box. It should work with both mouse buttons now.
 
