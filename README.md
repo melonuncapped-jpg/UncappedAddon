@@ -42,7 +42,7 @@ The guild addon of **Uncapped** (World of Warcraft: Forever).
 ## What it does
 
 - **All guild raids in game:** officers copy the published raids from uncapped.win into the search box, the addon passes them on. Search them by item, boss, raid or raider.
-- **Search:** who can make an item or do an enchant, the BiS list, people, bosses and loot.
+- **Search:** who can make an item or do an enchant, what it needs, if buying it is cheaper than crafting it, the BiS list, people, bosses and loot.
 - **Two looks:** Simple and Terminal. The logo switches.
 - **Copy a raid for the website:** open your raid under Past raids, press Copy for the website, and paste it on uncapped.win (Loot Log, Add a raid). It holds bosses, who was there and the loot, nothing else.
 - **Minimap button:** click to open the window, drag to move it. Hide it in Settings.
@@ -57,7 +57,7 @@ The guild addon of **Uncapped** (World of Warcraft: Forever).
 - **People you ran with** (People I ran with): the names of everyone in your dungeons. You can mark them cool or avoid and write a note, and you get a line in your own chat when you group with them again. Only on your PC, nobody else can see it.
 - **Runs:** every raid under Past raids, your own dungeons under My runs. Click one to see all of it: each boss with its loot, rolls and who has the item now, the group in class colors, damage and healing. Point at an item for its tooltip, shift-click to link it.
 - **Your numbers:** damage, healing and deaths per boss from the game's own meter. Guild raids are shared with guild members who have this addon, dungeons stay on your PC.
-- **Sharing:** your class, spec, level, gear, enchants, professions, the recipes you know, durability, raid lockouts, dungeon and raid boss kills, the weekly dungeon quest and what came out of your weekly satchels go to guild members who have this addon. In a raid it also shares trades and disenchants of items that dropped in that raid. It also shows which addon version you have.
+- **Sharing:** your class, spec, level, gear, enchants, professions, the recipes you know and what they need, durability, raid lockouts, dungeon and raid boss kills, the weekly dungeon quest and what came out of your weekly satchels go to guild members who have this addon. In a raid it also shares trades and disenchants of items that dropped in that raid. It also shows which addon version you have.
 - **Guild list** (officers only): an officer's copy writes the guild list into its own file: name, rank, level, class, when somebody was last online, professions. It is for uncapped.win. No notes and no zones, and it isn't sent in game.
 - **Soft reserves** (Next raid): the soft reserve list from uncapped.win. An officer pastes it once, everyone gets it.
 - **Flasks and food** (Next raid): who had a flask, elixirs and food on before each pull, in guild raids and practice runs. The addon looks between fights, because the game hides buffs in a fight. Officers see the raid, everyone else sees their own line. After a boss your copy also tells the raid which potions and runes you used and if your weapon had an oil or stone. It stays on the PCs in the raid, the website doesn't read it.

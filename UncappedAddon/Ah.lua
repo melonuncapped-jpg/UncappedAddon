@@ -67,7 +67,7 @@ end
 -- many items at once, only for the plan. O;=GL?;id.id = who has prices · O;=GL;id.price.days,... = the last scans
 local askedList, gaveList, askedOne = -9999, -9999, {}
 function T.askPrices(ids)
-  if alone() then return end; local now, new = GetTime(), {}; for _, id in ipairs(ids) do if now - (askedOne[id] or -9999) >= 600 then new[#new + 1] = id end end; if #new == 0 or now - askedList < 8 then return end; ids, askedList = new, now; local line = ""
+  if alone() then return end; local now, new = GetTime(), {}; for _, id in ipairs(ids) do if now - (askedOne[id] or -9999) >= (T.newest(id) and 600 or 40) then new[#new + 1] = id end end; if #new == 0 or now - askedList < 8 then return end; ids, askedList = new, now; local line = ""
   local function out() if line ~= "" then C.send("GUILD", "O;=GL?;" .. line); line = "" end end
   for _, id in ipairs(ids) do askedOne[id] = now; if #line + #tostring(id) > 225 then out() end; line = line .. (line == "" and "" or ".") .. id end; out(); C_Timer.After(12, function() C.refresh() end)
 end
@@ -111,7 +111,7 @@ end
 function T.ahHeard(who, rest)
   if nameHeard(who, rest) or T.whereHeard(who, rest) then return end
   if alone() then return end
-  local ask = rest:match("^=GL%?;([%d%.]+)$"); if ask then if GetTime() - gaveList > 60 then gaveList = GetTime(); C_Timer.After(5, function() gaveList = GetTime() end) elseif GetTime() - gaveList > 5 then return end; giveList(ask); return end
+  local ask = rest:match("^=GL%?;([%d%.]+)$"); if ask then if GetTime() - gaveList > 15 then gaveList = GetTime(); C_Timer.After(5, function() gaveList = GetTime() end) elseif GetTime() - gaveList > 5 then return end; giveList(ask); return end
   local list = rest:match("^=GL;([%d%.,]+)$"); if list then for i, p, d in list:gmatch("(%d+)%.(%d+)%.(%d*)") do i, p = tonumber(i), tonumber(p); if p > 0 then got[i] = got[i] or {}; local old = got[i][who] or {}; got[i][who] = {n = who, p = p, d = tonumber(d), lo = old.lo, hi = old.hi, up = old.up, at = GetTime()} end end; C.refresh(); return end
   local id = tonumber(rest:match("^=G%?;(%d+)$"))
   if id then local t = GetTime(); if C.db().noah or not book() or InCombatLockdown() or t - (gave[id] or -999) < 60 then return end; if t - manyAt > 60 then many, manyAt = 0, t end; if many >= 20 then return end; local x = mine(id); if not x then return end

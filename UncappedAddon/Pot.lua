@@ -103,4 +103,4 @@ function T.lowest(r, max)
   local o = {}; for _, p in ipairs(C.people(r)) do local c = p.n == C.me() and C.unpackCard(C.myCard()) or C.db().mates[p.n]; local il = c and tonumber(c.il); if il and il > 0 then o[#o + 1] = {n = p.n, il = il, c = p.c or c.c} end end
   table.sort(o, function(a, b) if a.il ~= b.il then return a.il < b.il end; return a.n < b.n end); while #o > max do table.remove(o) end; return o, #C.people(r)
 end
-function T.gold(c) c = math.floor(c or 0); local g, s = math.floor(c / 10000), math.floor(c / 100) % 100; return g >= 100 and g .. "g" or g > 0 and g .. "g" .. (s > 0 and " " .. s .. "s" or "") or s .. "s" end
+function T.gold(c) c = math.floor(c or 0); if c > 0 and c < 100 then return c .. "c" end; local g, s = math.floor(c / 10000), math.floor(c / 100) % 100; return g >= 100 and g .. "g" or g > 0 and g .. "g" .. (s > 0 and " " .. s .. "s" or "") or s .. "s" end

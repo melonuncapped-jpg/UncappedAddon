@@ -559,6 +559,24 @@ function P.ah(id)
   for _, x in ipairs(P.origin(id, n, sell, quality, isGear)) do parts[#parts + 1] = x end
   parts[#parts + 1] = {t = "list", title = "By person", right = "cheapest offer, and the most up that day", cols = {{"Who", w = 220}, {"Price", w = 140}, {"Scanned", w = 140}, {"Last 7 days", w = 258, right = true}}, rows = rows}; return parts
 end
+-- what a recipe needs, and buy or craft. The answer first, then the ingredients
+function P.mats(id)
+  local c = T.craft(id); if not c then return {{t = "note", h = 26, note = T.askingMats(id) and "Asking the guild what it needs..." or "What it needs isn't known yet. It comes when somebody who can make it opens their profession window with this version."}} end
+  local parts, rows, one = {}, {}, c.made > 1 and " for one" or ""
+  local cost = c.missing == 0 and GOLD .. T.gold(c.cost) .. "|r" or GRAY .. "-|r"; local mats = {cost, "Mats" .. one .. (c.missing > 0 and ", a price is missing" or "")}
+  if c.out then
+    local big, small = GRAY .. "Can't say yet|r", not c.price and "No price for the finished one" or "A mat has no price"
+    if c.say == "buy" then big, small = GOOD .. "Buy it|r", T.gold(c.gap) .. " cheaper than the mats" elseif c.say == "make" then big, small = ACCENT .. "Craft it|r", "Saves " .. T.gold(c.gap) elseif c.say == "same" then big, small = WHITE .. "About the same|r", "Take what's easier" end
+    parts[1] = {t = "nums", nums = {{big, small}, mats, {c.price and GOLD .. T.gold(c.price) .. "|r" or GRAY .. "-|r", "Finished, " .. (c.price and dayText(c.day) or "no price")}}}
+    local say = {}; if c.say == "buy" then say[1] = c.raw > c.price and "Have the mats already? Sell them and buy the finished one." or "Have the mats already? Then crafting is fine." elseif c.say == "make" and c.win > 0 then say[1] = "To sell it: about " .. T.gold(c.win) .. " profit each, after the auction house takes its 5%." end
+    if c.say and c.old > 2 then say[#say + 1] = WARN .. "Some prices are " .. c.old .. " days old, check the auction house first.|r" end
+    if #say > 0 then parts[2] = {t = "note", h = 26, note = table.concat(say, " ")} end
+  else parts[1] = {t = "nums", nums = {mats}} end
+  for i, x in ipairs(c.list) do local n = T.name(x.id); if not n then pcall(C_Item.RequestLoadItemDataByID, x.id) end; local from = x.shop and "from a vendor" or x.p and "auction house, " .. dayText(x.d) or T.askingList() and "asking the guild..." or "no price yet"
+    local all = x.p and GOLD .. T.gold(x.p * x.n) .. "|r" or GRAY .. "-|r"; local each = x.p and x.n > 1 and T.gold(x.p) .. " each" or ""
+    rows[i] = {name = WHITE .. x.n .. "x |r" .. item(x.id, n or "item " .. x.id), icon = T.itemIcon(x.id), sub = from, r = all, rsub = each, link = "item:" .. x.id, click = function() U.open(function() return P.ah(x.id) end) end, cells = {WHITE .. x.n .. "x |r" .. item(x.id, n or "item " .. x.id), GRAY .. from .. "|r", GRAY .. each .. "|r", all}} end
+  parts[#parts + 1] = {t = "list", title = "What it needs", right = c.made > 1 and "makes " .. c.made or nil, cols = {{"Item", w = 300}, {"From", w = 210}, {"Each", w = 124, right = true}, {"All", w = 124, right = true}}, rows = rows}; return parts
+end
 local function ahRows(t, want)
   local f, rows = T.ahFind(t, 8), {}; local l = {all = f.all or 0}; for i, x in ipairs(f) do l[i] = x end
   if want then local x = T.ahFind(want, 1)[1]; if x and x.n == want then for i = #l, 1, -1 do if l[i].id == x.id then table.remove(l, i); l.all = l.all - 1 end end; table.insert(l, 1, x); l.all = l.all + 1; while #l > 8 do table.remove(l) end end end      -- the item the page is about comes first
@@ -571,7 +589,7 @@ local function searchFor(t)
   -- the price comes right under who can make it
   if top then
     local people = crafterRows(top.id, top.m.p); local on = 0; for _, r in ipairs(people) do if r.dot then on = on + 1 end end
-    parts[1] = {t = "hero", title = top.n, icon = T.recipeIcon(top.id), sub = #people .. (#people == 1 and " person" or " people") .. " can do this. " .. (on == 0 and "Nobody is" or on == 1 and "1 is" or on .. " are") .. " online."}; parts[2] = {t = "list", cols = MCOLS, rows = people}; if ah then parts[3] = ah end; local maybe = P.silent(4, top.m.p); if maybe then parts[#parts + 1] = maybe end
+    parts[1] = {t = "hero", title = top.n, icon = T.recipeIcon(top.id), sub = #people .. (#people == 1 and " person" or " people") .. " can do this. " .. (on == 0 and "Nobody is" or on == 1 and "1 is" or on .. " are") .. " online."}; for _, x in ipairs(P.mats(top.id)) do parts[#parts + 1] = x end; parts[#parts + 1] = {t = "list", title = "Who can make it", cols = MCOLS, rows = people}; if ah then parts[#parts + 1] = ah end; local maybe = P.silent(4, top.m.p); if maybe then parts[#parts + 1] = maybe end
     local also = {}; local miss = T.without(top.id, top.m.p); if #miss > 0 then also[1] = {name = "Still need the recipe", sub = T.LETTER[top.m.p], r = WHITE .. #miss .. (#miss == 1 and " person|r" or " people|r"), tip = miss, plain = true, cells = {WHITE .. "Still need the recipe|r", GRAY .. T.LETTER[top.m.p] .. "|r", WHITE .. table.concat(miss, ", ", 1, math.min(3, #miss)) .. (#miss > 3 and " +" .. #miss - 3 or "") .. "|r"}} end
     for i = 2, math.min(#rec, 9) do local r = rec[i]; also[#also + 1] = {name = r.n, icon = T.recipeIcon(r.id), r = GRAY .. #r.m .. (#r.m == 1 and " person|r" or " people|r"), click = function() U.ask(r.n) end, cells = {WHITE .. r.n .. "|r", GRAY .. T.LETTER[r.m.p] .. "|r", GRAY .. #r.m .. (#r.m == 1 and " person|r" or " people|r")}} end
     if #also > 0 then parts[#parts + 1] = {t = "list", title = #rec > 1 and "Also found" or "Recipe", right = #rec > 9 and #rec - 9 .. " more, type a bit more" or nil, rows = also} end
@@ -977,7 +995,7 @@ function P.silent(few, letter)
 end
 local ABOUT = {
   {"Everybody in the guild with the addon sees",
-    {"Your character", "class, spec, level, item level (now and your best), gear, enchants, durability, professions, the recipes you know, raid lockouts, how often you killed each boss, and which addon version you have"},
+    {"Your character", "class, spec, level, item level (now and your best), gear, enchants, durability, professions, the recipes you know and what they need, raid lockouts, how often you killed each boss, and which addon version you have"},
     {"Your weekly", "the weekly dungeon quest, which of its dungeons you did, and what came out of your weekly box. Turn the box off and you don't see the others' either"},
     {"Our raids", "bosses, who was there, who got which drop, trades and disenchants of raid drops, damage, healing and deaths. While a raid is running: bosses down and wipes"},
     {"Auction prices", "your last Auctionator price, how many were up and the last 7 days, for one item at a time when somebody asks. Turn it off and you only see your own"},
@@ -985,7 +1003,7 @@ local ABOUT = {
     {"Guild bank deposits", "from the game's own bank log, read when an officer opens the guild bank"},
     {"Pointless numbers", "from your Statistics page, plus steps, jumps and emotes counted here. You can stop sharing on that page"},
     {"If you fill it in", "who your raider is, when you play an alt. It never fills itself in"},
-    {"When you search", "the item goes to the guild's copies, to ask for its price or where it drops. They don't see why you ask"}},
+    {"When you search", "the item goes to the guild's copies, to ask for its price, where it drops or what a recipe needs. They don't see why you ask"}},
   {"Only officers and raid leaders see (the Command center)",
     {"What they see about you", "you see the same page: Overview, My raid check. Nobody but you and officers can open it"},
     {"Everybody added up", "most of the raid numbers are in our public Warcraft Logs too, one raid at a time. Officers see them added up over many raids, for everybody, next to flasks, attendance and loot. The logs alone don't show it like that"},

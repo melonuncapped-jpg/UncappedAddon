@@ -130,7 +130,7 @@ function T.readRecipes()
   -- the list can be late: look again a few times while the window is open
   if #ids == 0 and (T.tries or 0) < 5 then T.tries = (T.tries or 0) + 1; C_Timer.After(2, function() pcall(T.readRecipes) end) elseif #ids > 0 then T.tries = 0 end
   if p and rank == 0 then for _, j in ipairs(T.jobsOf(C.me())) do if j[1] == LETTER[p] then rank = j[2] or 0 end end end
-  keepRecipes(p, rank, ids); C.refresh()
+  if T.learnMats and how == "new" then pcall(T.learnMats, ids) end; keepRecipes(p, rank, ids); C.refresh()
 end
 -- your crafting cooldowns, this character only
 function T.cooldowns()
