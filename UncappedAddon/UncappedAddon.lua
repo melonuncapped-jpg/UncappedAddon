@@ -1,16 +1,17 @@
--- Uncapped Addon 0.38.2 (test version)
+-- Uncapped Addon 0.39.0 (test version)
 -- The guild addon of <Uncapped>. Works by itself, there is nothing to press.
 -- * In a raid it writes down bosses, pulls, who was there, drops, and who the loot was handed to. Dungeons are saved the same way, but only on this PC: they are never shared or sent.
 -- * Damage, healing and deaths per boss come from the game's own meter. Guild raids are shared with the guild (Nums.lua), dungeons stay on this PC.
 -- * It shares your card (class, level, gear, enchants, professions, raid lockouts, dungeon and raid boss kills, the weekly dungeon quest) with guild members who have this addon.
 -- * In a raid it looks between fights who has a flask, elixirs and food. Officers see everybody, others see themselves. It stays on this PC.
+-- * Parses of our guild raids come from Warcraft Logs, pasted by a raider. You see your own, and the orange and pink ones of everybody.
 -- * Practice run: a dungeon with a practice list from uncapped.win and only guild members in the group. It is recorded like a raid, and officers can open rolls.
 -- * It shares which recipes you know (read when you open a profession window), so the guild can search who makes what. Crafting cooldowns stay on this PC.
 -- * It never reads whispers or gold, never saves chat, and never clicks, trades or writes in chat for you. It rolls only when you press the Roll button.
 -- Always on for every character in <Uncapped>, unless it is turned off in the Me tab. Outside <Uncapped> the addon is closed.
 -- /uncapped = open the window. The new window is in Window.lua, recipes and the BiS list are in Book.lua. /uncapped old = the window from 0.15
 
-local ADDON, VERSION, PREFIX, GUILD = "UncappedAddon", "0.38.2", "UNCAPPED3", "Uncapped"
+local ADDON, VERSION, PREFIX, GUILD = "UncappedAddon", "0.39.0", "UNCAPPED3", "Uncapped"
 local db, whoami
 local _, T = ...; T = T or {}   -- shared with Book.lua and Window.lua: practice runs, rolls, kill counters, weekly quest. T.on() = we are in a practice run right now
 local say = function(t) print("|cffd7b8ff[Uncapped Addon]|r " .. t) end
@@ -501,6 +502,8 @@ end
 function T.turnedIn(id) if not isSecret(id) and db.weekids[id] then db.week[whoami] = T.reset() or now() + 86400 end end
 local function weekText(c) if not c or not c.w or (c.wu and tonumber(c.wu) and tonumber(c.wu) <= now()) then return end; return c.w end
 local ENCHANT = {5, 8, 9, 10, 15, 16}        -- chest, feet, wrist, hands, back, weapon
+-- which of them have no enchant, from the gear on somebody's card
+function T.bare(c) local NAME, on, o = {[5] = "Chest", [8] = "Boots", [9] = "Bracers", [10] = "Gloves", [15] = "Cloak", [16] = "Weapon"}, {}, {}; for s, _, e in (c and c.ge or ""):gmatch("(%d+):(%d+):?(%d*)") do on[tonumber(s)] = e == "" and "" or e end; for _, s in ipairs(ENCHANT) do if on[s] and (on[s] == "" or on[s] == "0") then o[#o + 1] = NAME[s] end end; return o end
 -- AUTO = true: everybody hears about a new version as soon as somebody has it.
 -- false: it stays quiet until an officer sends it out in the settings. Until then the card says the last version that went out (v), and the real one in tv.
 local AUTO = true
@@ -574,7 +577,7 @@ function T.paste(text)
   local out = {}; text = text:gsub("[\r\n`]", "")
   for part in (text .. "@@@"):gmatch("(.-)@@@") do
     local ok, m
-    if part:find("UNW1@", 1, true) then ok, m = pcall(T.pasteSite, part) elseif part:find("UNB1~", 1, true) then ok, m = pcall(T.pasteBis, part) elseif part:find("UNN1~", 1, true) then ok, m = pcall(T.pasteNext, part) elseif part:find("UNC1~", 1, true) then ok, m = pcall(T.pasteList, part) end
+    if part:find("UNW1@", 1, true) then ok, m = pcall(T.pasteSite, part) elseif part:find("UNB1~", 1, true) then ok, m = pcall(T.pasteBis, part) elseif part:find("UNN1~", 1, true) then ok, m = pcall(T.pasteNext, part) elseif part:find("UNP1~", 1, true) then ok, m = pcall(T.pasteParse, part) elseif part:find("UNC1~", 1, true) then ok, m = pcall(T.pasteList, part) end
     if ok ~= nil then m = ok and m or "that didn't work: " .. clean(m); if m and not (m:find("^You already") and #out > 0) then out[#out + 1] = m end end
   end
   return #out > 0 and table.concat(out, " ") or "That is not a text from uncapped.win."
@@ -641,7 +644,7 @@ local function onMessage(text, channel, sender)
   if kind == "Y" or kind == "Z" or kind == "X" then return onRaid(kind, who, rest) end
   if kind == "S" or kind == "Q" or kind == "L" then return onList(kind, who, rest) end
   if kind == "V" then return T.heard(who, rest) end
-  if kind == "O" then if rest:sub(1, 3) == "=B;" then return T.news(who, rest:sub(4)) end; if rest:sub(1, 3) == "=D;" then return T.dropHeard(who, rest:sub(4)) end; if rest:sub(1, 3) == "=L;" then return T.lootFirst(who, rest:sub(4)) end; if rest == "=Q" then return T.progressAgain() end; if rest:sub(1, 2) == "=U" and T.numsHeard then return T.numsHeard(who, rest) end; if rest:sub(1, 2) == "=F" and T.funHeard then return T.funHeard(who, rest) end; if rest:sub(1, 2) == "=T" and T.bankHeard then return T.bankHeard(who, rest) end; if rest:sub(1, 2) == "=G" and T.ahHeard then return T.ahHeard(who, rest) end; if (rest:sub(1, 3) == "=E;" or rest:sub(1, 3) == "=V;" or rest:sub(1, 2) == "=H") and T.deHeard then return T.deHeard(who, rest) end; if rest:sub(1, 3) == "=K;" then return T.killsHeard(who, rest) end; if rest:sub(1, 2) == "=R" then return T.awayHeard(who, rest) end; if rest:sub(1, 1) == "=" then return T.onNext(who, rest) end; return T.batchHeard(who, rest) end
+  if kind == "O" then if rest:sub(1, 3) == "=B;" then return T.news(who, rest:sub(4)) end; if rest:sub(1, 3) == "=D;" then return T.dropHeard(who, rest:sub(4)) end; if rest:sub(1, 3) == "=L;" then return T.lootFirst(who, rest:sub(4)) end; if rest == "=Q" then return T.progressAgain() end; if rest:sub(1, 2) == "=Y" and T.parseHeard then return T.parseHeard(who, rest) end; if rest:sub(1, 2) == "=U" and T.numsHeard then return T.numsHeard(who, rest) end; if rest:sub(1, 2) == "=F" and T.funHeard then return T.funHeard(who, rest) end; if rest:sub(1, 2) == "=T" and T.bankHeard then return T.bankHeard(who, rest) end; if rest:sub(1, 2) == "=G" and T.ahHeard then return T.ahHeard(who, rest) end; if (rest:sub(1, 3) == "=E;" or rest:sub(1, 3) == "=V;" or rest:sub(1, 2) == "=H") and T.deHeard then return T.deHeard(who, rest) end; if rest:sub(1, 3) == "=K;" then return T.killsHeard(who, rest) end; if rest:sub(1, 2) == "=R" then return T.awayHeard(who, rest) end; if rest:sub(1, 1) == "=" then return T.onNext(who, rest) end; return T.batchHeard(who, rest) end
   if kind == "F" then return T.passHeard(who, rest) end
   if kind == "B" then return T.news(who, rest) end
   if kind == "E" then return T.heardUse(who, rest) end
@@ -751,6 +754,7 @@ local offered, wanted, parts4, handing = {}, {}, {}, false          -- offered[k
 local function ownRaid(key) for _, d in ipairs(db.raids) do if d ~= rec and d.lockout and (d.guild or 0) >= 5 and raidKey(d.raid) .. d.lockout == key then return d, raidSize(d) end end end
 local function bestCopy(key) local d, n = ownRaid(key); local s = db.shared[key]; if d and (not s or n >= s.n) then return n, function() return packRaid(d) end, whoami end; if s then return s.n, function() return s.text end, s.from end end
 function offerRaids(min, max)
+  if T.offerParse then T.offerParse(min, max) end
   if T.offerNums then T.offerNums(min, max + 30, helloAt > GetTime() - 1) end
   local keys = {}; for _, d in ipairs(db.raids) do if d.lockout then keys[raidKey(d.raid) .. d.lockout] = true end end; for k in pairs(db.shared) do keys[k] = true end
   for key in pairs(keys) do C_Timer.After(math.random(min, max), function() local n, _, from = bestCopy(key); local o = offered[key]; if n and not (o and o[1] >= n and GetTime() - o[2] < 600 and o[2] > helloAt) then offered[key] = {n, GetTime()}; send("GUILD", "Y;" .. key .. ";" .. n .. ";" .. from) end end) end
@@ -1814,7 +1818,7 @@ function T.mini()
     b:SetScript("OnDragStop", function() b:SetScript("OnUpdate", nil) end)
     b:SetScript("OnEnter", function() GameTooltip:SetOwner(b, "ANCHOR_LEFT"); GameTooltip:ClearLines(); GameTooltip:AddLine(ACCENT .. "Uncapped|r  " .. GRAY .. VERSION .. "|r")
       GameTooltip:AddLine(rec and GOOD .. "Recording this run|r" or active() and WHITE .. "On|r" or GRAY .. (db.off[whoami] and "Off for this character|r" or "Starting|r")); if newer then GameTooltip:AddLine(WARN .. "Version " .. newer .. " is out|r") end
-      for _, x in ipairs(T.cooldowns and T.cooldowns() or {}) do if x.ready then GameTooltip:AddLine(GOOD .. x.name .. " is ready|r") end end
+      for _, x in ipairs(T.cooldowns and T.cooldowns() or {}) do if x.ready then GameTooltip:AddLine(GOOD .. x.name .. " is ready|r" .. (x.other and GRAY .. "  " .. x.who .. "|r" or "")) end end
       GameTooltip:AddLine(GRAY .. "Click to open, drag to move|r"); GameTooltip:Show() end)
     b:SetScript("OnLeave", function() GameTooltip:Hide() end)
   end

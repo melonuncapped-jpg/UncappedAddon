@@ -134,8 +134,9 @@ function T.readRecipes()
 end
 -- your crafting cooldowns, this character only
 function T.cooldowns()
-  local o = {}; for id, at in pairs((C.db() and C.db().cd or {})[C.me() or ""] or {}) do local n = T.recipeName(id); if n then o[#o + 1] = {name = n, id = id, ready = at <= now(), left = at - now()} end end
-  table.sort(o, function(a, b) if a.left ~= b.left then return a.left < b.left end; return a.name < b.name end); return o
+  -- of all your characters on this PC, this one first when two are ready at the same time
+  local o, me = {}, C.me() or ""; for who, l in pairs(C.db() and C.db().cd or {}) do for id, at in pairs(l) do local n = T.recipeName(id); if n then o[#o + 1] = {name = n, id = id, who = who, ready = at <= now(), left = math.max(0, at - now()), other = who ~= me} end end end
+  table.sort(o, function(a, b) if a.left ~= b.left then return a.left < b.left end; if a.other ~= b.other then return not a.other end; if a.name ~= b.name then return a.name < b.name end; return a.who < b.who end); return o
 end
 function T.wait(s) s = math.max(0, s); local d, h, m = math.floor(s / 86400), math.floor(s / 3600) % 24, math.floor(s / 60) % 60; return d > 0 and d .. "d " .. h .. "h" or h > 0 and h .. "h " .. m .. "m" or m .. "m" end
 
@@ -192,7 +193,7 @@ function T.entry(id)
 end
 -- what a drop is for me: b = BiS, s = Strong, g = side grade, nil. And if I have it already
 function T.forMe(id) local _, full = T.specOf(C.me()); local x = T.entry(id); local t = x and full and x.s[full] or nil; return t ~= "p" and t or nil, T.have and (T.have(id) or t and x.piece and T.have(x.piece[full])) or nil end
-function T.countBis(ids) local n, own, strong = 0, 0, 0; for _, id in ipairs(ids) do local t, have = T.forMe(id); if t == "b" then n = n + 1; if have then own = own + 1 end elseif t == "s" and not have then strong = strong + 1 end end; return n, own, strong end
+function T.countBis(ids) local n, own, strong, side = 0, 0, 0, 0; for _, id in ipairs(ids) do local t, have = T.forMe(id); if t == "b" then n = n + 1; if have then own = own + 1 end elseif t == "s" and not have then strong = strong + 1 elseif t == "g" and not have then side = side + 1 end end; return n, own, strong, side end
 T.TIER = TIER
 -- "BiS: Disc Priest, ..." for one item. mine = is it on the list of your own spec
 function T.bisLine(id)

@@ -69,16 +69,17 @@ function T.numsHeard(who, rest)
 end
 ---------------------------------------------------------------- pumpers: only ever the top, never the bottom
 function T.pumpers()
-  local db, all, best, last = C.db(), {}, {d = {}, h = {}}, nil; local g = T.roster(); local from = C.now() - DAYS
+  local tank = {}; local function isTank(p) if p.r == "TANK" then return true end; if tank[p.n] == nil then local _, full = T.specOf(p.n); tank[p.n] = full and (full:find("Protection") or full:find("Tank")) and true or false end; return tank[p.n] end
+  local db, all, best, last = C.db(), {}, {d = {}, h = {}, t = {}}, nil; local g = T.roster(); local from = C.now() - DAYS
   for _, r in ipairs(db.raids) do if not r.practice and (r.guild or 0) >= 5 then all[#all + 1] = r end end
   for _, l in ipairs({db.site, db.shared}) do for _, x in pairs(l) do local ok, r = pcall(C.unpackRaid, x); if ok and r then all[#all + 1] = r end end end
   for _, r in ipairs(all) do if r.start > from then T.addNums(r); local sum, len = {}, 0
     for _, b in ipairs(r.bosses) do if b.ok and b.dm and (b.len or 0) >= 20 then len = len + b.len
       for _, p in ipairs(b.here or {}) do local x = p.n and g[p.n] and b.dm[p.n]; if x then local s = sum[p.n] or {n = p.n, d = 0, h = 0}; sum[p.n] = s
-        for _, k in ipairs({"d", "h"}) do local v = (x[k] or 0) / b.len; s[k] = s[k] + (x[k] or 0); if v > 0 and (not best[k][p.n] or v > best[k][p.n].v) then best[k][p.n] = {n = p.n, c = p.c, v = v, boss = b.name, at = b.t, r = r} end end end end end end
+        for _, k in ipairs({"d", "h"}) do local v = (x[k] or 0) / b.len; s[k] = s[k] + (x[k] or 0); if v > 0 and (not best[k][p.n] or v > best[k][p.n].v) then best[k][p.n] = {n = p.n, c = p.c, v = v, boss = b.name, at = b.t, r = r} end; if k == "d" and v > 0 and isTank(p) and (not best.t[p.n] or v > best.t[p.n].v) then best.t[p.n] = {n = p.n, c = p.c, v = v, boss = b.name, at = b.t, r = r} end end end end end end
     if len > 0 and (not last or r.start > last.r.start) then last = {r = r, sum = sum, len = len} end end end
   local function top(t) local o = {}; for _, x in pairs(t) do o[#o + 1] = x end; table.sort(o, function(a, b) if a.v ~= b.v then return a.v > b.v end; return a.n < b.n end); for i = #o, 1, -1 do if i > 3 or o[i].v < o[1].v / 5 then o[i] = nil end end; return o end
-  local o = {d = top(best.d), h = top(best.h)}
+  local o = {d = top(best.d), h = top(best.h), t = top(best.t)}
   if last then o.last = last.r; for _, k in ipairs({"d", "h"}) do local t = {}; for n, s in pairs(last.sum) do if s[k] > 0 then t[n] = {n = n, v = s[k] / last.len, r = last.r} end end; o["l" .. k] = top(t) end end
   return o
 end

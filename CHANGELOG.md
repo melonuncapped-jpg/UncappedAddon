@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.39.0 (test version), Dec 29, 2026
+- Parses from Warcraft Logs, only our guild raids: your own in Overview, and a hall of fame with the orange and pink ones in Pumpers. New ones come in with a code, pasted in the search box.
+- Pumpers: a list for tanks.
+- Bosses and loot: side grades have a marker too, a moon.
+- Overview: cooldowns of all your characters on this PC.
+- Overview: says which enchants are missing.
+
 ## 0.38.2 (test version), Dec 29, 2026
 - Who's in: pointing at a person shows Hyjal and Barrow too, not only Onyxia: this week's bosses, and kills in our guild raids.
 - Who's in, Saved: people without the addon show up too, when they were in a guild raid this week. A question mark means nobody knows.
