@@ -1,8 +1,8 @@
--- Uncapped Addon 0.42.0 (test version)
+-- Uncapped Addon 0.43.0 (test version)
 -- The guild addon of <Uncapped>. Works by itself, there is nothing to press.
 -- * In a raid it writes down bosses, pulls, who was there, drops, and who the loot was handed to. Dungeons are saved the same way, but only on this PC: they are never shared or sent.
 -- * Damage, healing and deaths per boss come from the game's own meter. Guild raids are shared with the guild (Nums.lua), dungeons stay on this PC.
--- * It shares your card (class, level, gear, enchants, professions, raid lockouts, dungeon and raid boss kills, the weekly dungeon quest) with guild members who have this addon.
+-- * It shares your card (class, level, gear, enchants, professions, raid lockouts, dungeon and raid boss kills, the weekly dungeon quest and what came out of your weekly satchels) with guild members who have this addon.
 -- * In a raid it looks between fights who has a flask, elixirs and food. Officers see everybody, others see themselves. It stays on this PC.
 -- * Parses of our guild raids come from Warcraft Logs, pasted by a raider. You see your own, and the orange and pink ones of everybody.
 -- * Practice run: a dungeon with a practice list from uncapped.win and only guild members in the group. It is recorded like a raid, and officers can open rolls.
@@ -11,7 +11,7 @@
 -- Always on for every character in <Uncapped>, unless it is turned off in the Me tab. Outside <Uncapped> the addon is closed.
 -- /uncapped = open the window. The new window is in Window.lua, recipes and the BiS list are in Book.lua. /uncapped old = the window from 0.15
 
-local ADDON, VERSION, PREFIX, GUILD = "UncappedAddon", "0.42.0", "UNCAPPED3", "Uncapped"
+local ADDON, VERSION, PREFIX, GUILD = "UncappedAddon", "0.43.0", "UNCAPPED3", "Uncapped"
 local db, whoami
 local _, T = ...; T = T or {}   -- shared with Book.lua and Window.lua: practice runs, rolls, kill counters, weekly quest. T.on() = we are in a practice run right now
 local say = function(t) print("|cffd7b8ff[Uncapped Addon]|r " .. t) end
@@ -380,6 +380,7 @@ local function chatLoot(text)
     local a, b = text:match(l[1]); if a then if l[2] then return a, whoami end; return b, a end
   end
 end
+T.chatLoot = chatLoot
 local drops = {}
 local usedList
 local record = {}
@@ -525,7 +526,7 @@ local function myCard()
   add("ge", function() local o = {}; for slot = 1, 18 do local link = GetInventoryItemLink("player", slot); if link then local id, ench = link:match("item:(%d+):(%d*)"); if id then o[#o + 1] = slot .. ":" .. id .. (ench ~= "" and ":" .. ench or "") end end end; return #o > 0 and table.concat(o, ",") or nil end)
   add("ib", function() local il = select(2, GetAverageItemLevel()); if isSecret(il) or not il then return end; db.best[whoami] = math.max(db.best[whoami] or 0, math.floor(il * 10 + 0.5) / 10); return db.best[whoami] end)
   add("mn", function() return db.alt and db.alt[whoami] end)
-  add("w", T.weekly); add("wu", T.reset); for _, k in ipairs({"wq", "wt", "wh"}) do add(k, function() return T.wkCard(k) end) end
+  add("w", T.weekly); add("wu", T.reset); for _, k in ipairs({"wq", "wt", "wh"}) do add(k, function() return T.wkCard(k) end) end; for _, k in ipairs({"bc", "bh", "bw"}) do add(k, function() return T.boxCard(k) end) end
   add("k", function() local o, size = {}, 0; for _, x in ipairs(T.kills()) do local t = x[1] .. ":" .. x[3]; size = size + #t + 1; if size > 800 then break end; o[#o + 1] = t end; return #o > 0 and table.concat(o, ",") or nil end)
   return table.concat(card, ";")
 end
@@ -1730,7 +1731,7 @@ function BUILD.me()
   local jobs = {}; for j, r in (c.j or ""):gmatch("([^:,]+):(%d+)") do jobs[#jobs + 1] = jobIcon(j, r) end; add("Professions", table.concat(jobs, "   "))
   add("Weekly dungeon quest", weekText(c) == "done" and GOOD .. "done|r" or WHITE .. (weekText(c) or "not picked up") .. "|r")
   local top3 = {}; for i, x in ipairs(T.kills()) do if i <= 4 then top3[i] = GOLD .. x[3] .. "|r " .. WHITE .. x[2]:gsub(" [kK]ills?", "") .. "|r" end end; add("Most killed bosses", #top3 > 0 and table.concat(top3, GRAY .. ", |r") or GRAY .. "none yet|r")
-  add("", ""); add("The guild gets", WHITE .. "class, spec, level, gear, enchants, professions, recipes, durability, lockouts, boss kills, weekly quest, raid kills with the drops, finished guild raids with damage, healing and deaths|r"); add("Your raid gets", WHITE .. "potions and runes you used on a boss, and if your weapon had an oil or stone|r"); add("Saved on this PC", WHITE .. "runs: bosses, pulls, loot, rolls, the group, damage and healing, flasks and food before a pull|r"); add("Only on this PC", WHITE .. "dungeons, with their damage and healing, and cooldowns. They are never sent|r"); add("Never", WHITE .. "whispers, gold, chat|r")
+  add("", ""); add("The guild gets", WHITE .. "class, spec, level, gear, enchants, professions, recipes, durability, lockouts, boss kills, weekly quest and weekly box, raid kills with the drops, finished guild raids with damage, healing and deaths|r"); add("Your raid gets", WHITE .. "potions and runes you used on a boss, and if your weapon had an oil or stone|r"); add("Saved on this PC", WHITE .. "runs: bosses, pulls, loot, rolls, the group, damage and healing, flasks and food before a pull|r"); add("Only on this PC", WHITE .. "dungeons, with their damage and healing, and cooldowns. They are never sent|r"); add("Never", WHITE .. "whispers, gold, chat|r")
   if newer then add("Update", WARN .. "version " .. newer .. " is out|r" .. GRAY .. "   " .. URL .. "|r") end
   return out
 end

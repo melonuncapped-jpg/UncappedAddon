@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.43.0 (test version), Dec 29, 2026
+- Who's in: a column with the blue swirl shows where everybody is with the weekly dungeon quest, and a Weekly button lists who has it, who doesn't and who is done.
+- Weekly box: Overview shows what came out of your last five Undermine Satchels and your score. Point at one to see who got what this week, click for the scoreboard. The addon writes it down by itself while you open the box, starting with this version.
+
 ## 0.42.0 (test version), Dec 29, 2026
 - Weekly dungeon quest: Overview shows this week's three dungeons and what you still need. One guild member with the addon and the quest is enough, then everybody sees them.
 - Click it to see who in the guild has it and which dungeons they still need.

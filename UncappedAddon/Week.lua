@@ -118,6 +118,17 @@ function T.wkRemind()
   local o = {}; for i, p in ipairs(places(wk)) do o[i] = p[1] end; local text = #o > 0 and table.concat(o, ", ") or "Three dungeon bosses"
   C.say(GOLD .. "Weekly dungeon quest: " .. wk.name .. ".|r " .. text .. ". You don't have it yet: " .. GIVER .. "."); T.addToast({title = GOLD .. "This week: " .. wk.name .. "|r", text = GRAY .. text .. "\nYou don't have it yet: " .. GIVER .. "|r", lines = 3, time = 12, click = T.wkOpen})
 end
+-- the blue swirl. The game's own picture when this client has it, else ours
+local swirl
+function T.wkIcon(size)
+  if not swirl then swirl = "file"; for _, a in ipairs({"quest-recurring-available", "Recurringavailablequesticon", "UI-QuestPoiRecurring-QuestBang"}) do local ok, i = pcall(function() return C_Texture.GetAtlasInfo(a) end); if ok and i then swirl = a; break end end end
+  size = size or 14; return swirl == "file" and "|TInterface\\AddOns\\" .. C.ADDON .. "\\week.tga:" .. size .. ":" .. size .. ":0:0|t" or "|A:" .. swirl .. ":" .. size .. ":" .. size .. "|a"
+end
+-- where somebody stands this week: "done", "has" + "1/3", "no", or nil when this copy can't know (no addon, or not seen since the reset)
+function T.wkOf(n, c, level)
+  if n == C.me() then local v = T.weekly(); if v == "done" then return v end; if v then return "has", v end; return UnitLevel("player") >= 60 and "no" or nil end
+  if not c or not valid(c) then return end; if c.w == "done" then return "done" end; if c.w then return "has", c.w, c.wh end; if (level or 0) > 0 and level < 60 or (tonumber(c.l) or 60) < 60 then return end; return "no"
+end
 -- guild members who have it this week, with what they still need
 function T.wkGuild()
   local wk, mine = T.wkNow(); local o = {}; if not wk then return o end
