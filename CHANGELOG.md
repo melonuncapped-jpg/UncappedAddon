@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.44.1 (test version), Dec 29, 2026
+- Command center: the win limit counts BiS, Strong and Side grade, and the round robin looks at the highest spot that is there.
+
 ## 0.44.0 (test version), Dec 29, 2026
 - My raid loot in Overview: what you won in our guild raids and what happened to it. We track where raid loot and raid materials go, openly, to keep it fair for everyone. Only items from our own guild raids, never what you win in a pug. Officers and raid leaders see everyone's list, everybody else only their own.
 - Officers and raid leaders: a Command center at the bottom of the menu with loot, win limits, round robin, audit, attendance, performance, parses and disenchants. The rest of the menu is the same for everybody now.

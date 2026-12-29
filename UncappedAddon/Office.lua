@@ -5,7 +5,9 @@
 local _, T = ...
 local C = T.core
 local now, isSecret = C.now, C.isSecret
-local OPEN = 1                               -- BiS wins without a reserve per raid, then the others go first (loot rules, revision 4)
+-- Loot rules agreed Dec 29: every win without a reserve counts the same, BiS, Strong or Side grade (tier tokens too). One per raid, then the others in the same spot go first.
+-- Spots: BiS, Strong, off-spec, Side grade (main spec only), Trial, disenchant. On nobody's list = straight to disenchant. The addon doesn't know off-specs, it only says so
+local OPEN = 1
 local function idOf(l) return tonumber(tostring(l.i):match("item:(%d+)")) end
 local function srMax(raid) return C.raidKey(raid) == "o" and 1 or 2 end
 ---------------------------------------------------------------- the guild's raids, every raid ID once
@@ -54,19 +56,20 @@ function T.stateOf(n, w)
   if n == C.me() and T.have then local h = T.have(w.x.id); if h then return h == "worn" and "wears it" or "in your " .. h, "good" end end; return "won"
 end
 ---------------------------------------------------------------- the limits of one raid, and whose turn it is
--- everybody who was there: {n, sr = wins on a reserve, open = BiS wins without one}
+-- everybody who was there: {n, sr = wins on a reserve, open = wins without one}
 function T.wins(g)
   local by, o = {}, {}; for _, p in ipairs(C.people(g.loot)) do by[p.n] = {n = p.n, c = p.c, sr = 0, open = 0, all = 0}; o[#o + 1] = by[p.n] end
-  for _, x in ipairs(T.lootRows(g)) do local p = not x.mat and not x.de and x.now and by[x.now]; if p then p.all = p.all + 1; if x.sr then p.sr = p.sr + 1 elseif x.tier == "b" then p.open = p.open + 1 end end end
+  for _, x in ipairs(T.lootRows(g)) do local p = not x.mat and not x.de and x.now and by[x.now]; if p then p.all = p.all + 1; if x.sr then p.sr = p.sr + 1 elseif x.tier then p.open = p.open + 1 end end end
   for _, p in ipairs(o) do p.srMax = srMax(g.raid); p.full = p.open >= OPEN; p.near = p.sr >= p.srMax or p.srMax > 1 and p.sr == p.srMax - 1 end
   table.sort(o, function(a, b) local x, y = a.open * 10 + a.sr, b.open * 10 + b.sr; if x ~= y then return x > y end; return a.n < b.n end); return o, by
 end
--- the smart list: everybody there who has it as BiS and doesn't have it yet. The ones with the fewest open BiS wins go first.
+-- the smart list: the highest spot that is there (BiS, else Strong, else Side grade), only people who don't have it yet. In that spot the ones with the fewest open wins go first.
 -- All of them have the same number = it is open for all of them again, however many that is
 function T.turn(g, id)
-  local _, by = T.wins(g); local x = T.entry(id); local all, least = {}, nil; if not x then return {}, {}, 0 end
-  for n, p in pairs(by) do if T.tierFor(n, id) == "b" then local _, full = T.specOf(n); if not wears(n, id) and not (x.piece and wears(n, x.piece[full])) then local got = false; for _, w in ipairs(T.wonBy(n)) do got = got or w.x.id == id and not w.x.de end; if not got then all[#all + 1] = p; least = math.min(least or 99, p.open) end end end end
-  table.sort(all, function(a, b) return a.n < b.n end); local go, wait = {}, {}; for _, p in ipairs(all) do if p.open == least then go[#go + 1] = p else wait[#wait + 1] = p end end; return go, wait, least or 0
+  local _, by = T.wins(g); local x = T.entry(id); local all, least = {}, nil; if not x then return {}, {}, 0 end; local spot = {b = {}, s = {}, g = {}}
+  for n, p in pairs(by) do local t = T.tierFor(n, id); if spot[t] then local _, full = T.specOf(n); if not wears(n, id) and not (x.piece and wears(n, x.piece[full])) then local got = false; for _, w in ipairs(T.wonBy(n)) do got = got or w.x.id == id and not w.x.de end; if not got then table.insert(spot[t], p) end end end end
+  local tier = #spot.b > 0 and "b" or #spot.s > 0 and "s" or "g"; all = spot[tier]; for _, p in ipairs(all) do least = math.min(least or 99, p.open) end
+  table.sort(all, function(a, b) return a.n < b.n end); local go, wait = {}, {}; for _, p in ipairs(all) do if p.open == least then go[#go + 1] = p else wait[#wait + 1] = p end end; return go, wait, least or 0, tier
 end
 ---------------------------------------------------------------- one raid in numbers: crystals and other materials, BoEs, greens and blues
 function T.tally(g)
