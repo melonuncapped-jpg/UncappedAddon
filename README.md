@@ -50,7 +50,7 @@ The guild addon of **Uncapped** (World of Warcraft: Forever).
   Your file also keeps /roll results, greens and blues, and the loot method. Those are not shared in game.
 - **Dungeons** (My runs): saves the same: bosses, loot, rolls and who was in the group. This stays on your PC. It is never shared in game, and the website doesn't read it (only practice runs, and those are guild groups).
 - **Do I have it?** The addon looks in your gear, bags and bank for items on the BiS list, and tells you on the item and in your BiS list. Apart from raid loot (next point) none of this is shared: not with the guild, not with officers, not with the website. For the bank it remembers the rare and better items from your last visit, on your PC.
-- **Command center** (officers and raid leaders only): loot and win limits, where raid loot went afterwards, attendance of the last 10 weeks, who is often at the bottom in damage, healing or parses, who dies a lot, who often has no flask, and the disenchants. It needs several raids, one bad night never shows. All of it is put together from the things on this page.
+- **Command center** (officers and raid leaders only): most of the raid numbers are in our public Warcraft Logs too, one raid at a time. Officers see them added up over many raids, for everybody, next to flasks, attendance and loot. The logs alone don't show it like that. In there: loot and win limits, where raid loot went afterwards, attendance of the last 10 weeks, who is often at the bottom in damage, healing or parses, who dies a lot, who often has no flask, and the disenchants. It needs several raids, one bad night never shows. All of it is put together from the things on this page.
 - **Raid loot:** we track where raid loot and raid materials go, openly, to keep it fair for everyone: who won it, and if it was traded, sold to a vendor or disenchanted later. Only items that dropped in our own guild raids, nothing you win in a pug and nothing else from your bags. You see your own list in Overview. Officers and raid leaders see everyone's, and who came to our raids.
 - **People you ran with** (People I ran with): the names of everyone in your dungeons. You can mark them cool or avoid and write a note, and you get a line in your own chat when you group with them again. Only on your PC, nobody else can see it.
 - **Runs:** every raid under Past raids, your own dungeons under My runs. Click one to see all of it: each boss with its loot, rolls and who has the item now, the group in class colors, damage and healing. Point at an item for its tooltip, shift-click to link it.
@@ -75,6 +75,17 @@ The guild addon of **Uncapped** (World of Warcraft: Forever).
 - **Practice run:** a dungeon with a practice list from uncapped.win and only guild members in the group (Scholomance with 5, Upper Blackrock Spire with up to 10). It is recorded like a raid, with names. When the loot master (an officer) opens the loot, the roll windows open by themselves. If somebody reserved the item, only they can roll. If none of them rolls, it opens for everybody. All drops are rolled at the same time. The winner gets the item by itself, from the loot master's copy, only for items that were just rolled for. The loot master can switch that off. The addon never rolls for you. Everyone gets a small window with Roll and Pass. Lose the roll on your reserve and you see how many points you have on it for the next run.
 - It is on for every character in the guild, right after installing. It tells you in chat the first time.
 - It is closed for anyone who is not in the guild.
+
+## Why we look at raid loot after the raid
+
+Raid is a team sport, not a personal farming device.
+
+When you win an item, somebody else didn't. A whole raid gave up its evening for that drop. If it goes to a vendor for a few gold, or turns into a crystal you sell, the person who would have worn it went home without it.
+
+- **What we look for:** loot handed to a friend after the raid, and loot that was only won to sell or disenchant it. The same goes for officers.
+- **What we don't care about:** you got an upgrade and disenchanted the old piece. That's normal.
+- **What happens then:** if something looks odd, an officer asks you first.
+- **"It's my loot, why do you care?"** Tell us why a few gold for you is worth more than hours of somebody else's time. If you have a good answer, we'll listen.
 
 ## What it never does
 

@@ -1,5 +1,8 @@
 -- The Command center for officers and raid leaders, and "My raid loot" for everybody: the same record, your own part of it.
 -- Openly said in Settings: we track where raid loot and raid materials go. Only items that dropped in our own guild raids (their raid ID). What you win in a pug is your business and never counts.
+-- WHY: raid is a team sport, not a personal farming device. When you win an item, somebody else didn't. If it is handed to a friend, sold to a vendor or
+-- disenchanted for your own pocket, the person who would have worn it went home without it. So officers can see that and ask. Officers' loot is looked at the same way.
+-- This is written down for everybody: in game under Settings, What it saves and shares, and in README.md.
 -- After the raid the winner's own copy notices when such an item is sold to a vendor, disenchanted or traded away. It never looks at anything else.
 -- In game (inside O;): =W;item;kind;when;to;raid start = whisper from the winner's copy to an officer's, =W!;who;... = officer to officers (officer channel), =W? = an officer's copy asks. kind: v sold to a vendor, d disenchanted, t traded
 local _, T = ...
