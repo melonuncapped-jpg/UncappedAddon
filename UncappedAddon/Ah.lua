@@ -105,7 +105,7 @@ local function nameHeard(who, rest)
   T.ahText = nil; C.refresh(); return true
 end
 function T.ahHeard(who, rest)
-  if nameHeard(who, rest) then return end
+  if nameHeard(who, rest) or T.whereHeard(who, rest) then return end
   local ask = rest:match("^=GL%?;([%d%.]+)$"); if ask then if GetTime() - gaveList > 60 then gaveList = GetTime(); C_Timer.After(5, function() gaveList = GetTime() end) elseif GetTime() - gaveList > 5 then return end; giveList(ask); return end
   local list = rest:match("^=GL;([%d%.,]+)$"); if list then for i, p, d in list:gmatch("(%d+)%.(%d+)%.(%d*)") do i, p = tonumber(i), tonumber(p); if p > 0 then got[i] = got[i] or {}; local old = got[i][who] or {}; got[i][who] = {n = who, p = p, d = tonumber(d), lo = old.lo, hi = old.hi, at = GetTime()} end end; C.refresh(); return end
   local id = tonumber(rest:match("^=G%?;(%d+)$"))

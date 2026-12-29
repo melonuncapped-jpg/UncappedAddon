@@ -2,7 +2,7 @@
 ## Title: Uncapped Addon
 ## Notes: The guild addon of Uncapped. Records raids and shares gear, professions and recipes inside the guild. Never reads whispers or gold, never saves chat.
 ## Author: Uncapped
-## Version: 0.39.1
+## Version: 0.40.0
 ## IconTexture: Interface\AddOns\UncappedAddon\icon.tga
 ## SavedVariables: UncappedAddonDB
 
@@ -16,6 +16,7 @@ Parse.lua
 Mine.lua
 Pot.lua
 Ah.lua
+Info.lua
 Plan.lua
 Bank.lua
 Fun.lua

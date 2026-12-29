@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.40.0 (test version), Dec 29, 2026
+- Item pages: where an item comes from (bosses, quests, who can make it, how often it dropped in our runs), what it is, and what a vendor pays. Dungeon drops come from the addon Dungeon Journal, if you or somebody online has it.
+- Search: the item the page is about is first in the price list.
+
 ## 0.39.1 (test version), Dec 29, 2026
 - Damage and healing: the numbers stand in straight columns.
 - Bosses and loot: click a raid to fold it. It stays folded until you click it again.
