@@ -1,6 +1,6 @@
 # Changelog
 
-## Next version
+## 0.47.2 (test version), Dec 29, 2026
 - The menu says Members now, it was "Who's in".
 - The version number at the bottom of the menu says "in testing".
 
