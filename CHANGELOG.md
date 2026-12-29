@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.42.0 (test version), Dec 29, 2026
+- Weekly dungeon quest: Overview shows this week's three dungeons and what you still need. One guild member with the addon and the quest is enough, then everybody sees them.
+- Click it to see who in the guild has it and which dungeons they still need.
+- In one of those dungeons, the people who have the quest get a private note when a guild member in the group doesn't, with a button to share it. It never shares by itself.
+- A private reminder once a day while you don't have it. Settings, Weekly quest turns all of it off.
+
 ## 0.41.0 (test version), Dec 29, 2026
 - Practice runs: a drop nobody reserved goes to the loot master, who gives it to somebody or lets everybody roll. The same when nobody who reserved it is there or rolls. Everybody sees who got it.
 - Practice runs work in Stratholme, whatever the game calls it.

@@ -591,6 +591,7 @@ s("Big window", "Shows more at once. Drag the corner at the bottom right to zoom
   s("Who a drop is BiS for", "A pop-up in your own raid when a boss is looted", db.nodrops and "off" or "on", function() db.nodrops = not db.nodrops or nil end)
   s("Boss kills", "One chat line when another guild raid kills a boss", db.nokills and "off" or "on", function() db.nokills = not db.nokills or nil end)
   s("What they dropped", "Adds the drops to that line, and a small pop-up", (db.nokills or db.nonews) and "off" or "on", function() if db.nokills or db.nonews then db.nokills, db.nonews = nil, nil else db.nonews = true end end)
+  s("Weekly quest", "A reminder when you don't have it, and who in your group is missing it", db.noweek and "off" or "on", function() db.noweek = not db.noweek or nil end)
   s("Share my auction prices", "Guildmates can ask your Auctionator for one item at a time", db.noah and "off" or "on", function() db.noah = not db.noah or nil end)
   s("Map icon", "The round button at the minimap", db.map.off and "off" or "on", function() db.map.off = not db.map.off or nil; T.mini() end)
   s("This character", "Records and shares. Off = it does nothing at all", db.on[me] and "on" or "off", function() if db.on[me] then db.off[me] = true; db.on[me] = nil else db.off[me] = nil; db.on[me] = true; pcall(T.wake) end end)
@@ -801,6 +802,32 @@ end
 local function parseRow() local l = T.parsesOf(T.parseWho()); local rows = {}
   for i = 1, math.min(3, #l) do local x = l[i]; local v = T.parseColor(x.avg) .. x.avg .. "|r"; rows[i] = {name = x.raid, sub = date2(x.start) .. ", best: " .. x.best.boss .. " " .. x.best.p, r = v .. GRAY .. " average|r", click = function() U.open(P.parses) end, cells = {WHITE .. x.raid .. "|r", GRAY .. date2(x.start) .. "|r", GRAY .. "best: " .. x.best.boss .. "|r " .. T.parseColor(x.best.p) .. x.best.p .. "|r", v}} end
   return #rows > 0 and {t = "list", title = "Your parses", right = "from Warcraft Logs, only you see this", cols = {{"Raid", w = 200}, {"", w = 120}, {"", w = 320}, {"Average", w = 118, right = true}}, rows = rows} or nil end
+local weekRows
+-- the weekly quest: its name, the three dungeons, and a button when somebody in the group could use it
+local function openWeek() U.open(P.weekly) end
+function T.wkOpen() if not UncappedAddonWindow or not UncappedAddonWindow:IsShown() then T.toggle() end; openWeek() end
+local function shareRow()
+  local wk, mine = T.wkNow(); local n = GetNumGroupMembers(); if not wk or not mine or C.isSecret(n) or n < 2 then return end; local _, no = T.wkGroup()
+  local sub = #no > 0 and #no <= 2 and table.concat(no, " and ") .. (#no == 1 and " doesn't have it" or " don't have it") or #no > 2 and #no .. " guild members don't have it" or "All guild members here have it"
+  return {name = "Share it with your group", sub = #no > 0 and GOLD .. sub .. "|r" or sub, plain = true, btn = {"Share", T.wkShare}, cells = {ACCENT .. "share it with your group|r", GRAY .. sub .. "|r", ACCENT .. "share|r"}}
+end
+function weekRows(q2)
+  local wk, mine = T.wkNow(); local o = {}; local done = T.weekly() == "done"
+  o[1] = {name = wk and "Weekly: " .. wk.name or "Weekly dungeon quest", sub = wk and not mine and not done and "Get it from Pix Xizzix, Booty Bay" or nil, r = q2, click = wk and openWeek or nil}
+  if wk and not done then for i, p in ipairs(T.wkPlaces(wk)) do local have = mine and mine.have[i]; o[#o + 1] = {name = p[1], sub = p[3] ~= "" and p[3] or nil, r = have and GOOD .. "done|r" or GRAY .. "needed|r", plain = true, click = openWeek} end; o[#o + 1] = shareRow() end
+  return o
+end
+function P.weekly()
+  local wk, mine = T.wkNow(); if not wk then return {{t = "hero", title = "Weekly dungeon quest", sub = "Nobody with this addon has picked it up yet this week."}, {t = "note", h = 44, note = "You get it from Pix Xizzix in Booty Bay, at level 60. As soon as one of us has it, the three dungeons show up here for everybody."}} end
+  local v, who, spots = T.weekly(), T.wkGuild(), T.wkPlaces(wk); local parts = {{t = "hero", title = wk.name, sub = "Weekly dungeon quest from Pix Xizzix, Booty Bay. " .. (v == "done" and "You are done." or mine and "You have " .. v:gsub("/", " of ") .. "." or "You don't have it yet.")}}
+  local rows = {}; for i, p in ipairs(spots) do local need, short = 0, {}; for _, x in ipairs(who) do if x.h and x.h:sub(i, i) == "0" then need = need + 1; if x.n ~= C.me() then short[#short + 1] = x.n:match("^%S+") end end end
+    local st = (v == "done" or mine and mine.have[i]) and GOOD .. "done|r" or GOLD .. "needed|r"; local more = #short > 0 and "Also need it: " .. table.concat(short, ", ", 1, math.min(5, #short)) .. (#short > 5 and " +" .. #short - 5 or "") or ""
+    rows[i] = {name = p[1], sub = (p[3] ~= "" and p[3] .. ": " .. p[4] or "") .. (more ~= "" and ". " .. more or ""), r = st, plain = true, cells = {WHITE .. p[1] .. "|r", GRAY .. p[3] .. "|r", GRAY .. more .. "|r", st}} end
+  parts[2] = {t = "list", title = "The three dungeons", cols = {{"Where", w = 190}, {"Boss", w = 190}, {"", w = 278}, {"You", w = 100, right = true}}, rows = rows}; local sh = v ~= "done" and shareRow(); if sh then parts[#parts + 1] = {t = "list", title = "Your group", cols = {{"", w = 250}, {"", w = 408}, {"", w = 100, right = true}}, rows = {sh}} end
+  local g = {}; for _, x in ipairs(who) do local left = {}; for i, p in ipairs(spots) do if x.h and x.h:sub(i, i) == "0" then left[#left + 1] = p[1] end end; local n = C.classed(x.n, C.classOf(x.n)); local t = x.v == "done" and "" or #left > 0 and "still needs " .. table.concat(left, ", ") or ""; local r = x.v == "done" and GOOD .. "done|r" or WHITE .. x.v:gsub("/", " of ") .. "|r"
+    g[#g + 1] = {name = n, sub = t ~= "" and t or nil, r = r, plain = true, cells = {n, GRAY .. t .. "|r", r}} end
+  if #g > 0 then parts[#parts + 1] = {t = "list", title = "Who has it", right = "guild members with the addon", cols = {{"Who", w = 190}, {"", w = 468}, {"", w = 100, right = true}}, rows = g} end; return parts
+end
 function P.me()
   local me, w = C.me(), T.week(); local name, best = T.fastest(); local c = C.unpackCard(C.myCard()); local cds, rows, side = T.cooldowns(), {}, {"Cooldowns", "", rows = {}}
   local function add2(a, b) side.rows[#side.rows + 1] = {cells = {WHITE .. a .. "|r", b}} end
@@ -809,10 +836,10 @@ function P.me()
   local quest = C.weekText(c); local q2 = quest == "done" and GOOD .. "done|r" or quest and GOLD .. quest:gsub("/", " of ") .. "|r" or GRAY .. "not picked up|r"; add2("Weekly dungeon quest", q2)
   local locks = {}; for i = 1, GetNumSavedInstances() or 0 do local n, _, reset, _, locked, _, _, raid, _, _, bosses, done = GetSavedInstanceInfo(i); if not C.isSecret(n) and raid and locked and (reset or 0) > 0 then locks[#locks + 1] = {n, (done or 0) .. "/" .. (bosses or 0), reset}; add2(n:gsub(" Summit", ""):gsub(" Deeps", "") .. " lockout " .. (done or 0) .. "/" .. (bosses or 0), WHITE .. T.wait(reset) .. "|r") end end
   add2("Lowest durability", ((tonumber(c.du) or 100) < 40 and WARN or WHITE) .. (c.du or "?") .. "%|r")
-  rows[#rows + 1] = {name = "Weekly dungeon quest", r = q2}; for _, x in ipairs(locks) do rows[#rows + 1] = {name = x[1] .. "  " .. GRAY .. x[2] .. "|r", r = WHITE .. T.wait(x[3]) .. "|r"} end
+  for _, x in ipairs(weekRows(q2)) do rows[#rows + 1] = x end; for _, x in ipairs(locks) do rows[#rows + 1] = {name = x[1] .. "  " .. GRAY .. x[2] .. "|r", r = WHITE .. T.wait(x[3]) .. "|r"} end
   local nums = {{tostring(w.dungeons), "dungeons this week"}, {tostring(w.bosses), "bosses this week"}}; if best then nums[3] = {C.clock(best), "fastest " .. name} end; if w.deaths > 0 and #nums < 3 then nums[3] = {tostring(w.deaths), "deaths this week"} end
   local left = {"This week", "", rows = {{cells = {WHITE .. "Dungeons|r", GOLD .. w.dungeons .. "|r"}}, {cells = {WHITE .. "Bosses down|r", GOLD .. w.bosses .. "|r"}}, {cells = {WHITE .. "Deaths|r", (w.deaths > 0 and WARN or GRAY) .. w.deaths .. "|r"}}}}; if best then left.rows[4] = {cells = {WHITE .. "Fastest " .. name .. "|r", WHITE .. C.clock(best) .. "|r"}} end
-  local cd, week = {}, {}; for i, x in ipairs(rows) do if i <= #cds then cd[#cd + 1] = x else week[#week + 1] = x end end; for _, l in ipairs({cd, week}) do for _, x in ipairs(l) do x.cells = {WHITE .. x.name .. "|r", x.sub or "", x.r} end end
+  local cd, week = {}, {}; for i, x in ipairs(rows) do if i <= #cds then cd[#cd + 1] = x else week[#week + 1] = x end end; for _, l in ipairs({cd, week}) do for _, x in ipairs(l) do x.cells = {WHITE .. x.name .. "|r", x.sub or "", x.r or x.btn and ACCENT .. x.btn[1]:lower() .. "|r"} end end
   if #allCds > #cds then cd[#cd + 1] = {name = ACCENT .. "See all|r", r = GRAY .. #allCds .. "|r", click = function() U.open(function() local l = {}; for i, x in ipairs(T.cooldowns()) do l[i] = cdRow(x); l[i].cells = {WHITE .. x.name .. "|r", l[i].sub, l[i].r} end; return {{t = "hero", title = "Cooldowns", sub = "All your characters on this PC. Never shared."}, {t = "list", cols = {{"What", w = 330}, {"Who", w = 270}, {"", w = 158, right = true}}, rows = l}} end) end, cells = {ACCENT .. "see all|r", "", GRAY .. #allCds .. "|r"}} end; if #cd == 0 then cd[1] = {name = GRAY .. "Open your profession window once|r", cells = {GRAY .. "open your profession window once|r"}} end
   local _, full = T.specOf(me); local tops = {}; local mineP = parseRow(); if mineP then tops[1] = mineP end; tops[#tops + 1] = P.watch(6); tops[#tops + 1] = {t = "cols", {{t = "list", title = "Cooldowns", rows = cd}}, {{t = "list", title = "This week", rows = week}}}; tops[#tops + 1] = {t = "cols", {{t = "list", title = "Are you ready?", rows = readyRows()}}, {P.yours()}}; return {{t = "hero", title = me or "?", sub = (full and full .. ". " or "") .. "Your runs and cooldowns stay on your PC."}, {t = "nums", nums = nums}, unpack(tops)}
 end

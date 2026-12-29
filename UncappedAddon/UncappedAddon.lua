@@ -1,4 +1,4 @@
--- Uncapped Addon 0.41.0 (test version)
+-- Uncapped Addon 0.42.0 (test version)
 -- The guild addon of <Uncapped>. Works by itself, there is nothing to press.
 -- * In a raid it writes down bosses, pulls, who was there, drops, and who the loot was handed to. Dungeons are saved the same way, but only on this PC: they are never shared or sent.
 -- * Damage, healing and deaths per boss come from the game's own meter. Guild raids are shared with the guild (Nums.lua), dungeons stay on this PC.
@@ -11,7 +11,7 @@
 -- Always on for every character in <Uncapped>, unless it is turned off in the Me tab. Outside <Uncapped> the addon is closed.
 -- /uncapped = open the window. The new window is in Window.lua, recipes and the BiS list are in Book.lua. /uncapped old = the window from 0.15
 
-local ADDON, VERSION, PREFIX, GUILD = "UncappedAddon", "0.41.0", "UNCAPPED3", "Uncapped"
+local ADDON, VERSION, PREFIX, GUILD = "UncappedAddon", "0.42.0", "UNCAPPED3", "Uncapped"
 local db, whoami
 local _, T = ...; T = T or {}   -- shared with Book.lua and Window.lua: practice runs, rolls, kill counters, weekly quest. T.on() = we are in a practice run right now
 local say = function(t) print("|cffd7b8ff[Uncapped Addon]|r " .. t) end
@@ -525,7 +525,7 @@ local function myCard()
   add("ge", function() local o = {}; for slot = 1, 18 do local link = GetInventoryItemLink("player", slot); if link then local id, ench = link:match("item:(%d+):(%d*)"); if id then o[#o + 1] = slot .. ":" .. id .. (ench ~= "" and ":" .. ench or "") end end end; return #o > 0 and table.concat(o, ",") or nil end)
   add("ib", function() local il = select(2, GetAverageItemLevel()); if isSecret(il) or not il then return end; db.best[whoami] = math.max(db.best[whoami] or 0, math.floor(il * 10 + 0.5) / 10); return db.best[whoami] end)
   add("mn", function() return db.alt and db.alt[whoami] end)
-  add("w", T.weekly); add("wu", T.reset)
+  add("w", T.weekly); add("wu", T.reset); for _, k in ipairs({"wq", "wt", "wh"}) do add(k, function() return T.wkCard(k) end) end
   add("k", function() local o, size = {}, 0; for _, x in ipairs(T.kills()) do local t = x[1] .. ":" .. x[3]; size = size + #t + 1; if size > 800 then break end; o[#o + 1] = t end; return #o > 0 and table.concat(o, ",") or nil end)
   return table.concat(card, ";")
 end
@@ -644,7 +644,7 @@ local function onMessage(text, channel, sender)
   if kind == "Y" or kind == "Z" or kind == "X" then return onRaid(kind, who, rest) end
   if kind == "S" or kind == "Q" or kind == "L" then return onList(kind, who, rest) end
   if kind == "V" then return T.heard(who, rest) end
-  if kind == "O" then if rest:sub(1, 3) == "=B;" then return T.news(who, rest:sub(4)) end; if rest:sub(1, 3) == "=D;" then return T.dropHeard(who, rest:sub(4)) end; if rest:sub(1, 3) == "=L;" then return T.lootFirst(who, rest:sub(4)) end; if rest == "=Q" then return T.progressAgain() end; if rest:sub(1, 3) == "=M;" then return T.gaveHeard(who, rest) end; if rest:sub(1, 2) == "=Y" and T.parseHeard then return T.parseHeard(who, rest) end; if rest:sub(1, 2) == "=U" and T.numsHeard then return T.numsHeard(who, rest) end; if rest:sub(1, 2) == "=F" and T.funHeard then return T.funHeard(who, rest) end; if rest:sub(1, 2) == "=T" and T.bankHeard then return T.bankHeard(who, rest) end; if rest:sub(1, 2) == "=G" and T.ahHeard then return T.ahHeard(who, rest) end; if (rest:sub(1, 3) == "=E;" or rest:sub(1, 3) == "=V;" or rest:sub(1, 2) == "=H") and T.deHeard then return T.deHeard(who, rest) end; if rest:sub(1, 3) == "=K;" then return T.killsHeard(who, rest) end; if rest:sub(1, 2) == "=R" then return T.awayHeard(who, rest) end; if rest:sub(1, 1) == "=" then return T.onNext(who, rest) end; return T.batchHeard(who, rest) end
+  if kind == "O" then if rest:sub(1, 3) == "=B;" then return T.news(who, rest:sub(4)) end; if rest:sub(1, 3) == "=D;" then return T.dropHeard(who, rest:sub(4)) end; if rest:sub(1, 3) == "=L;" then return T.lootFirst(who, rest:sub(4)) end; if rest == "=Q" then return T.progressAgain() end; if rest:sub(1, 3) == "=K;" then return T.wkHeard(who, rest) end; if rest:sub(1, 3) == "=M;" then return T.gaveHeard(who, rest) end; if rest:sub(1, 2) == "=Y" and T.parseHeard then return T.parseHeard(who, rest) end; if rest:sub(1, 2) == "=U" and T.numsHeard then return T.numsHeard(who, rest) end; if rest:sub(1, 2) == "=F" and T.funHeard then return T.funHeard(who, rest) end; if rest:sub(1, 2) == "=T" and T.bankHeard then return T.bankHeard(who, rest) end; if rest:sub(1, 2) == "=G" and T.ahHeard then return T.ahHeard(who, rest) end; if (rest:sub(1, 3) == "=E;" or rest:sub(1, 3) == "=V;" or rest:sub(1, 2) == "=H") and T.deHeard then return T.deHeard(who, rest) end; if rest:sub(1, 3) == "=K;" then return T.killsHeard(who, rest) end; if rest:sub(1, 2) == "=R" then return T.awayHeard(who, rest) end; if rest:sub(1, 1) == "=" then return T.onNext(who, rest) end; return T.batchHeard(who, rest) end
   if kind == "F" then return T.passHeard(who, rest) end
   if kind == "B" then return T.news(who, rest) end
   if kind == "E" then return T.heardUse(who, rest) end
@@ -1833,7 +1833,7 @@ end
 
 ---------------------------------------------------------------- what Book.lua and Window.lua may use
 T.sameList = function(id) return same[id] or {} end; T.oldTest = function() if not win or not win:IsShown() then show() end; open("test") end
-T.core = {ADDON = ADDON, VERSION = VERSION, GRAY = GRAY, WHITE = WHITE, GOOD = GOOD, WARN = WARN, ACCENT = ACCENT, GOLD = GOLD, say = say, save = save, clean = clean, isSecret = isSecret, look = look, now = now, short = short, member = member, active = active, checksum = checksum, isOfficer = isOfficer, unpackCard = unpackCard, myCard = myCard,
+T.core = {ADDON = ADDON, VERSION = VERSION, GRAY = GRAY, WHITE = WHITE, GOOD = GOOD, WARN = WARN, ACCENT = ACCENT, GOLD = GOLD, say = say, save = save, clean = clean, isSecret = isSecret, look = look, now = now, short = short, member = member, active = active, changed = function() changed() end, checksum = checksum, isOfficer = isOfficer, unpackCard = unpackCard, myCard = myCard,
   guildList = guildList, jobIcon = jobIcon, classed = classed, classOf = classOf, named = named, clock = clock, num = num, people = people, downOf = downOf, lengthOf = lengthOf, pretty = pretty, icon = icon, whereNow = whereNow, raidKey = raidKey, ownRaid = ownRaid, unpackRaid = unpackRaid, weekText = weekText, itemName = itemName, build = BUILD, report = report, URL = URL,
   db = function() return db end, me = function() return whoami end, rec = function() return rec, dungeon end, newer = function() return newer end, send = function(...) return send(...) end, refresh = function() refresh() end}
 
