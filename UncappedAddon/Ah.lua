@@ -29,6 +29,22 @@ function T.askPrice(id)
   asked[id], lastAsk = t, t; if C.send("GUILD", "O;=G?;" .. id) ~= "ok" then asked[id] = t - 280 end
   C_Timer.After(7, function() C.refresh() end)
 end
+-- many items at once, only for the plan. O;=GL?;id.id = who has prices · O;=GL;id.price.days,... = the last scans
+local askedList, gaveList = -9999, -9999
+function T.askPrices(ids)
+  if GetTime() - askedList < 600 then return end; askedList = GetTime(); local line = ""
+  local function out() if line ~= "" then C.send("GUILD", "O;=GL?;" .. line); line = "" end end
+  for _, id in ipairs(ids) do if #line + #tostring(id) > 225 then out() end; line = line .. (line == "" and "" or ".") .. id end; out(); C_Timer.After(12, function() C.refresh() end)
+end
+function T.askingList() return GetTime() - askedList < 12 end
+-- the newest price anybody told us: copper, days, who
+function T.newest(id) local x = T.prices(id)[1]; if x then return x.p, x.d, x.n end end
+local function giveList(rest)
+  if C.db().noah or not book() or InCombatLockdown() then return end; local out, line = {}, ""
+  for id in rest:gmatch("%d+") do local p, d = T.scan(tonumber(id)); if p then local x = id .. "." .. p .. "." .. (d or ""); if #line + #x > 235 then out[#out + 1] = line; line = "" end; line = line .. (line == "" and "" or ",") .. x end end; if line ~= "" then out[#out + 1] = line end
+  for i, l in ipairs(out) do if i <= 3 then C_Timer.After(math.random(1, 6) + i * 1.5, function() C.send("GUILD", "O;=GL;" .. l) end) end end
+end
+function T.heardPrices() local n = 0; for _, l in pairs(got) do for _ in pairs(l) do n = n + 1 end end; return n end
 function T.asking(id) return GetTime() - (asked[id] or -999) < 7 end
 -- everybody's price for one item, the newest scan first. Then lowest, highest
 function T.prices(id)
@@ -39,6 +55,8 @@ function T.prices(id)
 end
 local many, manyAt = 0, 0
 function T.ahHeard(who, rest)
+  local ask = rest:match("^=GL%?;([%d%.]+)$"); if ask then if GetTime() - gaveList > 60 then gaveList = GetTime(); C_Timer.After(5, function() gaveList = GetTime() end) elseif GetTime() - gaveList > 5 then return end; giveList(ask); return end
+  local list = rest:match("^=GL;([%d%.,]+)$"); if list then for i, p, d in list:gmatch("(%d+)%.(%d+)%.(%d*)") do i, p = tonumber(i), tonumber(p); if p > 0 then got[i] = got[i] or {}; local old = got[i][who] or {}; got[i][who] = {n = who, p = p, d = tonumber(d), lo = old.lo, hi = old.hi, at = GetTime()} end end; C.refresh(); return end
   local id = tonumber(rest:match("^=G%?;(%d+)$"))
   if id then local t = GetTime(); if C.db().noah or not book() or InCombatLockdown() or t - (gave[id] or -999) < 60 then return end; if t - manyAt > 60 then many, manyAt = 0, t end; if many >= 20 then return end; local x = mine(id); if not x then return end
     many = many + 1; gave[id] = t; C_Timer.After(0.3 + math.random() * 4.5, function() C.send("GUILD", ("O;=G;%d;%d;%s;%s;%s"):format(id, x.p, x.d or "", x.lo or "", x.hi or "")) end); return end

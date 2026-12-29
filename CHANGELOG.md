@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.32.0 (test version), Dec 28, 2026
+- Guild bank page for everyone: who put in what, and for every raid what the disenchanter got and what went into the bank after. Officers also see what was taken out. The game's log is read when an officer opens the guild bank.
+- Spend the gold (officers, on the Disenchants page): compares librams for everyone with one big item, and makes a plan for a budget. It reads what people wear and uses the guild's auction prices. Points are a rough guide.
+- Testing page: a list of the new things that turns green when they worked in your game.
+
 ## 0.31.0 (test version), Dec 28, 2026
 - Auction prices from the guild: search an item, or drag it into the search box, and everyone online with Auctionator shows their last price, how old it is, and the lowest and highest of the last 7 days.
 - New in Settings: Share my auction prices (on). Only one item is asked for at a time, nobody gets your whole list.
