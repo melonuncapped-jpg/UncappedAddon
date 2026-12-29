@@ -1180,7 +1180,7 @@ end
 
 ---------------------------------------------------------------- the frame around it
 -- the menu on the left. who = only for them
-local MENUS = {{head = "RAID"}, {"runs", "Next raid"}, {"bosses", "Bosses and loot"}, {"raids", "Past raids"}, {head = "GUILD"}, {"guild", "Who's in"}, {"craft", "Who can craft"}, {"bank", "Guild bank"}, {head = "ME"}, {"me", "Overview"}, {"mybis", "My BiS"}, {"mine", "My runs"}, {"met", "People I ran with"}, {head = "OFFICERS", who = function() return T.deSee() end}, {"room", "Command center", who = function() return T.deSee() end}, {"testing", "Testing", who = function() return C.isOfficer(C.me()) end}}
+local MENUS = {{head = "RAID"}, {"runs", "Next raid"}, {"bosses", "Bosses and loot"}, {"raids", "Past raids"}, {head = "GUILD"}, {"guild", "Members"}, {"craft", "Who can craft"}, {"bank", "Guild bank"}, {head = "ME"}, {"me", "Overview"}, {"mybis", "My BiS"}, {"mine", "My runs"}, {"met", "People I ran with"}, {head = "OFFICERS", who = function() return T.deSee() end}, {"room", "Command center", who = function() return T.deSee() end}, {"testing", "Testing", who = function() return C.isOfficer(C.me()) end}}
 local LOW = {{"link", "Links"}, {"settings", "Settings"}}
 -- in a guild raid or practice run right now
 local function raiding() local run, dungeon = C.rec(); return run ~= nil and (not dungeon or T.on()) or false end
