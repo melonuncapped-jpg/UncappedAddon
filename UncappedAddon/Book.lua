@@ -156,7 +156,7 @@ T.leastBis = 100                              -- a list this short is a broken c
 local function keepBis(text, by) local b = readBis(text); if not b then return nil end; local n = 0; for _ in pairs(b.items) do n = n + 1 end; if n < T.leastBis then return "empty" end; local db = C.db(); if db.bis and db.bis.made >= b.made then return false end
   local same = db.bis and db.bis.text:gsub("^UNB1~%d+", ""):gsub("~%d+$", "") == text:gsub("^UNB1~%d+", ""):gsub("~%d+$", ""); db.bis = {text = text, made = b.made, by = by}; T.loaded = nil; changed(); return true, same, b end
 -- this version brings a list along (List.lua). It only counts when it is newer than the one you have
-function T.unpackShipped() local db, made = C.db(), T.shipped and tonumber(T.shipped:match("^UNB1~(%d+)~")); if made and db and not (db.bis and db.bis.made >= made) then keepBis(T.shipped, "this version") end end
+function T.unpackShipped() local db, made = C.db(), T.shipped and tonumber(T.shipped:match("^UNB1~(%d+)~")); if made and db and not (db.bis and db.bis.made >= made) then keepBis(T.shipped, "this version") end; pcall(T.cleanMeters) end
 function T.pasteBis(text)
   if not C.isOfficer(C.me()) then return "Only officers can load the BiS list." end; text = text:match("UNB1~.*~%d+"); if not text then return "Part of the BiS list is missing. Copy it again." end
   local new, same, b = keepBis(text, C.me()); if new == "empty" then return "The BiS list in that text is empty, so I kept the one you have. Reload uncapped.win and copy again." elseif new == nil then return "Part of the BiS list is missing. Copy it again." elseif not new then return "You already have this BiS list or a newer one." end
@@ -292,7 +292,7 @@ function T.dropHeard(who, rest) if not T.member(who) or not rest:find("^[%d%.]+$
 function T.connected() local b = T.bis(); if not b or not next(b.link) then return nil end; if b.link[C.me()] then return true end; for n in pairs(C.db().on) do if b.link[n] then return true end end; return false end
 function T.needLink()
   local db = C.db(); if not db or not C.active() or (UnitLevel("player") or 0) < 60 then return false end; local c = T.connected(); if c then return false end
-  local said = db.map.linked; return not said or (c == false and now() - said > 7 * 86400)      -- "I did it" counts, an officer still has to approve it
+  return not db.map.linked      -- "I did it" is enough. The list in the addon can be older than your connection, so it never argues
 end
 function T.copySite() T.link("uncapped.win/#me") end
 function T.linkReminder()                    -- one small pop-up, every third day at most

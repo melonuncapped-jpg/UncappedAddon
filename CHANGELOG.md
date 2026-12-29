@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.34.0 (test version), Dec 29, 2026
+- Damage and healing per pull: every pull should have its numbers now, wipes too. Some pulls had none, and a few had the numbers of an older fight. Those wrong ones are removed.
+- The scroll bars can be dragged.
+- The window can be resized: drag the corner at the bottom right, right-click it for the normal size. Also in Settings.
+- Connect Discord no longer shows up for people who are connected already.
+
 ## 0.33.4 (test version), Dec 28, 2026
 - While you are in a raid, the first page is called Current raid and says live. After the raid it is Next raid again.
 

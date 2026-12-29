@@ -1,4 +1,4 @@
--- Uncapped Addon 0.33.4 (test version)
+-- Uncapped Addon 0.34.0 (test version)
 -- The guild addon of <Uncapped>. Works by itself, there is nothing to press.
 -- * In a raid it writes down bosses, pulls, who was there, drops, and who the loot was handed to. Dungeons are saved the same way, but only on this PC: they are never shared or sent.
 -- * Damage, healing and deaths per boss come from the game's own meter. They stay on this PC: nothing sends them and the website does not read them.
@@ -10,7 +10,7 @@
 -- Always on for every character in <Uncapped>, unless it is turned off in the Me tab. Outside <Uncapped> the addon is closed.
 -- /uncapped = open the window. The new window is in Window.lua, recipes and the BiS list are in Book.lua. /uncapped old = the window from 0.15
 
-local ADDON, VERSION, PREFIX, GUILD = "UncappedAddon", "0.33.4", "UNCAPPED3", "Uncapped"
+local ADDON, VERSION, PREFIX, GUILD = "UncappedAddon", "0.34.0", "UNCAPPED3", "Uncapped"
 local db, whoami
 local _, T = ...; T = T or {}   -- shared with Book.lua and Window.lua: practice runs, rolls, kill counters, weekly quest. T.on() = we are in a practice run right now
 local say = function(t) print("|cffd7b8ff[Uncapped Addon]|r " .. t) end
@@ -332,23 +332,39 @@ end
 local function lastKill(boss) for i = #rec.bosses, 1, -1 do local b = rec.bosses[i]; if b.ok and (not boss or b.e == boss) then return b end end end
 -- Damage, healing, interrupts, dispels and deaths of one boss fight, read once after the fight from the game's own meter. Everybody in a raid, only yourself in a dungeon.
 local KINDS = {d = "DamageDone", h = "HealingDone", i = "Interrupts", x = "Dispels", k = "Deaths"}
-local function meter(boss, tries)
-  local dm, types = C_DamageMeter, Enum and Enum.DamageMeterType; if not dm or not types or not dm.GetAvailableCombatSessions or not dm.GetCombatSessionFromID then return end
-  local again = function() if tries < 6 then C_Timer.After(5, function() pcall(meter, boss, tries + 1) end) end end
-  if InCombatLockdown() then return again() end
-  local list = dm.GetAvailableCombatSessions(); if look(list) ~= "ok" or #list == 0 then return again() end
-  local id, gap; for i = #list, math.max(1, #list - 5), -1 do local x = list[i]; if look(x.sessionID) ~= "ok" or isSecret(x.durationSeconds) then return again() end; local g = math.abs((x.durationSeconds or 0) - boss.len); if not gap or g < gap then id, gap = x.sessionID, g end end
-  if not id or gap > 20 then return end
+-- Which fight in the game's meter is ours: the ones that changed while the pull was running. Only by length (before Dec 29) it could take an older fight, or none at all
+do local fight = {ids = {}, last = nil}
+function T.newestFight() local dm = C_DamageMeter; if not dm or not dm.GetAvailableCombatSessions then return end; local ok, l = pcall(dm.GetAvailableCombatSessions); if not ok or look(l) ~= "ok" then return end; local top = 0; for _, x in ipairs(l) do if look(x.sessionID) == "ok" and x.sessionID > top then top = x.sessionID end end; return top end
+function T.fightStart() fight = {ids = {}, last = T.newestFight()} end
+local seenMeter = CreateFrame("Frame"); pcall(seenMeter.RegisterEvent, seenMeter, "DAMAGE_METER_COMBAT_SESSION_UPDATED"); seenMeter:SetScript("OnEvent", function(_, _, _, id) if T.pulling and T.pulling() and not isSecret(id) and type(id) == "number" then fight.ids[id] = true end end)
+-- with 5 people or more, two fights never have the same numbers, so the same numbers mean an old fight. Alone it happens: it is the health of the boss
+local function sign(dm) local a, n = 0, 0; for _, x in pairs(dm) do a = a + (x.d or 0) * 3 + (x.h or 0); n = n + 1 end; return a > 0 and n >= 5 and a .. ":" .. n or nil end
+function T.meterSigns(skip) local o = {}; for _, l in ipairs({db.raids or {}, db.dungeons or {}}) do for _, r in ipairs(l) do for _, b in ipairs(r.bosses or {}) do if b.dm and b ~= skip then local k = sign(b.dm); if k then o[k] = true end end end end end; if rec then for _, b in ipairs(rec.bosses) do if b.dm and b ~= skip then local k = sign(b.dm); if k then o[k] = true end end end end; return o end
+function T.fightNow() return fight end
+function T.cleanMeters()                     -- once: a later fight with exactly the numbers of an earlier one had the wrong ones
+  if db.metersClean then return end; db.metersClean = now(); local all, have = {}, {}; for _, l in ipairs({db.raids or {}, db.dungeons or {}}) do for _, r in ipairs(l) do for _, b in ipairs(r.bosses or {}) do if b.dm then all[#all + 1] = b end end end end
+  table.sort(all, function(a, b) return (a.t or 0) < (b.t or 0) end); local n = 0; for _, b in ipairs(all) do local k = sign(b.dm); if k and have[k] then b.dm, b.nm, n = nil, "wrong", n + 1 elseif k then have[k] = true end end; return n
+end
+T.meterSign = sign end
+local function meter(boss, tries, mine)
+  local dm, types = C_DamageMeter, Enum and Enum.DamageMeterType; if not dm or not types or not dm.GetAvailableCombatSessions or not dm.GetCombatSessionFromID then boss.nm = "off"; return end
+  local again = function(why) boss.nm = why; if tries < 70 then C_Timer.After(tries < 6 and 5 or 10, function() pcall(meter, boss, tries + 1, mine) end) else save("Numbers of a pull", "empty", tostring(boss.name) .. ": " .. why) end end      -- up to 11 minutes: after a wipe the rest may still be fighting, and then the numbers are hidden
+  if InCombatLockdown() then return again("hidden") end
+  local list = dm.GetAvailableCombatSessions(); if look(list) ~= "ok" or #list == 0 then return again("none") end
+  local id, gap; for _, x in ipairs(list) do if look(x.sessionID) == "ok" and (mine.ids[x.sessionID] or mine.last and x.sessionID > mine.last and not (mine.stop and x.sessionID > mine.stop)) then
+    if isSecret(x.durationSeconds) then return again("hidden") end; local g = math.abs((x.durationSeconds or 0) - boss.len); if not gap or g < gap then id, gap = x.sessionID, g end end end
+  if not id then return again("none") end
   local out = {}
   for key, kind in pairs(KINDS) do
-    local s = types[kind] and dm.GetCombatSessionFromID(id, types[kind]); local src = s and not isSecret(s) and s.combatSources
-    if src and not isSecret(src) then for _, x in ipairs(src) do
-      if isSecret(x.totalAmount) or isSecret(x.name) then return again() end
+    local s = types[kind] and dm.GetCombatSessionFromID(id, types[kind]); if isSecret(s) or s and isSecret(s.combatSources) then return again("hidden") end; local src = s and s.combatSources
+    if src then for _, x in ipairs(src) do
+      if isSecret(x.totalAmount) or isSecret(x.name) then return again("hidden") end
       local me = not isSecret(x.isLocalPlayer) and x.isLocalPlayer; local n = me and whoami or T.member(x.name) or short(x.name)
       if n and type(x.totalAmount) == "number" and x.totalAmount > 0 then local o = out[n]; if not o then o = {}; out[n] = o end; o[key] = (o[key] or 0) + math.floor(x.totalAmount) end
     end end
   end
-  if next(out) then boss.dm = out; refresh() end
+  if not next(out) then return again("none") end; local k = T.meterSign(out); if k and T.meterSigns(boss)[k] then return again("old") end
+  boss.dm, boss.nm = out, nil; save("Numbers of a pull", "ok", tostring(boss.name)); refresh()
 end
 -- "Name receives loot: [item]." in the language of the game. "Name has selected Need" and "Name won" also hold an item link, so they must not count.
 local lines
@@ -366,15 +382,16 @@ end
 local drops = {}
 local usedList
 local record = {}
+function T.pulling() return pull ~= nil end
 function record.PLAYER_DEAD() rec.deaths = (rec.deaths or 0) + 1 end
-function record.ENCOUNTER_START(id, name) if all(id, name) == "ok" then pull = {e = id, at = now()} end; T.pullStart() end
+function record.ENCOUNTER_START(id, name) if all(id, name) == "ok" then pull = {e = id, at = now()}; T.fightStart() end; T.pullStart() end
 function record.ENCOUNTER_END(id, name, _, size, success)
   if not private() and usedList then local l = usedList(); if l then rec.lists = rec.lists or {}; local have; for _, x in ipairs(rec.lists) do if x.made == l.made and x.sum == tonumber(l.sum) then have = true end end; if not have then rec.lists[#rec.lists + 1] = {id = l.id, made = l.made, sum = tonumber(l.sum), by = l.by} end end end
   if all(id, name, success) ~= "ok" then rec.hidden = (rec.hidden or 0) + 1; return end
   local b = {e = id, name = name, ok = success == 1, t = now(), len = pull and pull.e == id and now() - pull.at or 0, here = {}, loot = {}}; pull = nil; if dungeon then rec.last = now(); if T.on() then b.m = T.method(); C_Timer.After(10, T.snap) end else b.m = T.method(); rec.who, rec.v = whoami, VERSION; C_Timer.After(10, T.snap) end
   if not isSecret(size) and size and size > 0 then rec.size = size end
   rec.bosses[#rec.bosses + 1] = b; T.pullEnd(b)
-  C_Timer.After(4, function() pcall(meter, b, 0) end)
+  local mine = T.fightNow(); mine.stop = T.newestFight(); C_Timer.After(4, function() pcall(meter, b, 0, mine) end)
   if not dungeon then local run = rec; C_Timer.After(math.random(3, 12), function() pcall(T.tellProgress, run, b, 0) end); C_Timer.After(math.random(15, 45), function() pcall(T.askAway) end) end
   if b.ok and not dungeon then local run = rec; C_Timer.After(math.random(35, 60), function() pcall(T.tellNews, run, b, 0) end) end
   if b.ok then drops = {}; whoIsHere(b, 0); if RequestRaidInfo then C_Timer.After(3, function() pcall(RequestRaidInfo) end) end; C_Timer.After(20, function() pcall(learnLockout) end) end
@@ -1372,7 +1389,7 @@ function T.find(q)
     for _, p in ipairs(people(r)) do if has(p.n) then add(classed(p.n, p.c or classOf(p.n, r)), GRAY .. "was there|r", WHITE .. p.k .. (p.k == 1 and " kill|r" or " kills|r")) end end
     if inRaid then add(WHITE .. r.raid .. "|r", GRAY .. #people(r) .. " players|r", GOOD .. downOf(r) .. " down|r") end
     local function items(list, name, k, whole) for _, l in ipairs(list) do if not T.isMat(l.i) then local who, _, de = whereNow(r, l, used); if whole or has(l.i:match("%[(.-)%]")) or has(who) then add(icon(l.i) .. pretty(l.i), de and GRAY .. "disenchanted|r" or l.sold and GOLD .. "sold for " .. l.sold .. "|r" or named(who, r), GRAY .. name .. "|r", k, l.i) end end end end
-    for k, b in ipairs(r.bosses) do local whole = has(b.name); if whole then add((b.ok and WHITE or WARN) .. b.name .. "|r", b.ok and GOOD .. "down in " .. clock(b.len or 0) .. "|r" or WARN .. "wipe|r", GRAY .. "at " .. clock(b.t - r.start) .. "|r", k) end; items(b.loot, b.name, k, whole) end
+    for k, b in ipairs(r.bosses) do local whole = has(b.name); if whole then add((b.ok and WHITE or WARN) .. b.name .. "|r", b.ok and GOOD .. "down in " .. clock(b.len or 0) .. "|r" or WARN .. "wipe|r", GRAY .. (b.t - r.start < 43200 and "at " .. clock(b.t - r.start) or date("%a %H:%M", b.t)) .. "|r", k) end; items(b.loot, b.name, k, whole) end
     items(r.loot, "not from a boss", nil, false)
   end
   if hits == 0 then out[2] = {GRAY .. "Nothing found in " .. #all .. (#all == 1 and " run.|r" or " runs.|r")} elseif hits > 300 then out[#out + 1] = {GRAY .. "and " .. hits - 300 .. " more. Type a bit more.|r"} end
@@ -1431,7 +1448,7 @@ local function detail(r)
   end
   for k, b in ipairs(r.bosses) do
     local open = folds.all; if folds[k] ~= nil then open = folds[k] end
-    out[#out + 1] = {boss = true, (open and "-  " or "+  ") .. (b.ok and WHITE or WARN) .. b.name .. "|r" .. (b.ok and "" or GRAY .. "  wipe|r"), right = GRAY .. "at " .. clock(b.t - r.start) .. "  (" .. clock(b.len or 0) .. " fight)|r", click = function() folds[k] = not open; T.draw() end}
+    out[#out + 1] = {boss = true, (open and "-  " or "+  ") .. (b.ok and WHITE or WARN) .. b.name .. "|r" .. (b.ok and "" or GRAY .. "  wipe|r"), right = GRAY .. (b.t - r.start < 43200 and "at " .. clock(b.t - r.start) or date("%a %H:%M", b.t)) .. "  (" .. clock(b.len or 0) .. " fight)|r", click = function() folds[k] = not open; T.draw() end}
     b.loot.rolls = b.rolls; items(b.loot, open); b.loot.rolls = nil
     if open and b.con then
       local seen, ok, fed, none, food = 0, 0, 0, {}, {}; for n, x in pairs(b.con) do if not x.no then seen = seen + 1; if x.f or (x.n or 0) > 0 then ok = ok + 1 else none[#none + 1] = n end; if x.d then fed = fed + 1 else food[#food + 1] = n end end end
@@ -1439,6 +1456,7 @@ local function detail(r)
         out[#out + 1] = {GRAY .. "        Before the pull: |r" .. WHITE .. ok .. " of " .. seen .. "|r" .. GRAY .. " flask or elixir, |r" .. WHITE .. fed .. "|r" .. GRAY .. " with food|r"}
         if #none > 0 then out[#out + 1] = {GRAY .. "        No flask or elixir: |r" .. table.concat(none, GRAY .. ", |r")} end; if #food > 0 then out[#out + 1] = {GRAY .. "        No food: |r" .. table.concat(food, GRAY .. ", |r")} end end
     end
+    if open and not b.dm and ((r.who or whoami) == whoami or b.nm) then out[#out + 1] = {GRAY .. "        No damage and healing numbers saved for this pull.|r"} end
     if b.dm then
       if open then meterPart(out, r, b, k, "d", "Damage", "DPS"); meterPart(out, r, b, k, "h", "Healing", "HPS") end
       local d, dv = best(b, "d"); local h, hv = best(b, "h"); if not open and (d or h) then out[#out + 1] = {"   " .. (d and classIcon(classOf(d, r)) .. " " .. named(d, r) .. " " .. WHITE .. num(dv) .. "|r" .. GRAY .. " damage|r     " or "") .. (h and classIcon(classOf(h, r)) .. " " .. named(h, r) .. " " .. WHITE .. num(hv) .. "|r" .. GRAY .. " healing|r" or "")} end

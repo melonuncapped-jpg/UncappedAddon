@@ -202,7 +202,7 @@ function U.paint()
   off = math.max(0, math.min(off, total - view())); for k in pairs(used) do used[k] = 0 end
   for _, x in ipairs(lay) do if x.y + x.h > off and x.y < off + view() then local f = take(x.k); f.d = x.d; f:ClearAllPoints(); f:SetPoint("TOPLEFT", body, "TOPLEFT", x.x, off - x.y); f:SetSize(x.w, x.h); paint[x.k](f, x.d, x.w, x.h); f:Show() end end
   for k, p in pairs(pool) do for i = (used[k] or 0) + 1, #p do p[i].d = nil; p[i]:Hide() end end
-  local much = total > view(); win.thumb:SetShown(much); if much then local h = math.max(24, view() * view() / total); put(win.thumb, win, W - 6, TOP + 6 + (view() - h) * off / (total - view()), 3, h) end
+  local much = total > view(); win.bar:SetShown(much); if much then local h = math.max(24, view() * view() / total); win.bar.at, win.bar.h = (view() - h) * off / (total - view()), h; put(win.thumb, win, W - 6 - (win.bar.hot and 2 or 0), TOP + 6 + win.bar.at, win.bar.hot and 5 or 3, h) end; win.thumb:SetShown(much)
 end
 function U.page()
   local ok, parts
@@ -547,6 +547,7 @@ local function settings()
   local db, me = C.db(), C.me(); local rows = {}
   local function s(name, sub, value, fn) rows[#rows + 1] = {name = name, sub = sub, r = ACCENT .. value .. "|r", click = function() fn(); U.draw() end, plain = true, cells = {WHITE .. name .. "|r", GRAY .. sub .. "|r", ACCENT .. value .. "|r"}} end
   s("Look", "The logo at the top does the same", simple() and "Simple" or "Terminal", function() U.switch() end)
+  s("Window size", "Drag the corner at the bottom right, or click here to go one step bigger", ("%.0f%%"):format((win:GetScale() or 1) * 100), function() local n = win:GetScale() + 0.1; if n > 1.6 then n = 0.7 end; T.setSize(n) end)
   s("BiS on item tooltips", "Point at an item to see who it is BiS for", db.map.notip and "off" or "on", function() db.map.notip = not db.map.notip or nil end)
   s("Raid alerts", "1 hour and 15 minutes before a raid you signed up for", db.map.noalert and "off" or "on", function() db.map.noalert = not db.map.noalert or nil end)
   s("Who a drop is BiS for", "A pop-up in your own raid when a boss is looted", db.nodrops and "off" or "on", function() db.nodrops = not db.nodrops or nil end)
@@ -774,7 +775,7 @@ function U.paintMid()
       if d.head then font(b.a, bold, 11.5); b.a:SetText(GRAY .. d.head .. "|r"); b.r:SetText(GRAY .. (d.right or "") .. "|r"); put(b.a, b, 9, 8, 130, 14); put(b.r, b, 130, 8, MID - 153, 14)
       else font(b.a, bold, 12.5); font(b.b, face, 11); font(b.r, face, 11); local rw = d.r ~= "" and (d.rw or 66) or 0; b.a:SetText((d.click and "" or GRAY) .. d.name); b.b:SetText(GRAY .. (d.sub or "") .. "|r"); b.r:SetText(GRAY .. d.r .. "|r"); put(b.a, b, 11, 5, MID - 36 - rw, 16); put(b.b, b, 11, 21, MID - 34, 14); put(b.r, b, MID - 24 - rw, 6, rw, 14) end; b:Show() end end
   for i = n + 1, #mid.rows do mid.rows[i].d = nil; mid.rows[i]:Hide() end
-  local much = (mid.total or 0) > vh; mid.thumb:SetShown(much); if much then local h = math.max(24, vh * vh / mid.total); put(mid.thumb, win.midf, MID - 5, (vh - h) * mid.off / (mid.total - vh), 3, h) end
+  local much = (mid.total or 0) > vh; mid.thumb:SetShown(much); win.midbar:SetShown(much); if much then local h = math.max(24, vh * vh / mid.total); win.midbar.at, win.midbar.h = (vh - h) * mid.off / (mid.total - vh), h; put(mid.thumb, win.midf, MID - 5 - (win.midbar.hot and 2 or 0), win.midbar.at, win.midbar.hot and 5 or 3, h) end
 end
 function U.switch() C.db().map.look = simple() and "term" or nil; off = 0; U.draw() end
 local function typed(t)
@@ -783,7 +784,7 @@ local function typed(t)
 end
 local function build()
   win = CreateFrame("Frame", "UncappedAddonWindow", UIParent, "BackdropTemplate"); win:SetSize(W, H); win:SetPoint("CENTER"); win:SetFrameStrata("HIGH"); win:SetMovable(true); win:SetClampedToScreen(true); win:EnableMouse(true); win:RegisterForDrag("LeftButton"); win:SetScript("OnDragStart", win.StartMoving); win:SetScript("OnDragStop", win.StopMovingOrSizing); tinsert(UISpecialFrames, "UncappedAddonWindow"); win:Hide()
-  pcall(function() local w, h = UIParent:GetWidth(), UIParent:GetHeight(); if w > 100 and h > 100 then win:SetScale(math.min(1, (w - 20) / W, (h - 20) / H)) end end)      -- a small screen, or big interface scale
+  pcall(function() local w, h = UIParent:GetWidth(), UIParent:GetHeight(); if w > 100 and h > 100 then win.first = math.min(1, (w - 20) / W, (h - 20) / H); win:SetScale(C.db().map.scale or win.first) end end)      -- a small screen, or big interface scale
   win.edge = rounded(win, "BACKGROUND"); win.edge.set(0, 0, W, H, 14); win.edge.color(LINE); local s = CreateFrame("Frame", nil, win); s:SetAllPoints(); win.side = s; s.bg = rounded(s, "BACKGROUND"); s.bg.set(1, 1, W - 2, H - 2, 13); s.bg.color(BG)
   s.menu = rounded(s, "BORDER"); s.menu.set(1, TOP, MENU - 1, H - TOP - 1, 13, false, true); s.menu.color({0.063, 0.055, 0.09}); local fix = fill(s, {0.063, 0.055, 0.09}, "ARTWORK"); put(fix, s, MENU - 13, H - 15, 13, 14)
   local a, b2 = fill(s, LINE, "ARTWORK"), fill(s, LINE, "ARTWORK"); put(a, s, 1, TOP, W - 2, 1); put(b2, s, MENU, TOP, 1, H - TOP - 1)
@@ -791,6 +792,24 @@ local function build()
   body = CreateFrame("Frame", nil, win); body:SetClipsChildren(true); body:SetFrameLevel(win:GetFrameLevel() + 5); win:EnableMouseWheel(true)
   win:SetScript("OnMouseWheel", function(_, d) if mid.on and win.midf.IsMouseOver and win.midf:IsMouseOver() then mid.off = mid.off - d * 82; U.paintMid() else off = off - d * 63; U.paint() end end)
   local over = CreateFrame("Frame", nil, win); over:SetAllPoints(); over:SetFrameLevel(win:GetFrameLevel() + 8); win.thumb = over:CreateTexture(nil, "OVERLAY"); win.thumb:SetColorTexture(0.35, 0.31, 0.47, 1)
+  -- drag the scroll bar, or click next to it to jump there
+  local function dragBar(parent, x, y, h, thumb, move) local b = CreateFrame("Button", nil, parent); b.h, b.at = 24, 0; put(b, parent, x, y, 12, h); b:SetFrameLevel(win:GetFrameLevel() + 12)
+    local function where() local _, cy = GetCursorPosition(); return (b:GetTop() or 0) - cy / b:GetEffectiveScale() end
+    b.follow = function() move((where() - b.grab) / math.max(1, b:GetHeight() - b.h)) end
+    b:SetScript("OnMouseDown", function(_, key) if key ~= "LeftButton" then return end; local p = where(); b.grab = p >= b.at and p <= b.at + b.h and p - b.at or b.h / 2; b.drag = true; b.follow(); b:SetScript("OnUpdate", b.follow) end)
+    local function stop() b.drag = nil; b:SetScript("OnUpdate", nil); if b.IsMouseOver and not b:IsMouseOver() then b.hot = nil; thumb():SetColorTexture(0.35, 0.31, 0.47, 1); U.paint(); U.paintMid() end end; b:SetScript("OnMouseUp", stop); b:SetScript("OnHide", function() b.drag, b.hot = nil, nil; b:SetScript("OnUpdate", nil) end)
+    b:SetScript("OnEnter", function() b.hot = true; thumb():SetColorTexture(0.706, 0.361, 1, 1); U.paint(); U.paintMid() end); b:SetScript("OnLeave", function() if not b.drag then stop() end end); b:Hide(); return b end
+  win.bar = dragBar(win, W - 13, TOP + 6, H - TOP - 9, function() return win.thumb end, function(p) off = math.max(0, math.min(1, p)) * math.max(0, total - view()); U.paint() end)
+  win.midbar = dragBar(win.midf, MID - 14, 0, H - TOP - 9, function() return mid.thumb end, function(p) mid.off = math.max(0, math.min(1, p)) * math.max(0, (mid.total or 0) - win.midf:GetHeight()); U.paintMid() end)
+  -- the corner makes the whole window bigger or smaller, right-click puts it back
+  local grip = CreateFrame("Button", nil, win); win.grip = grip; put(grip, win, W - 17, H - 17, 16, 16); grip:SetFrameLevel(win:GetFrameLevel() + 14); for i = 1, 3 do local l = grip:CreateTexture(nil, "OVERLAY"); l:SetColorTexture(0.55, 0.5, 0.68, 0.9); put(l, grip, 14 - i * 4, 11, 2, 2); local m = grip:CreateTexture(nil, "OVERLAY"); m:SetColorTexture(0.55, 0.5, 0.68, 0.9); if i < 3 then put(m, grip, 10, 11 - i * 4, 2, 2) else put(m, grip, 6, 7, 2, 2) end end
+  local function size(s, l, t) s = math.max(0.6, math.min(1.6, s)); win:SetScale(s); win:ClearAllPoints(); win:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", l / s, t / s); C.db().map.scale = s end
+  local function corner() return (win:GetLeft() or 0) * win:GetScale(), (win:GetTop() or 0) * win:GetScale() end
+  T.setSize = function(s) local l, t = corner(); size(s, l, t) end
+  grip:RegisterForClicks("RightButtonUp"); grip:SetScript("OnClick", function() C.db().map.scale = nil; win:ClearAllPoints(); win:SetPoint("CENTER"); win:SetScale(win.first or 1) end)
+  grip:SetScript("OnMouseDown", function(self, key) if key ~= "LeftButton" then return end; local l, t = corner(); self:SetScript("OnUpdate", function() local x = GetCursorPosition() / UIParent:GetEffectiveScale(); size((x - l) / W, l, t) end) end)
+  grip:SetScript("OnMouseUp", function(self) self:SetScript("OnUpdate", nil) end); grip:SetScript("OnHide", function(self) self:SetScript("OnUpdate", nil) end)
+  grip:SetScript("OnEnter", function(self) GameTooltip:SetOwner(self, "ANCHOR_TOPLEFT"); GameTooltip:ClearLines(); GameTooltip:AddLine("Drag: bigger or smaller"); GameTooltip:AddLine(GRAY .. "Right-click: normal size|r"); GameTooltip:Show() end); grip:SetScript("OnLeave", function() GameTooltip:Hide() end)
   win.drop = CreateFrame("Frame", nil, win); win.drop:SetFrameLevel(win:GetFrameLevel() + 30); win.drop:EnableMouse(true); win.drop:SetPoint("TOPRIGHT", win, "TOPRIGHT", -20, -(TOP + 52)); win.drop.edge, win.drop.bg, win.drop.rows = rounded(win.drop, "BACKGROUND"), rounded(win.drop, "BORDER"), {}; win.drop:Hide()
   -- the menu
   win.heads = {}; for i = 1, 3 do win.heads[i] = text(s, "SemiBold", 10.5) end; win.menu = {}
