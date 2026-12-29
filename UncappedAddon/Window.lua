@@ -321,6 +321,21 @@ function P.item(id)                          -- one item: which specs, and who t
     if #rows > 0 then parts[#parts + 1] = {t = "list", title = T.TIER[k] .. " for", cols = {{"Spec", w = 220}, {"Who", w = 538}}, rows = rows} end end
   if #parts == 1 then parts[2] = {t = "note", note = "Not on the list of any spec on uncapped.win."} end; return parts
 end
+-- one item: what everyone's Auctionator says
+local function dayText(d) return not d and "age unknown" or d <= 0 and "today" or d == 1 and "yesterday" or d .. " days ago" end
+function P.ah(id)
+  T.askPrice(id); local n = T.name(id); if not n then pcall(C_Item.RequestLoadItemDataByID, id) end; local l, lo, hi = T.prices(id); local wait = T.asking(id)
+  local parts = {{t = "hero", title = n or "Item " .. id, icon = T.itemIcon(id), sub = "Auction prices from the guild" .. (wait and ", asking everyone online..." or "")}}
+  if #l == 0 then parts[2] = {t = "note", h = 60, note = wait and "Give it a few seconds." or "Nobody online has a price for this. They need Auctionator, this version of the addon, and a scan where the item was up."}; return parts end
+  local top = l[1]; parts[2] = {t = "nums", nums = {{GOLD .. T.gold(top.p) .. "|r", "Newest scan, " .. dayText(top.d)}, {lo and GOOD .. T.gold(lo) .. "|r" or GRAY .. "-|r", "Lowest, 7 days"}, {hi and WARN .. T.gold(hi) .. "|r" or GRAY .. "-|r", "Highest, 7 days"}, {WHITE .. #l .. "|r", #l == 1 and "Person with scans" or "People with scans"}}}
+  local rows = {}; for i, x in ipairs(l) do if i <= 25 then local week = x.lo and (x.lo == x.hi and T.gold(x.lo) or T.gold(x.lo) .. " to " .. T.gold(x.hi)) or "no scan this week"; local me = x.n == C.me()
+    rows[i] = {name = C.classed(x.n, C.classOf(x.n)) .. (me and GRAY .. " (you)|r" or ""), sub = "7 days: " .. week, r = GOLD .. T.gold(x.p) .. "|r", rsub = dayText(x.d), plain = true, cells = {C.classed(x.n, C.classOf(x.n)), GOLD .. T.gold(x.p) .. "|r", WHITE .. dayText(x.d) .. "|r", GRAY .. week .. "|r"}} end end
+  parts[3] = {t = "list", title = "By person", right = "cheapest offer they saw, for one", cols = {{"Who", w = 220}, {"Price", w = 140}, {"Scanned", w = 140}, {"Last 7 days", w = 258, right = true}}, rows = rows}; return parts
+end
+local function ahRows(t)
+  local l, rows = T.ahFind(t, 8), {}; for i, x in ipairs(l) do local p = T.scan(x.id); rows[i] = {name = item(x.id, x.n), icon = T.itemIcon(x.id), sub = "See everyone's prices", r = p and GOLD .. T.gold(p) .. "|r" or "", rsub = p and "your scan" or nil, link = "item:" .. x.id, click = function() U.open(function() return P.ah(x.id) end) end, cells = {item(x.id, x.n), GRAY .. "see everyone's prices|r", p and GOLD .. T.gold(p) .. "|r" or ""}} end
+  return #rows > 0 and {t = "list", title = "Auction house", right = l.all > #rows and l.all - #rows .. " more, type a bit more" or nil, cols = {{"Item", w = 330}, {"", w = 270}, {"Your scan", w = 158, right = true}}, rows = rows} or nil
+end
 function P.search(t)
   T.preload(); local low, parts = t:lower(), {}
   local rec = T.recipes(t); local top = rec[1]
@@ -331,6 +346,7 @@ function P.search(t)
     for i = 2, math.min(#rec, 9) do local r = rec[i]; also[#also + 1] = {name = r.n, icon = T.recipeIcon(r.id), r = GRAY .. #r.m .. (#r.m == 1 and " person|r" or " people|r"), click = function() U.ask(r.n) end, cells = {WHITE .. r.n .. "|r", GRAY .. T.LETTER[r.m.p] .. "|r", GRAY .. #r.m .. (#r.m == 1 and " person|r" or " people|r")}} end
     if #also > 0 then parts[#parts + 1] = {t = "list", title = #rec > 1 and "Also found" or "Recipe", right = #rec > 9 and #rec - 9 .. " more, type a bit more" or nil, rows = also} end
   end
+  local ah = ahRows(t); if ah then parts[#parts + 1] = ah end
   local g, who, names = T.roster(), {}, {}; for n in pairs(g) do names[n] = true end; for n in pairs(C.db().mates) do names[n] = true end; for n in pairs(names) do if n:lower():find(low, 1, true) then who[#who + 1] = personRow(n, g) end end
   table.sort(who, function(a, b) if a.on ~= b.on then return a.on end; return a.n < b.n end); while #who > 8 do table.remove(who) end
   if #who > 0 then table.insert(parts, 1, {t = "list", table = true, title = "People", cols = GCOLS, rows = who}) end
@@ -346,12 +362,12 @@ function P.search(t)
   table.sort(worn, function(a, c) return a.n < c.n end); while #worn > 10 do table.remove(worn) end; if #worn > 0 then parts[#parts + 1] = {t = "list", title = "Who wears it", rows = worn} end
   local met = T.metList(t); if #met > 0 then parts[#parts + 1] = P.metRows(met, 6, "People you ran with") end
   local f = P.found(t, 15); if f then parts[#parts + 1] = f end
-  if #parts > 0 and not top then
+  if #parts > 0 and not top and not ah then
     local many, n2 = {}, 0; for key in pairs(C.db().recipes) do local n = key:match("^(.*)/"); if not many[n] then many[n] = true; n2 = n2 + 1 end end
     parts[#parts + 1] = {t = "note", h = 60, note = "Nobody is known to make \"" .. t .. "\". " .. (n2 == 0 and "Nobody has shared recipes yet" or n2 == 1 and "1 person has shared recipes so far" or n2 .. " people have shared recipes so far") .. ". It happens by itself when they open their profession window once with version 0.16 or newer." .. (b and "" or "\n" .. noBis())}
   end
-  if #parts == 0 then parts[1] = {t = "note", h = 80, note = "Nothing found for \"" .. t .. "\"." .. (next(C.db().recipes) and "" or "\nRecipes show up once people with the addon open their profession window.") .. (b and "" or "\n" .. noBis())} end
-  if not top and #who == 0 and #met == 0 then local s = P.silent(4); if s then parts[#parts + 1] = s end end
+  if #parts == 0 then parts[1] = {t = "note", h = 80, note = "Nothing found for \"" .. t .. "\"." .. (next(C.db().recipes) and "" or "\nRecipes show up once people with the addon open their profession window.") .. "\nLooking for a price? Drag the item into the search box." .. (b and "" or "\n" .. noBis())} end
+  if not top and not ah and #who == 0 and #met == 0 then local s = P.silent(4); if s then parts[#parts + 1] = s end end
   return parts
 end
 
@@ -516,6 +532,7 @@ local function settings()
   s("Who a drop is BiS for", "A pop-up in your own raid when a boss is looted", db.nodrops and "off" or "on", function() db.nodrops = not db.nodrops or nil end)
   s("Boss kills", "One chat line when another guild raid kills a boss", (db.news or not db.nokills) and "on" or "off", function() if db.news or not db.nokills then db.nokills, db.news = true, nil else db.nokills = nil end end)
   s("What they dropped", "Adds the drops to that line, and a small pop-up", db.news and "on" or "off", function() db.news = not db.news or nil; if db.news then db.nokills = nil end end)
+  s("Share my auction prices", "Guildmates can ask your Auctionator for one item at a time", db.noah and "off" or "on", function() db.noah = not db.noah or nil end)
   s("Map icon", "The round button at the minimap", db.map.off and "off" or "on", function() db.map.off = not db.map.off or nil; T.mini() end)
   s("This character", "Records and shares. Off = it does nothing at all", db.on[me] and "on" or "off", function() if db.on[me] then db.off[me] = true; db.on[me] = nil else db.off[me] = nil; db.on[me] = true; pcall(T.wake) end end)
   rows[#rows + 1] = {name = "What it saves and shares", sub = "Everything, in plain words", click = function() U.open(P.about) end, cells = {WHITE .. "What it saves and shares|r", GRAY .. "everything, in plain words|r", ACCENT .. "read|r"}}
@@ -652,7 +669,7 @@ function P.silent(few, letter)
   return {t = "list", title = letter and "Might know it too" or "Recipes not shared yet", right = letter and "recipes not shared yet" or "the search can't find these", cols = {{"", w = 24}, {"Who", w = 180}, {"Profession", w = 140}, {"Why", w = 270}, {"", w = 144, right = true}}, rows = rows}
 end
 function P.about()
-  local rows = {}; for _, x in ipairs({{"The guild gets", "class, spec, level, gear, enchants, professions, recipes you know, durability, raid lockouts, boss kills, weekly quest, and finished guild raids"}, {"Your raid gets", "potions and runes you used on a boss, if your weapon had an oil or stone, and when you disenchant a raid drop: what came out and your last Auctionator price for it"}, {"Officers' copies save", "the guild list from the game, for the website: names, rank, level, class, last online and professions. No notes, no zones"}, {"Only on your PC", "your dungeons, crafting cooldowns, damage, healing and deaths. They are never sent"}, {"Your bags and bank", "the addon looks if you already have an item from the BiS list. None of it is shared: not with the guild, not with officers, not with the website"}, {"People you ran with", "names from your dungeons, and your cool, avoid and notes. Only on your PC. Nobody else can see them"}, {"Officers see", "who has a flask and food before a pull, in guild raids. Everybody else sees only themselves"}, {"Never", "whispers, gold, chat. It doesn't click, trade or write in chat for you"}, {"The website gets", "only what an officer uploads by hand: bosses, who was there, drops and who has them"}}) do rows[#rows + 1] = {t = "hero", title = x[1]}; rows[#rows] = {t = "note", h = 44, note = WHITE .. x[1] .. ": |r" .. GRAY .. x[2] .. ".|r"} end
+  local rows = {}; for _, x in ipairs({{"The guild gets", "class, spec, level, gear, enchants, professions, recipes you know, durability, raid lockouts, boss kills, weekly quest, and finished guild raids"}, {"Your raid gets", "potions and runes you used on a boss, if your weapon had an oil or stone, and when you disenchant a raid drop: what came out and your last Auctionator price for it"}, {"Guildmates can ask", "your last Auctionator price and the last 7 days, for one item at a time. You can turn it off in Settings"}, {"Officers' copies save", "the guild list from the game, for the website: names, rank, level, class, last online and professions. No notes, no zones"}, {"Only on your PC", "your dungeons, crafting cooldowns, damage, healing and deaths. They are never sent"}, {"Your bags and bank", "the addon looks if you already have an item from the BiS list. None of it is shared: not with the guild, not with officers, not with the website"}, {"People you ran with", "names from your dungeons, and your cool, avoid and notes. Only on your PC. Nobody else can see them"}, {"Officers see", "who has a flask and food before a pull, in guild raids. Everybody else sees only themselves"}, {"Never", "whispers, gold, chat. It doesn't click, trade or write in chat for you"}, {"The website gets", "only what an officer uploads by hand: bosses, who was there, drops and who has them"}}) do rows[#rows + 1] = {t = "hero", title = x[1]}; rows[#rows] = {t = "note", h = 44, note = WHITE .. x[1] .. ": |r" .. GRAY .. x[2] .. ".|r"} end
   table.insert(rows, 1, {t = "hero", title = "What it saves and shares", sub = "Version " .. C.VERSION .. (T.quiet() and ", test version" or "")}); return rows
 end
 function P.me()
@@ -722,9 +739,13 @@ local function build()
   bk:SetScript("OnEnter", function() if #hist > 0 then bk.bg.color({0.255, 0.188, 0.42}) end end); bk:SetScript("OnLeave", function() bk.bg.color({0.184, 0.137, 0.314}) end); win.crumb = text(s, "SemiBold", 13.5); put(win.crumb, s, 138, 17, W - 138 - 356, 17)
   win.ring, win.field = rounded(s, "BORDER"), rounded(s, "ARTWORK"); win.field.set(W - 340, 11, 288, 28, 8); win.field.color(FIELD); local mag = s:CreateTexture(nil, "OVERLAY"); mag:SetTexture(PATH .. "search.tga"); mag:SetVertexColor(0.553, 0.525, 0.639); put(mag, s, W - 330, 18, 14, 14)
   box = CreateFrame("EditBox", nil, win); win.box = box; box:SetFrameLevel(win:GetFrameLevel() + 9); put(box, win, W - 308, 11, 250, 28); box:SetAutoFocus(false); box:SetMaxLetters(0); box:SetTextColor(1, 1, 1); win.hint = box:CreateFontString(nil, "OVERLAY"); font(win.hint, "Regular", 13); font(box, "Regular", 13); win.hint:SetJustifyH("LEFT"); put(win.hint, box, 0, 6, 250, 16); win.hint:SetText("|cff8d86a3Item, enchant, person or boss|r")
-  box:SetScript("OnEditFocusGained", function() T.preload(); U.chrome() end); box:SetScript("OnEditFocusLost", function() U.chrome() end)
+  box:SetScript("OnEditFocusGained", function() T.preload(); T.ahWarm(); U.chrome() end); box:SetScript("OnEditFocusLost", function() U.chrome() end)
   box:SetScript("OnEscapePressed", function(self) if q then self:ClearFocus(); U.back() elseif self:GetText() ~= "" then self:SetText(""); self:ClearFocus(); U.draw() else self:ClearFocus(); win:Hide() end end)
   box:SetScript("OnEnterPressed", function(self) self:ClearFocus(); if q then for _, x in ipairs(lay) do if (x.k == "row" or x.k == "tr" or x.k == "ts") and x.d.click then x.d.click(); return end end end end)
+  -- an item dragged into the search box, or shift-clicked while you type in it: its auction prices
+  local function price(id) if not id then return end; box:SetText(""); box:ClearFocus(); q, stack = nil, {}; U.open(function() return P.ah(id) end) end
+  local function drop() local kind, id = GetCursorInfo(); if kind == "item" and tonumber(id) then ClearCursor(); price(tonumber(id)) end end; box:SetScript("OnReceiveDrag", drop); box:SetScript("OnMouseUp", drop)
+  if hooksecurefunc and HandleModifiedItemClick then hooksecurefunc("HandleModifiedItemClick", function(link) if win:IsShown() and box:HasFocus() and IsModifiedClick("CHATLINK") and type(link) == "string" and not C.isSecret(link) then price(tonumber(link:match("item:(%d+)"))) end end) end
   local wait = false; box:SetScript("OnTextChanged", function(self, user) if not user or wait then return end; wait = true; C_Timer.After(0.25, function() wait = false; typed(self:GetText() or "") end) end)
   local logo = CreateFrame("Button", nil, win); logo:SetFrameLevel(win:GetFrameLevel() + 9); logo:SetSize(26, 26); logo:SetPoint("TOPLEFT", win, "TOPLEFT", 14, -12); local lt = logo:CreateTexture(nil, "ARTWORK"); lt:SetTexture(PATH .. "icon.tga"); lt:SetAllPoints(); local lh = logo:CreateTexture(nil, "HIGHLIGHT"); lh:SetTexture(PATH .. "icon.tga"); lh:SetAllPoints(); lh:SetBlendMode("ADD"); lh:SetAlpha(0.35); logo:SetScript("OnClick", U.switch)
   logo:SetScript("OnEnter", function() GameTooltip:SetOwner(logo, "ANCHOR_LEFT"); GameTooltip:ClearLines(); GameTooltip:AddLine(ACCENT .. "Switch to " .. (simple() and "Terminal" or "Simple") .. "|r"); GameTooltip:AddLine(GRAY .. "Same pages, other look|r"); GameTooltip:Show() end); logo:SetScript("OnLeave", function() GameTooltip:Hide() end)

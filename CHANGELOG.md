@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.31.0 (test version), Dec 28, 2026
+- Auction prices from the guild: search an item, or drag it into the search box, and everyone online with Auctionator shows their last price, how old it is, and the lowest and highest of the last 7 days.
+- New in Settings: Share my auction prices (on). Only one item is asked for at a time, nobody gets your whole list.
+
 ## 0.30.0 (test version), Dec 28, 2026
 - Disenchants page: lowest and highest price of each mat in the last 7 days, from the Auctionator scans of everyone in the guild who is online. The total shows its range too.
 

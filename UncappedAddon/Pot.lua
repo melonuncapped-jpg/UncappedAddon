@@ -65,7 +65,7 @@ function T.pickDE(n)
   C.db().deers = {at = now(), names = o}; tellPicks(); C.refresh(); if n == C.me() then keep(n, 0, "", myScan()) end
 end
 function T.deHeard(who, rest)
-  if rest == "=H?" then if GetTime() - toldWeek > 300 then toldWeek = GetTime(); C_Timer.After(math.random(1, 15), function() local t = myWeek(); if t ~= "" then C.send("GUILD", "O;=H;" .. t) end end) end; return true end
+  if rest == "=H?" then if GetTime() - toldWeek > 300 and not C.db().noah then toldWeek = GetTime(); C_Timer.After(math.random(1, 15), function() local t = myWeek(); if t ~= "" then C.send("GUILD", "O;=H;" .. t) end end) end; return true end
   local wk = rest:match("^=H;([%d%.,]+)$"); if wk then weeks[who] = {at = GetTime(), t = wk}; C.refresh(); return true end
   local at, names = rest:match("^=E;(%d+);(.*)$"); at = tonumber(at)
   if at then if not (C.isOfficer(who) or leads(who)) or at > now() + 600 or #names > 200 then return true end; local d = C.db().deers; if d and d.at >= at then return true end
