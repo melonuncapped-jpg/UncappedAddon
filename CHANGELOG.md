@@ -4,6 +4,9 @@
 - Shift-click any item in the window while you are typing in chat, and its link goes into your message.
 - Shift-click an item link in chat (or an item in your bags) while the window is open and you are not typing, and its page opens with prices and where it comes from. Shift + right click a chat link does it also while you are typing.
 - Prices: how many were up on the auction house, next to every scan.
+- Search "weekly" or "rotation": the four versions of the weekly quest with their dungeons, and what is in the box.
+- Not your thing? Shift-click the title of a part of your Overview to hide it. Hiding the weekly box also stops counting and sharing yours. Settings brings it back.
+- Weekly box: boxes with only materials count too.
 
 ## 0.44.2 (test version), Dec 29, 2026
 - Command center, Performance: damage and healers have their own lists, tanks and off-tanks are in a folded list, and healers aren't judged on fights where they did damage.

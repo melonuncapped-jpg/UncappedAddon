@@ -85,7 +85,13 @@ if hooksecurefunc then
   if SetItemRef then hooksecurefunc("SetItemRef", function(link, shown, b) if type(link) ~= "string" or C.isSecret(link) or not IsShiftKeyDown() then return end; local ok, err = pcall(take2, link, type(shown) == "string" and shown:match("%[(.-)%]") or nil, b == "RightButton"); if not ok then C.save("Link from the chat", "error", C.clean(err)) end end) end
   if HandleModifiedItemClick then hooksecurefunc("HandleModifiedItemClick", function(link) if type(link) == "string" and not C.isSecret(link) and IsShiftKeyDown() and link:find("item:%d") then pcall(take2, link:match("item:[%-%d:]+")) end end) end
 end
+-- parts of the Overview somebody doesn't want: shift-click the title, or Settings. The weekly box also stops counting and sharing
+local BITS = {{"parse", "Your parses"}, {"watch", "Watchlist"}, {"cds", "Cooldowns"}, {"week", "This week"}, {"box", "Weekly box"}, {"loot", "My raid loot"}, {"ready", "Are you ready?"}}
+local function hidden(k) local h = C.db().hide; return h and h[k] or false end
+function T.hideBit(k) local db = C.db(); db.hide = db.hide or {}; db.hide[k] = not db.hide[k] or nil; local name = k; for _, x in ipairs(BITS) do if x[1] == k then name = x[2] end end
+  C.say(db.hide[k] and "Hidden: " .. name .. "." .. (k == "box" and " Your boxes aren't written down or shared any more." or k == "loot" and " Raid loot is still tracked for everyone, it's part of the loot rules." or "") .. " Settings brings it back." or name .. " is back."); if k == "box" then C.changed(); C_Timer.After(130, C.changed) end; U.draw() end
 local function clicked(d)
+  if d.hide and IsShiftKeyDown() then return T.hideBit(d.hide) end
   if d.link and IsShiftKeyDown() then local id = tonumber(d.link:match("item:(%d+)")); if id then T.toChat(id) end; return end
   if d.click then d.click() end
 end
@@ -221,7 +227,7 @@ local function drawTerm(parts, X, w, y)
       for i, s in ipairs(p.pair) do local x, w2 = X + (i - 1) * half, i == 1 and half - 1 or w - half; local cols = {{s[1], w = w2 - 130}, {s[2] or "", w = 130, right = true}}; add("th", x, y, w2, 21, {cols = cols}); most = math.max(most, rows(x, w2, cols, s.rows, y + 21)) end; y = most
     end
     if p.t == "list" and not p.plain then
-      if p.title then add("bar", X, y, w, 25, {title = strip(p.title), right = strip(p.right), click = p.click}); y = y + 25 end
+      if p.title then add("bar", X, y, w, 25, {title = strip(p.title), right = strip(p.right), click = p.click, hide = p.hide, tip = p.tip}); y = y + 25 end
       local cols = fit(p.cols or {{"", w = 330}, {"", w = 220}, {"", w = 208, right = true}}, w); if p.cols and p.cols[2][1] ~= "" then local by = p.key and sort[p.key]; add("th", X, y, w, 21, {cols = cols, by = by and by[1], pick = pickCol(p)}); y = y + 21 end
       y = rows(X, w, cols, sorted(p), y)
     elseif p.t == "lines" then
@@ -307,7 +313,7 @@ local function personRow(n, g, btn)
 end
 local GCOLS = {{"", w = 24}, {"Raider", w = 132}, {"Rank", w = 88}, {"Spec", w = 64}, {"ilvl", w = 44, right = true}, {"Ench", w = 50, right = true}, {"Professions", w = 138}, {"Saved", w = 100}, {T.wkIcon(15), w = 48}, {"Seen", w = 70, right = true}}      -- the blue swirl = the weekly dungeon quest
 local HAS, OFFI = "\1has", "\1off"          -- Guild Master, Co-GM and Officer share one button
-local lootList, myLoot
+local lootList, myLoot, weekInfo
 local pick                                  -- the rank picked on the Guild tab, nil = everybody
 function P.guild()
   local g, names, on, offl, all = T.roster(), {}, {}, {}, {}; for n in pairs(g) do names[#names + 1] = n end; if #names == 0 then for n in pairs(C.db().mates) do names[#names + 1] = n end; names[#names + 1] = C.me() end; table.sort(names)
@@ -570,7 +576,18 @@ local function searchFor(t)
   return parts
 end
 -- first exactly what was typed. Only when there is nothing, once more with typos allowed
+-- typing "weekly", "rotation", "satchel" and so on: the four quests and what the box can hold
+local WORDS = "weekly dungeon quest rewards rotation rotations in demand pix xizzix booty bay undermine satchel weekly box loot gold nugget huge quartz gem silver necklace gold ring titan relics plague records blackrock legal records ancient elven curiosities"
+function weekInfo()
+  local wk = T.wkNow(); local rows = {}; for i, x in ipairs(T.wkSets()) do local d = {}; for k, p in ipairs(x[2]) do d[k] = p[1] end; local on = wk and wk.name:lower() == x[1]:lower(); d = table.concat(d, ", "); rows[i] = {name = x[1], sub = d, r = on and GOLD .. "this week|r" or "", plain = true, cells = {(on and GOLD or WHITE) .. x[1] .. "|r", GRAY .. d .. "|r", on and GOLD .. "this week|r" or ""}} end
+  local ours, all = {0, 0, 0, 0}, 0; for _, x in ipairs(T.boxBoard()) do for k = 1, 4 do ours[k] = ours[k] + x.count[k]; all = all + x.count[k] end end
+  local PART = {"about 49%", "about 19%", "about 10%", "about 4%"}; local r2 = {}; for k = 4, 1, -1 do local x = T.TREASURE[k]; local sub = "Sell it to any vendor" .. (all > 0 and ". Our guild so far: " .. ours[k] or ""); r2[#r2 + 1] = {name = x[1], sub = sub, r = GOLD .. x[2] .. "g|r", rsub = PART[k] .. " of boxes", plain = true, cells = {WHITE .. x[1] .. "|r", GRAY .. sub .. "|r", GOLD .. x[2] .. "g|r" .. GRAY .. "  " .. PART[k] .. "|r"}} end
+  local cols = {{"", w = 200}, {"", w = 408}, {"", w = 150, right = true}}
+  return {{t = "list", title = T.wkIcon(14) .. " Weekly dungeon quest, the four versions", right = "no fixed order known", cols = cols, rows = rows}, {t = "list", title = "What is in the box", right = "one treasure at most, plus materials", cols = cols, rows = r2},
+    {t = "note", h = 60, note = "Materials, about 3% each: Arcane Crystal, Azerothian Diamond, 2 to 4 Pitchblende, or 4 to 6 Truesilver Ore, Essence of Water, Essence of Fire, Demonsage or Blindweed, and more like that. About one box in five has no treasure. Counted by Wowhead's addon in over 3,200 boxes, December 2026."}}
+end
 function P.search(t)
+  local low = t:lower(); if #low >= 4 and WORDS:find(low, 1, true) then T.fuzzy = nil; local parts = weekInfo(); local ok, more = pcall(searchFor, t); if ok and not more.none then for _, x in ipairs(more) do parts[#parts + 1] = x end end; return parts end
   T.fuzzy = nil; local parts = searchFor(t); if not parts.none or #t < 4 then return parts end
   T.fuzzy = true; local ok, near = pcall(searchFor, t); T.fuzzy = nil; if not ok or near.none then return parts end
   table.insert(near, 1, {t = "note", h = 26, note = "Nothing is called \"" .. t .. "\". This is close:"}); return near
@@ -760,7 +777,10 @@ s("Big window", "Shows more at once. Drag the corner at the bottom right to zoom
   rows[#rows + 1] = {name = "Statistics", sub = "Nothing useful in here", r = ACCENT .. "open|r", click = function() U.open(function() return P.fun() end) end, cells = {WHITE .. "Statistics|r", GRAY .. "nothing useful in here|r", ACCENT .. "open|r"}}
   return {t = "list", cols = {{"", w = 200}, {"", w = 448}, {"", w = 110, right = true}}, rows = rows}
 end
-function P.settings() return {{t = "hero", title = "Settings", sub = "Uncapped Addon " .. C.VERSION}, settings()} end
+function P.settings()
+  local rows = {}; for i, x in ipairs(BITS) do local on = not hidden(x[1]); local sub = x[1] == "box" and "What came out of your satchel. Off = it isn't written down and nobody sees yours" or x[1] == "loot" and "Off only hides it here, raid loot is tracked for everyone" or "Shown in your Overview"; rows[i] = {name = x[2], sub = sub, r = ACCENT .. (on and "on" or "off") .. "|r", plain = true, click = function() T.hideBit(x[1]) end, cells = {WHITE .. x[2] .. "|r", GRAY .. sub .. "|r", ACCENT .. (on and "on" or "off") .. "|r"}} end
+  return {{t = "hero", title = "Settings", sub = "Uncapped Addon " .. C.VERSION}, settings(), {t = "list", title = "Your Overview", right = "or shift-click a title there", cols = {{"", w = 200}, {"", w = 458}, {"", w = 100, right = true}}, rows = rows}}
+end
 local function linkRow(name, sub, to, label) return {name = name, sub = sub, r = ACCENT .. (label or "Copy the link") .. "|r", click = function() T.link(to) end, cells = {WHITE .. name .. "|r", GRAY .. sub .. "|r", ACCENT .. (label or "copy the link") .. "|r"}} end
 function P.link()
   local need, cols = T.needLink(), {{"", w = 260}, {"", w = 340}, {"", w = 158, right = true}}; local parts = {{t = "hero", title = need and "Connect your Discord" or "Links", sub = need and "You need it for soft reserves, which are coming soon. Two steps, once." or "Click one, then Ctrl+C and paste it in your browser."}}
@@ -963,7 +983,7 @@ local weekRows
 local function openWeek() U.open(P.weekly) end
 function T.wkOpen() if not UncappedAddonWindow or not UncappedAddonWindow:IsShown() then T.toggle() end; openWeek() end
 -- Undermine Satchel: what was in yours
-local VAL = {GRAY, WHITE, ACCENT, GOLD}
+local VAL = {[0] = GRAY, GRAY, WHITE, ACCENT, GOLD}
 local function mats(l) local o = {}; for _, y in ipairs(l) do local n = T.name(y[1]) or y[3]; if not n then pcall(C_Item.RequestLoadItemDataByID, y[1]) end; o[#o + 1] = y[2] .. " " .. (n or "item " .. y[1]) end; return table.concat(o, ", ") end
 local function scoreText(n) local o = {}; for i, x in ipairs(T.TREASURE) do o[i] = (n[i] > 0 and VAL[i] or GRAY) .. n[i] .. "x " .. x[1] .. "|r" end; return table.concat(o, GRAY .. "  ·  |r") end
 local function boxList()
@@ -974,7 +994,7 @@ local function boxList()
   return {t = "list", title = "Weekly box", right = "point at one to see who got what this week", cols = {{"Treasure", w = 150}, {"Opened", w = 96}, {"", w = 422}, {"", w = 90, right = true}}, rows = rows}
 end
 local BCOLS = {{"Raider", w = 140}, {"This week", w = 130}, {"Nugget", w = 62, right = true}, {"Quartz", w = 62, right = true}, {"Necklace", w = 70, right = true}, {"Ring", w = 50, right = true}, {"Worth", w = 64, right = true}, {"Last five", w = 180, right = true}}
-local SHORT = {"10g", "20g", "40g", "100g"}
+local SHORT = {[0] = "0g", "10g", "20g", "40g", "100g"}
 function P.box()
   local b = T.boxBoard(); local all, parts = {0, 0, 0, 0}, {}; for _, x in ipairs(b) do for i = 1, 4 do all[i] = all[i] + x.count[i] end end
   parts[1] = {t = "hero", title = "Weekly box", sub = "What came out of everybody's Undermine Satchel. The addon writes it down, nobody can type it in."}; if #b == 0 then parts[2] = {t = "note", h = 44, note = "Nobody opened one with this version yet. Boxes from before can't be seen."}; return parts end
@@ -1010,13 +1030,13 @@ function weekRows(q2)
   return o
 end
 function P.weekly()
-  local wk, mine = T.wkNow(); if not wk then return {{t = "hero", title = "Weekly dungeon quest", sub = "Nobody with this addon has picked it up yet this week."}, {t = "note", h = 44, note = "You get it from Pix Xizzix in Booty Bay, at level 60. As soon as one of us has it, the three dungeons show up here for everybody."}} end
+  local wk, mine = T.wkNow(); if not wk then local o = {{t = "hero", title = "Weekly dungeon quest", sub = "Nobody with this addon has picked it up yet this week."}, {t = "note", h = 44, note = "You get it from Pix Xizzix in Booty Bay, at level 60. As soon as one of us has it, the three dungeons show up here for everybody."}}; for _, x in ipairs(weekInfo()) do o[#o + 1] = x end; return o end
   local v, who, spots = T.weekly(), T.wkGuild(), T.wkPlaces(wk); local parts = {{t = "hero", title = wk.name, sub = "Weekly dungeon quest from Pix Xizzix, Booty Bay. " .. (v == "done" and "You are done." or mine and "You have " .. v:gsub("/", " of ") .. "." or "You don't have it yet."), btn = {"Weekly box", function() U.open(P.box) end, 100}}}
   local rows = {}; for i, p in ipairs(spots) do local need, short = 0, {}; for _, x in ipairs(who) do if x.h and x.h:sub(i, i) == "0" then need = need + 1; if x.n ~= C.me() then short[#short + 1] = x.n:match("^%S+") end end end
     local st = (v == "done" or mine and mine.have[i]) and GOOD .. "done|r" or GOLD .. "needed|r"; local more = #short > 0 and "Also need it: " .. table.concat(short, ", ", 1, math.min(5, #short)) .. (#short > 5 and " +" .. #short - 5 or "") or ""
     rows[i] = {name = p[1], sub = (p[3] ~= "" and p[3] .. ": " .. p[4] or "") .. (more ~= "" and ". " .. more or ""), r = st, plain = true, cells = {WHITE .. p[1] .. "|r", GRAY .. p[3] .. "|r", GRAY .. more .. "|r", st}} end
   parts[2] = {t = "list", title = "The three dungeons", cols = {{"Where", w = 190}, {"Boss", w = 190}, {"", w = 278}, {"You", w = 100, right = true}}, rows = rows}; local sh = v ~= "done" and shareRow(); if sh then parts[#parts + 1] = {t = "list", title = "Your group", cols = {{"", w = 250}, {"", w = 408}, {"", w = 100, right = true}}, rows = {sh}} end
-  for _, x in ipairs(weekGroups(who, spots)) do parts[#parts + 1] = x end; return parts
+  for _, x in ipairs(weekGroups(who, spots)) do parts[#parts + 1] = x end; for _, x in ipairs(weekInfo()) do parts[#parts + 1] = x end; return parts
 end
 function P.me()
   local me, w = C.me(), T.week(); local name, best = T.fastest(); local c = C.unpackCard(C.myCard()); local cds, rows, side = T.cooldowns(), {}, {"Cooldowns", "", rows = {}}
@@ -1031,7 +1051,11 @@ function P.me()
   local left = {"This week", "", rows = {{cells = {WHITE .. "Dungeons|r", GOLD .. w.dungeons .. "|r"}}, {cells = {WHITE .. "Bosses down|r", GOLD .. w.bosses .. "|r"}}, {cells = {WHITE .. "Deaths|r", (w.deaths > 0 and WARN or GRAY) .. w.deaths .. "|r"}}}}; if best then left.rows[4] = {cells = {WHITE .. "Fastest " .. name .. "|r", WHITE .. C.clock(best) .. "|r"}} end
   local cd, week = {}, {}; for i, x in ipairs(rows) do if i <= #cds then cd[#cd + 1] = x else week[#week + 1] = x end end; for _, l in ipairs({cd, week}) do for _, x in ipairs(l) do x.cells = {WHITE .. x.name .. "|r", x.sub or "", x.r or x.btn and ACCENT .. x.btn[1]:lower() .. "|r"} end end
   if #allCds > #cds then cd[#cd + 1] = {name = ACCENT .. "See all|r", r = GRAY .. #allCds .. "|r", click = function() U.open(function() local l = {}; for i, x in ipairs(T.cooldowns()) do l[i] = cdRow(x); l[i].cells = {WHITE .. x.name .. "|r", l[i].sub, l[i].r} end; return {{t = "hero", title = "Cooldowns", sub = "All your characters on this PC. Never shared."}, {t = "list", cols = {{"What", w = 330}, {"Who", w = 270}, {"", w = 158, right = true}}, rows = l}} end) end, cells = {ACCENT .. "see all|r", "", GRAY .. #allCds .. "|r"}} end; if #cd == 0 then cd[1] = {name = GRAY .. "Open your profession window once|r", cells = {GRAY .. "open your profession window once|r"}} end
-  local _, full = T.specOf(me); local tops = {}; local mineP = parseRow(); if mineP then tops[1] = mineP end; tops[#tops + 1] = P.watch(6); tops[#tops + 1] = {t = "cols", {{t = "list", title = "Cooldowns", rows = cd}}, {{t = "list", title = "This week", rows = week}}}; tops[#tops + 1] = {t = "cols", {{t = "list", title = "Are you ready?", rows = readyRows()}}, {P.yours()}}; table.insert(tops, #tops, boxList()); table.insert(tops, #tops, myLoot(4)); return {{t = "hero", title = me or "?", sub = (full and full .. ". " or "") .. "Your runs and cooldowns stay on your PC."}, {t = "nums", nums = nums}, unpack(tops)}
+  local _, full = T.specOf(me); local tops = {}
+  local function bit(k, p) if not p or hidden(k) then return end; p.hide = k; p.tip = {WHITE .. (p.title or "") .. "|r", GRAY .. "Shift-click to hide this. Settings brings it back.|r"}; return p end
+  local function two(a, b) if a and b then tops[#tops + 1] = {t = "cols", {a}, {b}} else tops[#tops + 1] = a or b end end
+  tops[1] = bit("parse", parseRow()); tops[#tops + 1] = bit("watch", P.watch(6)); two(bit("cds", {t = "list", title = "Cooldowns", rows = cd}), bit("week", {t = "list", title = "This week", rows = week}))
+  tops[#tops + 1] = bit("box", boxList()); tops[#tops + 1] = bit("loot", myLoot(4)); two(bit("ready", {t = "list", title = "Are you ready?", rows = readyRows()}), P.yours()); return {{t = "hero", title = me or "?", sub = (full and full .. ". " or "") .. "Your runs and cooldowns stay on your PC."}, {t = "nums", nums = nums}, unpack(tops)}
 end
 
 -- completely pointless

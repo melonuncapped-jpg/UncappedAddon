@@ -43,6 +43,8 @@ function T.wkNow()
 end
 local function places(wk) local set = SETS[low(wk.name)]; if set then return set end; local o = {}; for _, x in ipairs(wk.items or {}) do if x ~= "" then o[#o + 1] = {x, nil, "", x} end end; return o end
 T.wkPlaces = places
+-- the four quests, for the info page. {name, places}
+function T.wkSets() local o = {}; for _, n in ipairs({"Titan Relics", "Plague Records", "Blackrock Legal Records", "Ancient Elven Curiosities"}) do o[#o + 1] = {n, SETS[n:lower()]} end; return o end
 -- for the card
 function T.wkCard(key)
   local wk, mine = T.wkNow(); local done = T.weekly() == "done"; if not wk or not (mine or done) then return end
