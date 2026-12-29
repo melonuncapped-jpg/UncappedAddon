@@ -732,7 +732,7 @@ local function pasteList(text)
   keepList(l, whoami); giveList(l); return "Loaded. Sending it to the guild."
 end
 T.pasteList = pasteList
-local function raidKey(n) n = (n or ""):lower(); return n:find("hyjal") and "h" or n:find("barrow") and "b" or n:find("onyxia") and "o" or n:find("blackrock spire") and "spire" or n:gsub("%W", "") end
+local function raidKey(n) n = (n or ""):lower(); return n:find("hyjal") and "h" or n:find("barrow") and "b" or n:find("onyxia") and "o" or n:find("blackrock spire") and "spire" or n:find("stratholme") and "strat" or n:gsub("%W", "") end
 function T.sameRaid(a, b) return raidKey(a) == raidKey(b) end
 ---------------------------------------------------------------- sharing finished raids
 -- A raid you were not in reaches you from someone who was, so one file on the website can hold everybody's raids. Damage and healing travel separately (Nums.lua).
