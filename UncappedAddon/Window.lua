@@ -13,7 +13,7 @@ local PATH = "Interface\\AddOns\\" .. ADDON .. "\\"
 local BG, CARD, FIELD, LINE, HOVER = {0.078, 0.071, 0.11}, {0.118, 0.102, 0.169}, {0.133, 0.118, 0.188}, {0.184, 0.161, 0.259}, {0.157, 0.137, 0.222}
 local win, body, box, tab, q, off, lay, total = nil, nil, nil, "runs", nil, 0, {}, 0
 local stack, sort = {}, {}                   -- pages opened on top of a menu point, and the column a table is sorted by
-local hist = {}                              -- where Back goes
+local hist, fwd = {}, {}                     -- where Back goes, and Forward after a Back
 local mid = {off = 0, rows = {}, list = {}}  -- the list in the middle
 local P, M = {}, {}
 local pvp
@@ -74,13 +74,13 @@ end
 ---------------------------------------------------------------- the pieces a page is made of, one pool per kind
 local make, paint, pool, used = {}, {}, {}, {}
 local function take(kind) local p = pool[kind]; if not p then p = {}; pool[kind] = p end; used[kind] = (used[kind] or 0) + 1; local f = p[used[kind]]
-  if not f then f = CreateFrame("Frame", nil, body); f:EnableMouse(true); f:SetScript("OnMouseUp", function(self) if self.d then clicked(self.d) end end); f:SetScript("OnEnter", function(self) if self.d then hover(self, self.d); if self.light and (self.d.click or self.d.link) then self.light(true) end end end); f:SetScript("OnLeave", function(self) T.tipId = nil; GameTooltip:Hide(); if self.light then self.light(false) end end); make[kind](f); p[used[kind]] = f end; return f end
+  if not f then f = CreateFrame("Frame", nil, body); f:EnableMouse(true); f:SetScript("OnMouseUp", function(self, b) if not (U.side and U.side(b)) and self.d then clicked(self.d) end end); f:SetScript("OnEnter", function(self) if self.d then hover(self, self.d); if self.light and (self.d.click or self.d.link) then self.light(true) end end end); f:SetScript("OnLeave", function(self) T.tipId = nil; GameTooltip:Hide(); if self.light then self.light(false) end end); make[kind](f); p[used[kind]] = f end; return f end
 
 -- Simple: a line in a card
 function make.row(f)
   f.bg = rounded(f); f.sep = fill(f, LINE, "ARTWORK"); f.dot = f:CreateTexture(nil, "ARTWORK"); f.dot:SetTexture(PATH .. "dot.tga"); f.icon = f:CreateTexture(nil, "ARTWORK"); f.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
   f.a, f.b, f.r, f.s = text(f, "SemiBold", 13), text(f, "Regular", 11), text(f, "Regular", 12.5, "RIGHT"), text(f, "Regular", 11, "RIGHT"); f.go = text(f, "Regular", 17); f.go:SetText(GRAY .. "›|r"); f.btn = button(f); f.light = function(on) f.bg.color(on and HOVER or CARD) end
-  local hot = CreateFrame("Frame", nil, f); f.hot = hot; hot:EnableMouse(true); hot:Hide(); hot:SetScript("OnMouseUp", function() if f.d then clicked(f.d) end end); hot:SetScript("OnLeave", function() GameTooltip:Hide(); f.light(false) end)
+  local hot = CreateFrame("Frame", nil, f); f.hot = hot; hot:EnableMouse(true); hot:Hide(); hot:SetScript("OnMouseUp", function(_, b) if not (U.side and U.side(b)) and f.d then clicked(f.d) end end); hot:SetScript("OnLeave", function() GameTooltip:Hide(); f.light(false) end)
   hot:SetScript("OnEnter", function(self) if f.d and f.d.who then T.tipId = nil; f.light(true); GameTooltip:SetOwner(self, "ANCHOR_CURSOR"); GameTooltip:ClearLines(); T.whoTip(GameTooltip, f.d.who); GameTooltip:Show() end end)      -- the right side: who is ahead of you
 end
 function paint.row(f, d, w, h)
@@ -241,11 +241,18 @@ function U.refresh() if win and win:IsShown() and not waiting then waiting = tru
 function U.shown() return win ~= nil and win:IsShown() end
 function U.redraw() if U.shown() and #stack > 0 and stack[#stack].run then U.draw() end end
 -- Back goes to the page before, like in a browser
-local function keep() if mid.quiet then return end; local s = {}; for i, x in ipairs(stack) do s[i] = x end; hist[#hist + 1] = {tab = tab, q = q, stack = s, off = off, sel = mid.sel, moff = mid.off}; if #hist > 40 then table.remove(hist, 1) end end
+local function here() local s = {}; for i, x in ipairs(stack) do s[i] = x end; return {tab = tab, q = q, stack = s, off = off, sel = mid.sel, moff = mid.off} end
+local function keep() if mid.quiet then return end; fwd = {}; hist[#hist + 1] = here(); if #hist > 40 then table.remove(hist, 1) end end
 function U.go(t) if win then U.leave() end; if win and (t ~= tab or q or #stack > 0 and not M[tab] or #stack > 1) then keep() end; if t ~= tab then mid.off = 0 end; tab, q, stack, off, mid.sel = t, nil, {}, 0, nil; box:SetText(""); box:ClearFocus(); U.draw() end
 function U.open(fn, run) if win then U.leave() end; if not mid.quiet and not mid.pick then keep() end; stack[#stack + 1] = {fn = fn, run = run}; off = 0; U.draw() end
 function U.back()
-  U.leave(); local h = table.remove(hist); if not h then stack, q, off = {}, nil, 0; box:SetText(""); U.draw(); return end
+  U.leave(); local h = table.remove(hist); if not h then stack, q, off = {}, nil, 0; box:SetText(""); U.draw(); return end; fwd[#fwd + 1] = here(); U.show(h)
+end
+function U.forward() local h = #fwd > 0 and table.remove(fwd); if not h then return end; U.leave(); hist[#hist + 1] = here(); U.show(h) end
+-- the side buttons of the mouse, like in a browser: button 4 = back, button 5 = forward. Only while the mouse is over this window
+local sideAt = -9
+function U.side(b) if b ~= "Button4" and b ~= "Button5" then return false end; if GetTime() == sideAt or not win or not win:IsShown() then return true end; sideAt = GetTime(); if b == "Button5" then U.forward() elseif #hist > 0 then U.back() end; return true end
+function U.show(h)
   tab, q, stack, off, mid.sel, mid.off = h.tab, h.q, h.stack, h.off, h.sel, h.moff; box:SetText(q or ""); box:ClearFocus(); U.draw()
 end
 function U.ask(t) keep(); stack, off = {}, 0; q = t; box:SetText(t); U.draw() end
@@ -1127,7 +1134,8 @@ local function build()
     b:SetScript("OnEnter", function(self) self.hot = true; if not self.on then self.bg.show(true); self.bg.set(0, 0, MENU - 16, 30, 8); self.bg.color(FIELD) end end); b:SetScript("OnLeave", function(self) self.hot = nil; if not self.on then self.bg.show(false) end end) end
   -- the bar on top: logo, Back, where you are, search. It never scrolls away
   local bk = CreateFrame("Button", nil, win); win.backb = bk; bk:SetFrameLevel(win:GetFrameLevel() + 9); put(bk, win, 50, 11, 74, 28); bk.bg = rounded(bk); bk.bg.set(0, 0, 74, 28, 8); bk.bg.color({0.184, 0.137, 0.314}); bk.t = text(bk, "SemiBold", 12.5, "CENTER"); bk.t:SetPoint("CENTER"); bk.t:SetText("‹  Back"); bk:SetScript("OnClick", function() if #hist > 0 then U.back() end end)
-  bk:SetScript("OnEnter", function() if #hist > 0 then bk.bg.color({0.255, 0.188, 0.42}) end end); bk:SetScript("OnLeave", function() bk.bg.color({0.184, 0.137, 0.314}) end); win.crumb = text(s, "SemiBold", 13.5); 
+  bk:SetScript("OnEnter", function() if #hist > 0 then bk.bg.color({0.255, 0.188, 0.42}) end end); bk:SetScript("OnLeave", function() bk.bg.color({0.184, 0.137, 0.314}) end); win.crumb = text(s, "SemiBold", 13.5); local side = CreateFrame("Frame", nil, win); T.sideFrame = side; pcall(side.RegisterEvent, side, "GLOBAL_MOUSE_UP"); side:SetScript("OnEvent", function(_, _, b) if win:IsShown() and win:IsMouseOver() then U.side(b) end end)
+  
   win.ring, win.field = rounded(s, "BORDER"), rounded(s, "ARTWORK"); win.field.color(FIELD); local mag = s:CreateTexture(nil, "OVERLAY"); mag:SetTexture(PATH .. "search.tga"); mag:SetVertexColor(0.553, 0.525, 0.639); win.mag = mag
   box = CreateFrame("EditBox", nil, win); win.box = box; box:SetFrameLevel(win:GetFrameLevel() + 9); box:SetAutoFocus(false); box:SetMaxLetters(0); box:SetTextColor(1, 1, 1); win.hint = box:CreateFontString(nil, "OVERLAY"); font(win.hint, "Regular", 13); font(box, "Regular", 13); win.hint:SetJustifyH("LEFT"); put(win.hint, box, 0, 6, 250, 16); win.hint:SetText("|cff8d86a3Item, enchant, person or boss|r")
   box:SetScript("OnEditFocusGained", function() T.preload(); T.ahWarm(); U.chrome() end); box:SetScript("OnEditFocusLost", function() U.chrome() end)
@@ -1157,6 +1165,6 @@ local function build()
 end
 function U.toggle()
   if not win then build() elseif win:IsShown() then win:Hide(); return end
-  local run, dungeon = C.rec(); local l = T.current(); stack, q, off, hist, mid.off, mid.sel = {}, nil, 0, {}, 0, nil; tab = "runs"; mid.quiet, mid.pick = nil, nil
+  local run, dungeon = C.rec(); local l = T.current(); stack, q, off, hist, mid.off, mid.sel = {}, nil, 0, {}, 0, nil; fwd = {}; tab = "runs"; mid.quiet, mid.pick = nil, nil
   win:Show(); box:SetText(""); U.draw()
 end
