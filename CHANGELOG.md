@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.38.1 (test version), Dec 29, 2026
+- Prices by name also work without Auctionator: the addon asks the guild for you.
+- Fixed: the last stats in "Why this list" were gray, all of them are gold now.
+
 ## 0.38.0 (test version), Dec 29, 2026
 - Watchlist in Overview: items you farm or want to buy, with the newest price from the guild. Press Watch on an item's price page.
 - Search: auction items are always found now, before some only showed up now and then. The price comes right under who can make it.

@@ -49,7 +49,7 @@ function T.match(q, name)
 end
 local found, foundAt, foundF = {}, 0, nil
 function T.ahFind(q, max)
-  if not book() or #q < 3 then return {} end; q = q:lower(); if T.ahText == q and foundF == T.fuzzy and GetTime() - foundAt < 10 then return found end; if not index then learn() end; local o = {}
+  if #q < 3 then return {} end; q = q:lower(); local none = not book(); if none then T.askName(q); index = {}; for id, n in pairs(C.db().names or {}) do index[#index + 1] = {id = id, n = n, low = n:lower()} end end; if not none and T.ahText == q and foundF == T.fuzzy and GetTime() - foundAt < 10 then return found end; if not index then learn() end; local o = {}
   for _, x in ipairs(index or {}) do local k = T.match(q, x.low); if k then o[#o + 1] = {id = x.id, n = x.n, k = k} end end
   table.sort(o, function(a, b) if a.k ~= b.k then return a.k < b.k end; if #a.n ~= #b.n then return #a.n < #b.n end; if a.n ~= b.n then return a.n < b.n end; return a.id < b.id end)
   o.all = #o; while #o > max do table.remove(o) end; T.ahText, found, foundAt, foundF = q, o, GetTime(), T.fuzzy; return o
@@ -85,7 +85,27 @@ function T.prices(id)
   table.sort(o, function(a, b) local p, q = a.d or 99, b.d or 99; if p ~= q then return p < q end; if a.p ~= b.p then return a.p < b.p end; return a.n < b.n end); return o, lo, hi
 end
 local many, manyAt = 0, 0
+-- no Auctionator? Then the guild is asked by name. O;=GN?;what was typed · O;=GN;what was typed;id:price:days:name;... = up to 5 items
+local typed, askedName, toldName = nil, {}, {}
+function T.askName(q)
+  q = q:gsub("[^%w%s']", ""):sub(1, 40); if #q < 3 or q == typed or GetTime() - (askedName[q] or -999) < 300 then return end; typed = q
+  C_Timer.After(1.2, function() if typed ~= q then return end; typed = nil; askedName[q] = GetTime(); if C.send("GUILD", "O;=GN?;" .. q) ~= "ok" then askedName[q] = GetTime() - 290 end; C.refresh(); C_Timer.After(7, function() C.refresh() end) end)
+end
+function T.askingName(q) q = q:lower():gsub("[^%w%s']", ""):sub(1, 40); return typed == q or GetTime() - (askedName[q] or -999) < 7 end
+local function nameHeard(who, rest)
+  local q = rest:match("^=GN%?;([%w%s']+)$")
+  if q then if #q < 3 or #q > 40 or C.db().noah or not book() or InCombatLockdown() then return end; local t = GetTime(); if t - manyAt > 60 then many, manyAt = 0, t end; if many >= 20 then return end; many = many + 1
+    C_Timer.After(0.3 + math.random() * 4, function() if GetTime() - (toldName[q] or -999) < 10 then return end
+      local l = T.ahFind(q, 5); if #l == 0 and #q >= 4 then T.fuzzy = true; local ok, x = pcall(T.ahFind, q, 5); T.fuzzy = nil; l = ok and x or {} end
+      local line, n = "O;=GN;" .. q, 0; for _, x in ipairs(l) do local pr, d = T.scan(x.id); local one = pr and (";%d:%d:%s:%s"):format(x.id, pr, d or "", (x.n:gsub("[;:|]", " "))); if one and #line + #one <= 240 then line, n = line .. one, n + 1 end end
+      if n > 0 then toldName[q] = GetTime(); C.send("GUILD", line) end end)
+    return true end
+  local list; q, list = rest:match("^=GN;([%w%s']+);(.+)$"); if not q then return rest:sub(1, 3) == "=GN" end; toldName[q] = GetTime(); if book() then return true end
+  C.db().names = C.db().names or {}; for id, pr, d, n in list:gmatch("(%d+):(%d+):(%d*):([^;:|]+)") do id, pr = tonumber(id), tonumber(pr); if pr > 0 and #n < 80 then C.db().names[id] = C.db().names[id] or n; got[id] = got[id] or {}; local old = got[id][who] or {}; got[id][who] = {n = who, p = pr, d = tonumber(d), lo = old.lo, hi = old.hi, at = GetTime()} end end
+  T.ahText = nil; C.refresh(); return true
+end
 function T.ahHeard(who, rest)
+  if nameHeard(who, rest) then return end
   local ask = rest:match("^=GL%?;([%d%.]+)$"); if ask then if GetTime() - gaveList > 60 then gaveList = GetTime(); C_Timer.After(5, function() gaveList = GetTime() end) elseif GetTime() - gaveList > 5 then return end; giveList(ask); return end
   local list = rest:match("^=GL;([%d%.,]+)$"); if list then for i, p, d in list:gmatch("(%d+)%.(%d+)%.(%d*)") do i, p = tonumber(i), tonumber(p); if p > 0 then got[i] = got[i] or {}; local old = got[i][who] or {}; got[i][who] = {n = who, p = p, d = tonumber(d), lo = old.lo, hi = old.hi, at = GetTime()} end end; C.refresh(); return end
   local id = tonumber(rest:match("^=G%?;(%d+)$"))
