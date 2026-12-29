@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.33.2 (test version), Dec 28, 2026
+- Next raid says that you sign up on Discord, with a button for the link. The page only shows who signed up there.
+
 ## 0.33.1 (test version), Dec 28, 2026
 - When another guild raid kills a boss, what dropped is shown to everybody again, with the small pop-up. Turn it off in Settings.
 - Settings: the explanations are no longer cut off.
