@@ -2,6 +2,7 @@
 
 ## Next version
 - The menu says Members now, it was "Who's in".
+- The version number at the bottom of the menu says "in testing".
 
 ## 0.47.1 (test version), Dec 29, 2026
 - Fixed: "Share the weekly?" came up for people in your group who already have the quest.

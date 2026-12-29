@@ -1193,7 +1193,7 @@ function U.chrome()
   y = H - 34; for i = #LOW, 1, -1 do local m = LOW[i]; if not m.who or m.who() then k = k + 1; y = y - 32; item2(win.menu[k], m, y) end end
   local typing = box:HasFocus(); win.hint:SetShown(box:GetText() == "" and not typing); win.ring.show(typing); if typing then win.ring.set(W - win.right - 292, 9, 292, 32, 9); win.ring.color({0.56, 0.357, 0.84}) end; font(box, face, 13); font(win.hint, face, 13)
   win.backb:SetAlpha(#hist > 0 and 1 or 0.3); font(win.backb.t, bold, 12.5); local sub = (#stack > 0 or q) and mid.title and strip(mid.title) or nil; font(win.crumb, bold, 13.5); U.topBar(); win.crumb:SetText(WHITE .. (pvp and "PvP" or q and "Search" or label) .. "|r" .. (sub and sub ~= label and GRAY .. "  ›  " .. sub .. "|r" or "")); win.crumbTo = q and "the search" or label; win.crumbb:SetShown(#stack > 0); win.crumbb:SetWidth(math.max(60, #(q and "Search" or label) * 8 + 12))
-  local new = C.newer(); font(win.ver.t, face, 11); win.ver.t:SetText(new and WARN .. new .. " is out|r" or GRAY .. "v" .. C.VERSION .. "|r")
+  local new = C.newer(); font(win.ver.t, face, 11); win.ver.t:SetText(new and WARN .. new .. " is out|r" or GRAY .. "v" .. C.VERSION .. ", in testing|r")
 end
 -- the lines in the middle, one frame each
 function U.paintMid()
