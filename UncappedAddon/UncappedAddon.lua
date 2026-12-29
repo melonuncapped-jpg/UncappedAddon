@@ -1,4 +1,4 @@
--- Uncapped Addon 0.38.1 (test version)
+-- Uncapped Addon 0.38.2 (test version)
 -- The guild addon of <Uncapped>. Works by itself, there is nothing to press.
 -- * In a raid it writes down bosses, pulls, who was there, drops, and who the loot was handed to. Dungeons are saved the same way, but only on this PC: they are never shared or sent.
 -- * Damage, healing and deaths per boss come from the game's own meter. Guild raids are shared with the guild (Nums.lua), dungeons stay on this PC.
@@ -10,7 +10,7 @@
 -- Always on for every character in <Uncapped>, unless it is turned off in the Me tab. Outside <Uncapped> the addon is closed.
 -- /uncapped = open the window. The new window is in Window.lua, recipes and the BiS list are in Book.lua. /uncapped old = the window from 0.15
 
-local ADDON, VERSION, PREFIX, GUILD = "UncappedAddon", "0.38.1", "UNCAPPED3", "Uncapped"
+local ADDON, VERSION, PREFIX, GUILD = "UncappedAddon", "0.38.2", "UNCAPPED3", "Uncapped"
 local db, whoami
 local _, T = ...; T = T or {}   -- shared with Book.lua and Window.lua: practice runs, rolls, kill counters, weekly quest. T.on() = we are in a practice run right now
 local say = function(t) print("|cffd7b8ff[Uncapped Addon]|r " .. t) end
@@ -1667,6 +1667,26 @@ function T.altOf(t)
   return nil, "Nobody in the guild is called " .. t .. ". Type the full name."
 end
 function T.raiderOf(n, c) local m = c and c.mn; if m and m ~= n and T.roster()[m] then return m end end
+-- boss kills per person in guild raids. The game's Statistics page only counts Onyxia, not Hyjal or Barrow. Every raid night counts once, from the fullest copy
+local withUs, withUsAt, weekOf, full = {}, -999, {}, {}
+function T.withUs(n)
+  if GetTime() - withUsAt > 30 then withUsAt = GetTime(); withUs, weekOf, full = {}, {}, {}; local by = {}; local from = T.reset(); from = from and from - 7 * 86400
+    local function add(key, x) local k = 0; for _, b in ipairs(x.bosses) do if b.ok then k = k + 1 end end; if k > 0 and (not by[key] or k > by[key][2]) then by[key] = {x, k} end end
+    for i, x in ipairs(db.raids) do if not x.practice and (x.guild or 0) >= 5 then add(x.lockout and raidKey(x.raid) .. x.lockout or "own" .. i, x) end end
+    for _, l in ipairs({db.site, db.shared}) do for key, x in pairs(l) do local ok, y = pcall(unpackRaid, x); if ok and y then add(key, y) end end end
+    for _, v in pairs(by) do local key = raidKey(v[1].raid); for _, b in ipairs(v[1].bosses) do if b.ok then for _, q in ipairs(b.here or {}) do if q.n then local o = withUs[q.n] or {}; withUs[q.n] = o; o[key] = (o[key] or 0) + 1
+      if from and b.t >= from then local w = weekOf[q.n] or {}; weekOf[q.n] = w; w[key] = w[key] or {n = 0, raid = v[1].raid, seen = {}}; w = w[key]; if not w.seen[b.e or b.name] then w.seen[b.e or b.name] = true; w.n = w.n + 1 end end end end end end end end
+  return withUs[n] or {}
+end
+-- which raids somebody is saved to: from their own addon, or without it from the guild raids of this week they were in. nil = nobody knows
+local function bossesIn(raid)
+  local key = raidKey(raid); if full[key] then return full[key] end; local m = T.bossCount(raid); for _, c in pairs(db.mates) do for name, b in (c.lo or ""):gmatch("([^:,]+):%d+/(%d+)") do if raidKey(name) == key then m = math.max(m, tonumber(b)) end end end; full[key] = m; return m
+end
+function T.lockOf(n, c)
+  if c and c.v then local from = T.reset(); if n ~= whoami and c.lo and from and c.at and c.at < from - 7 * 86400 then return end; if c.lo then return c.lo end; if n == whoami then return end end
+  T.withUs(n); local o = {}; for _, raid in ipairs(T.RAIDS) do local w = (weekOf[n] or {})[raidKey(raid)]; if w then o[#o + 1] = raid .. ":" .. w.n .. "/" .. math.max(w.n, bossesIn(raid)) end end
+  return #o > 0 and table.concat(o, ",") or nil
+end
 -- Simple stays short: item level and raids. Terminal shows everything the card has, two bosses per line
 function T.tip(n, c)
   local o, all, seen, rest = {ACCENT .. n .. "|r"}, {}, {}, 0
@@ -1676,12 +1696,16 @@ function T.tip(n, c)
     if name and not isSecret(name) and name:lower():find("%f[%a]kills?%f[%A]") then all[#all + 1] = {x, (name:gsub(" [kK]ills?", ""))}
       for _, raid in ipairs(T.RAIDS) do if raidKey(name) == raidKey(raid) then local r = seen[raid] or {0, 0}; seen[raid] = r; r[1], r[2] = r[1] + 1, r[2] + tonumber(x) end end end end
   if db.map.look ~= "term" then
-    for _, raid in ipairs(T.RAIDS) do local r = seen[raid]; if r then o[#o + 1] = WHITE .. raid .. "|r  " .. GRAY .. (r[1] > 1 and r[1] .. " bosses, " or "") .. r[2] .. (r[2] == 1 and " kill" or " kills") .. "|r" end end
+    local us, week = T.withUs(n), {}; local lo = T.lockOf(n, c); for name, a, b in (lo or ""):gmatch("([^:,]+):(%d+)/(%d+)") do week[raidKey(name)] = a .. " of " .. b .. " this week" end
+    for _, raid in ipairs(T.RAIDS) do local key, all2 = raidKey(raid), seen[raid]; local k = all2 and all2[2] or 0; local w = us[key] or 0; local mine2 = {week[key]}
+      if k > 0 and k >= w then mine2[#mine2 + 1] = k .. (k == 1 and " kill" or " kills") elseif w > 0 then mine2[#mine2 + 1] = w .. (w == 1 and " kill" or " kills") .. " with us" end
+      if #mine2 > 0 then o[#o + 1] = WHITE .. raid .. "|r  " .. GRAY .. table.concat(mine2, ", ") .. "|r" end end
     return o
   end
   local function add(k, v) if v and v ~= "" then o[#o + 1] = {GRAY .. k .. "|r", WHITE .. v .. "|r"} end end
   add("saved", c.lo and c.lo:gsub(",", ", "):gsub(":", " ")); add("professions", c.j and c.j:gsub(",", ", "):gsub(":", " ")); add("enchants missing", c.me and tostring(c.me)); add("addon", c.v and tostring(c.v))
   local function boss(x) return x and GOLD .. x[1] .. "|r " .. WHITE .. x[2] .. "|r" or " " end
+  local us = T.withUs(n); for _, raid in ipairs(T.RAIDS) do local w = us[raidKey(raid)]; if w then add(raid, w .. (w == 1 and " kill" or " kills") .. " with us") end end
   if #all > 0 then o[#o + 1] = GRAY .. #all .. " bosses killed|r" end
   for i = 1, math.min(#all, 60), 2 do o[#o + 1] = {boss(all[i]), boss(all[i + 1])} end; rest = #all - 60
   if rest > 0 then o[#o + 1] = GRAY .. "and " .. rest .. " more|r" end; return o

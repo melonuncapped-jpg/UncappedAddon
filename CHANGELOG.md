@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.38.2 (test version), Dec 29, 2026
+- Who's in: pointing at a person shows Hyjal and Barrow too, not only Onyxia: this week's bosses, and kills in our guild raids.
+- Who's in, Saved: people without the addon show up too, when they were in a guild raid this week. A question mark means nobody knows.
+- Bosses and loot: the raid names stand out in the list.
+- Watchlist: a line to add another item.
+
 ## 0.38.1 (test version), Dec 29, 2026
 - Prices by name also work without Auctionator: the addon asks the guild for you.
 - Fixed: the last stats in "Why this list" were gray, all of them are gold now.
