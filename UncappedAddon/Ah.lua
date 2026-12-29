@@ -8,20 +8,51 @@ local got, asked, gave, lastAsk = {}, {}, {}, -99      -- got[item][name] = {p, 
 local function book() local ok, db = pcall(function() return Auctionator.Database.db end); return ok and type(db) == "table" and db or nil end
 function T.hasAuctionator() return book() ~= nil end
 local function mine(id) local p, d = T.scan(id); if not p then return end; local lo, hi = T.scanWeek(id); return {p = p, d = d, lo = lo, hi = hi} end
--- names of what is in your own Auctionator list. The game only knows a name after the item was loaded once, so the first search warms them up, a few at a time
-local warm
-function T.ahWarm()
-  local db = book(); if warm or not db then return end; warm = true; local want = {}
-  for key in pairs(db) do local id = tonumber(key); if id and not T.name(id) then want[#want + 1] = id end end
-  local i = 0; local function step() if InCombatLockdown() then C_Timer.After(5, step); return end
-    for _ = 1, 40 do i = i + 1; if not want[i] then T.ahText = nil; C.refresh(); return end; pcall(C_Item.RequestLoadItemDataByID, want[i]) end; C_Timer.After(0.25, step) end; step()
+-- names of what is in your own Auctionator list. The game only knows a name after the item was loaded once, and it drops requests when there are many.
+-- So they are asked for in rounds until they are all there, and kept (db.names), so it only happens once per PC
+local warm, index, state = false, nil, {n = 0, all = 0}
+local function named(id) local names = C.db().names; local n = names[id]; if n then return n end; local ok, x = pcall(C_Item.GetItemNameByID, id); if ok and not C.isSecret(x) and type(x) == "string" and x ~= "" then names[id] = x; return x end end
+local function learn()                       -- takes over every name the game knows by now, gives back the ids that are still missing
+  local db, o, want = book(), {}, {}; C.db().names = C.db().names or {}; if not db then return want end
+  for key in pairs(db) do local id = tonumber(key); if id then local n = named(id); if n then o[#o + 1] = {id = id, n = n, low = n:lower()} else want[#want + 1] = id end end end
+  index = o; state.n, state.all = #o, #o + #want; T.ahText = nil; return want
 end
-local found, foundAt = {}, 0
+function T.ahLearning() return warm and state.all > 0 and state.n < state.all and math.floor(state.n / state.all * 100) or nil end
+function T.ahWarm()
+  if warm or not book() then return end; warm = true; local round, stuck = 0, 0
+  local function go() round = round + 1; local last = state.n; local want = learn(); C.refresh(); stuck = round > 1 and state.n <= last and stuck + 1 or 0; if #want == 0 or stuck > 1 or round > 25 then warm = false; T.ahDone = true; return end; table.sort(want); local i = 0
+    local function step() if InCombatLockdown() then C_Timer.After(5, step); return end
+      for _ = 1, 25 do i = i + 1; if not want[i] then C_Timer.After(4, go); return end; pcall(C_Item.RequestLoadItemDataByID, want[i]) end; if i % 500 == 0 then learn(); C.refresh() end; C_Timer.After(0.2, step) end; step() end
+  if T.ahDone then learn(); warm = false else go() end
+end
+C_Timer.After(90, function() if C.db() and C.me() and C.active() then T.ahWarm() end end)      -- so the names are there before somebody searches
+---------------------------------------------------------------- matching what somebody typed
+-- how many letters are wrong, up to max. Two swapped letters count as one
+local function wrong(a, b, max)
+  if math.abs(#a - #b) > max then return max + 1 end; local p2, p = nil, {}; for j = 0, #b do p[j] = j end
+  for i = 1, #a do local c, low = {[0] = i}, i; for j = 1, #b do local same = a:byte(i) == b:byte(j); local v = math.min(p[j] + 1, c[j - 1] + 1, p[j - 1] + (same and 0 or 1)); if p2 and i > 1 and j > 1 and a:byte(i) == b:byte(j - 1) and a:byte(i - 1) == b:byte(j) then v = math.min(v, p2[j - 2] + 1) end; c[j] = v; if v < low then low = v end end; if low > max then return max + 1 end; p2, p = p, c end
+  return p[#b]
+end
+local lastQ, words = nil, nil
+-- how well it fits, 0 is best, nil = not at all. 0 the same, 1 starts with it, 2 has it, 3 all words in any order, 4 the first letters (mmp). Typos (5 and up) only while T.fuzzy is on
+function T.match(q, name)
+  if not name then return end; q = q:lower(); local low = name:lower(); if low == q then return 0 end; local at = low:find(q, 1, true); if at then return at == 1 and 1 or 2 end
+  if q ~= lastQ then lastQ, words = q, {}; for w in q:gmatch("[^%s%p]+") do words[#words + 1] = w end end; if #words == 0 then return end
+  local all = true; for _, w in ipairs(words) do if not (" " .. low:gsub("%p", " ")):find(" " .. w, 1, true) then all = false; break end end; if all then return 3 end
+  if #q >= 3 and #words == 1 then local first = ""; for w in low:gmatch("%a[%a']*") do if w ~= "of" and w ~= "the" then first = first .. w:sub(1, 1) end end; if first == q then return 4 end end
+  if not T.fuzzy then return end; local sum, real = 0, false
+  for _, w in ipairs(words) do local best; local max = #w >= 7 and 2 or #w >= 4 and 1 or 0
+    for x in low:gmatch("[^%s%p]+") do if x:sub(1, #w) == w then best = 0; break end
+      if max > 0 then local d = math.min(wrong(w, x, max), #x > #w and wrong(w, x:sub(1, #w), max) or 9); if d <= max and (not best or d < best) then best = d end end end
+    if not best then return end; sum = sum + best; real = real or #w >= 4 end
+  return real and 5 + sum or nil
+end
+local found, foundAt, foundF = {}, 0, nil
 function T.ahFind(q, max)
-  local db = book(); if not db or #q < 3 then return {} end; q = q:lower(); if T.ahText == q and GetTime() - foundAt < 10 then return found end; local o = {}
-  for key in pairs(db) do local id = tonumber(key); local n = id and T.name(id); if n then local low = n:lower(); local at = low:find(q, 1, true); if at then o[#o + 1] = {id = id, n = n, k = low == q and 0 or at == 1 and 1 or 2} end end end
+  if not book() or #q < 3 then return {} end; q = q:lower(); if T.ahText == q and foundF == T.fuzzy and GetTime() - foundAt < 10 then return found end; if not index then learn() end; local o = {}
+  for _, x in ipairs(index or {}) do local k = T.match(q, x.low); if k then o[#o + 1] = {id = x.id, n = x.n, k = k} end end
   table.sort(o, function(a, b) if a.k ~= b.k then return a.k < b.k end; if #a.n ~= #b.n then return #a.n < #b.n end; if a.n ~= b.n then return a.n < b.n end; return a.id < b.id end)
-  o.all = #o; while #o > max do table.remove(o) end; T.ahText, found, foundAt = q, o, GetTime(); return o
+  o.all = #o; while #o > max do table.remove(o) end; T.ahText, found, foundAt, foundF = q, o, GetTime(), T.fuzzy; return o
 end
 function T.askPrice(id)
   local t = GetTime(); if t - (asked[id] or -999) < 300 then return end
@@ -30,11 +61,11 @@ function T.askPrice(id)
   C_Timer.After(7, function() C.refresh() end)
 end
 -- many items at once, only for the plan. O;=GL?;id.id = who has prices · O;=GL;id.price.days,... = the last scans
-local askedList, gaveList = -9999, -9999
+local askedList, gaveList, askedOne = -9999, -9999, {}
 function T.askPrices(ids)
-  if GetTime() - askedList < 600 then return end; askedList = GetTime(); local line = ""
+  local now, new = GetTime(), {}; for _, id in ipairs(ids) do if now - (askedOne[id] or -9999) >= 600 then new[#new + 1] = id end end; if #new == 0 or now - askedList < 8 then return end; ids, askedList = new, now; local line = ""
   local function out() if line ~= "" then C.send("GUILD", "O;=GL?;" .. line); line = "" end end
-  for _, id in ipairs(ids) do if #line + #tostring(id) > 225 then out() end; line = line .. (line == "" and "" or ".") .. id end; out(); C_Timer.After(12, function() C.refresh() end)
+  for _, id in ipairs(ids) do askedOne[id] = now; if #line + #tostring(id) > 225 then out() end; line = line .. (line == "" and "" or ".") .. id end; out(); C_Timer.After(12, function() C.refresh() end)
 end
 function T.askingList() return GetTime() - askedList < 12 end
 -- the newest price anybody told us: copper, days, who
@@ -63,3 +94,7 @@ function T.ahHeard(who, rest)
   local i, p, d, lo, hi = rest:match("^=G;(%d+);(%d+);(%d*);(%d*);(%d*)$"); i, p, lo, hi = tonumber(i), tonumber(p), tonumber(lo), tonumber(hi); if not i or not p or p <= 0 or #rest > 90 then return end
   got[i] = got[i] or {}; got[i][who] = {n = who, p = p, d = tonumber(d), lo = lo and hi and lo or nil, hi = lo and hi or nil, at = GetTime()}; C.refresh()
 end
+
+-- your watchlist: items you farm or want to buy. One list for all your characters, only on this PC
+function T.watched(id) for i, x in ipairs(C.db().watch or {}) do if x == id then return i end end end
+function T.watch(id) local db = C.db(); db.watch = db.watch or {}; local i = T.watched(id); if i then table.remove(db.watch, i) elseif #db.watch >= 40 then C.say("Your watchlist is full, 40 items.") else table.insert(db.watch, 1, id) end end

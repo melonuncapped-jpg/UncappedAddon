@@ -10,7 +10,7 @@ local function call(fn, ...) if not fn then return end; local ok, a, b, c, d = p
 local function spellName(id) local n = call(C_Spell and C_Spell.GetSpellName or GetSpellInfo, id); return type(n) == "string" and n or nil end
 local function spellIcon(id) return call(C_Spell and C_Spell.GetSpellTexture or GetSpellTexture, id) or 134400 end
 T.spellName, T.spellIcon = spellName, spellIcon
-function T.name(id) local n = call(C_Item.GetItemNameByID, id); if not n then T.missing = true end; return n end
+function T.name(id) local n = call(C_Item.GetItemNameByID, id); if not n then T.missing = true; local kept = C.db() and C.db().names; n = kept and kept[tonumber(id)] end; return n end
 function T.itemIcon(id) return call(C_Item.GetItemIconByID, id) or 134400 end
 local SLOT = {INVTYPE_HEAD = "Head", INVTYPE_NECK = "Neck", INVTYPE_SHOULDER = "Shoulders", INVTYPE_CLOAK = "Back", INVTYPE_CHEST = "Chest", INVTYPE_ROBE = "Chest", INVTYPE_WRIST = "Wrist", INVTYPE_HAND = "Hands", INVTYPE_WAIST = "Waist", INVTYPE_LEGS = "Legs", INVTYPE_FEET = "Feet", INVTYPE_FINGER = "Ring", INVTYPE_TRINKET = "Trinket", INVTYPE_WEAPON = "One-hand", INVTYPE_WEAPONMAINHAND = "Main hand", INVTYPE_WEAPONOFFHAND = "Off hand", INVTYPE_HOLDABLE = "Off hand", INVTYPE_SHIELD = "Shield", INVTYPE_2HWEAPON = "Two-hand", INVTYPE_RANGED = "Ranged", INVTYPE_RANGEDRIGHT = "Ranged", INVTYPE_THROWN = "Ranged", INVTYPE_RELIC = "Relic"}
 local ORDER = {}; for i, n in ipairs({"Head", "Neck", "Shoulders", "Back", "Chest", "Wrist", "Hands", "Waist", "Legs", "Feet", "Ring", "Trinket", "Main hand", "One-hand", "Two-hand", "Off hand", "Shield", "Ranged", "Relic"}) do ORDER[n] = i end
@@ -89,7 +89,7 @@ function T.skill(n, p) local x = C.db().recipes[n .. "/" .. p]; return x and x.r
 -- recipes whose name has the text in it: best match first
 function T.recipes(q)
   q = q:lower(); local o = {}
-  for id, m in pairs(T.makers()) do local n = T.recipeName(id); local at = n and n:lower():find(q, 1, true); if at then o[#o + 1] = {id = id, n = n, m = m, s = (n:lower() == q and 0 or n:lower():find("%f[%a]" .. q:gsub("%p", "%%%0") .. "%f[%A]") and 1 or 2) * 1000 + #n} end end
+  for id, m in pairs(T.makers()) do local n = T.recipeName(id); local at = n and T.match(q, n); if at then o[#o + 1] = {id = id, n = n, m = m, s = (at == 0 and 0 or at <= 2 and n:lower():find("%f[%a]" .. q:gsub("%p", "%%%0") .. "%f[%A]") and 1 or at + 1) * 1000 + #n} end end
   table.sort(o, function(a, b) if a.s ~= b.s then return a.s < b.s end; return a.id < b.id end); return o
 end
 -- same profession, recipe list known, but this one isn't on it

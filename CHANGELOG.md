@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.38.0 (test version), Dec 29, 2026
+- Watchlist in Overview: items you farm or want to buy, with the newest price from the guild. Press Watch on an item's price page.
+- Search: auction items are always found now, before some only showed up now and then. The price comes right under who can make it.
+- Search: words in any order, first letters (mmp) and small typos work.
+
 ## 0.37.0 (test version), Dec 29, 2026
 - Damage, healing and deaths of guild raids are shared with the guild. You see them on alts too, and on pulls your own meter missed. Dungeons still stay on your PC.
 - Who's in, Pumpers: the top 3 in damage and healing.
