@@ -6,6 +6,12 @@ The guild addon of **Uncapped** (World of Warcraft: Forever).
 
 > **Still in testing.** We are building this right now, so updates come very often, sometimes several a day. You don't have to get every single one, but the newest one has the latest fixes.
 
+## Only get it from here
+
+- **[CurseForge](https://www.curseforge.com/wow/addons/uncapped)** or the **[Releases](https://github.com/melonuncapped-jpg/UncappedAddon/releases)** on this page. Nowhere else.
+- Don't install a copy that somebody sends you in Discord, in a whisper or on another website, even if you know them. It could be old, or changed.
+- It is only ever a zip with a folder inside. There is no installer and no .exe, and it never asks for your password.
+
 ## Install
 
 **Windows**
