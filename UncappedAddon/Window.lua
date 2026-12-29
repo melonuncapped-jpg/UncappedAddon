@@ -373,9 +373,10 @@ function P.search(t)
   return parts
 end
 
+local function wasIn(r) if not r then return false end; if mineRaid(r) then return true end; for _, p in ipairs(C.people(r)) do if p.n == C.me() then return true end end; return false end
 local function runRow(x, raid)
   local open = x.r and function() T.show(x.site and not x.live and x.r.from and x.site or x.r) end or nil
-  return {name = x.raid .. (x.live and "  " .. GOLD .. "now|r" or x.practice and "  " .. GOLD .. "practice|r" or ""), sub = (raid and date2(x.start) or date("%Y%m%d", x.start) == date("%Y%m%d") and "Today" or date2(x.start)) .. (x.from and x.from ~= "uncapped.win" and ", from " .. x.from or ""), r = WHITE .. x.down .. (x.down == 1 and " boss" or " bosses") .. "|r", rsub = raid and x.drops .. " drops" or C.clock(x.len), click = open, plain = not open,
+  return {name = x.raid .. (x.live and "  " .. GOLD .. "now|r" or x.practice and "  " .. GOLD .. "practice|r" or ""), sub = (raid and date2(x.start) or date("%Y%m%d", x.start) == date("%Y%m%d") and "Today" or date2(x.start)) .. (x.from and x.from ~= "uncapped.win" and ", from " .. x.from or ""), r = WHITE .. x.down .. (x.down == 1 and " boss" or " bosses") .. "|r", rsub = raid and x.drops .. " drops" or C.clock(x.len), click = open, plain = not open, mine = raid and wasIn(x.r) or nil,
     cells = raid and {(x.r and WHITE or GRAY) .. x.raid .. "|r" .. (x.live and GOLD .. "  now|r" or ""), GRAY .. date("%a %m/%d", x.start) .. "|r", WHITE .. (x.size or "") .. "|r", GOOD .. x.down .. "|r", (x.wipes > 0 and WARN or GRAY) .. x.wipes .. "|r", WHITE .. x.drops .. "|r", x.len > 43200 and GRAY .. "2 nights|r" or WHITE .. C.clock(x.len) .. "|r"}
       or {(x.r and WHITE or GRAY) .. x.raid .. "|r" .. (x.live and GOLD .. "  now|r" or ""), GRAY .. date("%m/%d", x.start) .. "|r", GOOD .. x.down .. "|r", (x.wipes > 0 and WARN or GRAY) .. x.wipes .. "|r", ((x.deaths or 0) > 0 and WARN or GRAY) .. (x.deaths or 0) .. "|r", WHITE .. x.drops .. "|r", WHITE .. C.clock(x.len) .. "|r"},
     s = raid and {x.raid, x.start, x.size or 0, x.down, x.wipes, x.drops, x.len} or {x.raid, x.start, x.down, x.wipes, x.deaths or 0, x.drops, x.len}}
@@ -562,7 +563,7 @@ function P.link()
     send("Get the addon", "For guildies who don't have it yet", "Our guild addon: next raid, BiS list, who can craft what. Get it here: https://www.curseforge.com/wow/addons/uncapped")}}; return parts
 end
 -- the lists in the middle: a head, or a line with name, sub, r and click
-local function lines(l, list, why) for _, x in ipairs(list and list.rows or {}) do l[#l + 1] = {name = x.name, sub = strip(x.sub) .. (why and x.rsub and ", " .. strip(x.rsub) or ""), r = strip(x.r or ""), click = x.click} end end
+local function lines(l, list, why) for _, x in ipairs(list and list.rows or {}) do l[#l + 1] = {name = x.name, sub = strip(x.sub) .. (why and x.rsub and ", " .. strip(x.rsub) or ""), r = strip(x.r or ""), click = x.click, mine = x.mine} end end
 function M.raids() local l, al = {}, awayList(); if al then l[1] = {head = "Raiding right now"}; lines(l, al); l[#l + 1] = {head = "Past raids"} end; lines(l, runList(true, 5000), true); return l end
 function M.mine() local l = {}; lines(l, runList(false, 5000), true); return l end
 function M.met() local l = {}; for _, x in ipairs(T.metList()) do local n, m = x.n, x.m; l[#l + 1] = {name = C.classed(n, m.c), sub = m.note or (m.w or "") .. ", " .. date2(m.at), r = strip(T.metWord(m) or ""), click = function() U.open(function() return P.metOne(n) end) end} end; return l end
@@ -755,8 +756,8 @@ function U.paintMid()
   for _, d in ipairs(mid.list) do if d.y + d.h > mid.off and d.y < mid.off + vh then n = n + 1; local b = mid.rows[n]
       if not b then b = CreateFrame("Button", nil, win.midf); b.bg = rounded(b); b.mark = fill(b, {0.706, 0.361, 1}, "ARTWORK"); b.a, b.b, b.r = text(b, "SemiBold", 12.5), text(b, "Regular", 11), text(b, "Regular", 11, "RIGHT"); mid.rows[n] = b
         b:SetScript("OnClick", function(self) local x = self.d; if x and x.click then if not self.d.head and #stack > 1 then keep() end; stack, off, mid.sel = {}, 0, x.k; mid.pick = true; x.click(); mid.pick = nil end end)
-        b:SetScript("OnEnter", function(self) if self.d and self.d.click and not self.sel then self.bg.show(true); self.bg.set(0, 0, MID - 14, 39, 8); self.bg.color(CARD) end end); b:SetScript("OnLeave", function(self) if not self.sel then self.bg.show(false) end end) end
-      b.d = d; b.sel = not d.head and d.k == mid.sel; put(b, win.midf, 7, d.y - mid.off, MID - 14, d.h - 2); b.bg.show(false); if b.sel then b.bg.show(true); b.bg.set(0, 0, MID - 14, 39, 8); b.bg.color({0.157, 0.125, 0.227}) end; b.mark:SetShown(b.sel); put(b.mark, b, 0, 8, 3, 23); b.b:SetShown(not d.head)
+        b.soft = b:CreateTexture(nil, "BACKGROUND", nil, -7); b.soft:SetColorTexture(0.706, 0.361, 1, 0.09); b.softm = b:CreateTexture(nil, "BACKGROUND", nil, -6); b.softm:SetColorTexture(0.706, 0.361, 1, 0.38); b:SetScript("OnEnter", function(self) if self.d and self.d.click and not self.sel then self.bg.show(true); self.bg.set(0, 0, MID - 14, 39, 8); self.bg.color(CARD) end end); b:SetScript("OnLeave", function(self) if not self.sel then self.bg.show(false) end end) end
+      b.d = d; b.sel = not d.head and d.k == mid.sel; put(b, win.midf, 7, d.y - mid.off, MID - 14, d.h - 2); b.bg.show(false); if b.sel then b.bg.show(true); b.bg.set(0, 0, MID - 14, 39, 8); b.bg.color({0.157, 0.125, 0.227}) end; b.mark:SetShown(b.sel); put(b.mark, b, 0, 8, 3, 23); local soft = d.mine and not b.sel and true or false; b.soft:SetShown(soft); b.softm:SetShown(soft); if soft then put(b.soft, b, 0, 1, MID - 14, 37); put(b.softm, b, 0, 1, 2, 37) end; b.b:SetShown(not d.head)
       if d.head then font(b.a, bold, 11.5); b.a:SetText(GRAY .. d.head .. "|r"); b.r:SetText(GRAY .. (d.right or "") .. "|r"); put(b.a, b, 9, 8, 130, 14); put(b.r, b, 130, 8, MID - 153, 14)
       else font(b.a, bold, 12.5); font(b.b, face, 11); font(b.r, face, 11); local rw = d.r ~= "" and (d.rw or 66) or 0; b.a:SetText((d.click and "" or GRAY) .. d.name); b.b:SetText(GRAY .. (d.sub or "") .. "|r"); b.r:SetText(GRAY .. d.r .. "|r"); put(b.a, b, 11, 5, MID - 36 - rw, 16); put(b.b, b, 11, 21, MID - 34, 14); put(b.r, b, MID - 24 - rw, 6, rw, 14) end; b:Show() end end
   for i = n + 1, #mid.rows do mid.rows[i].d = nil; mid.rows[i]:Hide() end
