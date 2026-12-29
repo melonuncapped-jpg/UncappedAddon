@@ -539,8 +539,8 @@ local function settings()
   s("BiS on item tooltips", "Point at an item to see who it is BiS for", db.map.notip and "off" or "on", function() db.map.notip = not db.map.notip or nil end)
   s("Raid alerts", "1 hour and 15 minutes before a raid you signed up for", db.map.noalert and "off" or "on", function() db.map.noalert = not db.map.noalert or nil end)
   s("Who a drop is BiS for", "A pop-up in your own raid when a boss is looted", db.nodrops and "off" or "on", function() db.nodrops = not db.nodrops or nil end)
-  s("Boss kills", "One chat line when another guild raid kills a boss", (db.news or not db.nokills) and "on" or "off", function() if db.news or not db.nokills then db.nokills, db.news = true, nil else db.nokills = nil end end)
-  s("What they dropped", "Adds the drops to that line, and a small pop-up", db.news and "on" or "off", function() db.news = not db.news or nil; if db.news then db.nokills = nil end end)
+  s("Boss kills", "One chat line when another guild raid kills a boss", db.nokills and "off" or "on", function() db.nokills = not db.nokills or nil end)
+  s("What they dropped", "Adds the drops to that line, and a small pop-up", (db.nokills or db.nonews) and "off" or "on", function() if db.nokills or db.nonews then db.nokills, db.nonews = nil, nil else db.nonews = true end end)
   s("Share my auction prices", "Guildmates can ask your Auctionator for one item at a time", db.noah and "off" or "on", function() db.noah = not db.noah or nil end)
   s("Map icon", "The round button at the minimap", db.map.off and "off" or "on", function() db.map.off = not db.map.off or nil; T.mini() end)
   s("This character", "Records and shares. Off = it does nothing at all", db.on[me] and "on" or "off", function() if db.on[me] then db.off[me] = true; db.on[me] = nil else db.off[me] = nil; db.on[me] = true; pcall(T.wake) end end)
@@ -548,7 +548,7 @@ local function settings()
   if C.isOfficer(me) and T.quiet() and not C.newer() then local sure = T.sure and GetTime() - T.sure < 8; s("Send " .. C.VERSION .. " to everyone", "Test version. Nobody is told about it until you press this", sure and "press again" or "send", function() if sure then T.sure = nil; T.push() else T.sure = GetTime() end end) end
   if C.isOfficer(me) and T.behind() > 0 and not C.newer() then rows[#rows + 1] = {name = "Ask people to update", sub = T.behind() .. " have an older version", click = T.remind, cells = {WHITE .. "Ask people to update|r", GRAY .. T.behind() .. " have an older version|r", ACCENT .. "ask|r"}} end
   rows[#rows + 1] = {name = "How it used to look!", sub = "Melon's first version, still in here", click = function() win:Hide(); T.oldWindow() end, cells = {WHITE .. "How it used to look!|r", GRAY .. "Melon's first version, still in here|r", ACCENT .. "open|r"}}
-  return {t = "list", rows = rows}
+  return {t = "list", cols = {{"", w = 200}, {"", w = 448}, {"", w = 110, right = true}}, rows = rows}
 end
 function P.settings() return {{t = "hero", title = "Settings", sub = "Uncapped Addon " .. C.VERSION}, settings()} end
 local function linkRow(name, sub, to, label) return {name = name, sub = sub, r = ACCENT .. (label or "Copy the link") .. "|r", click = function() T.link(to) end, cells = {WHITE .. name .. "|r", GRAY .. sub .. "|r", ACCENT .. (label or "copy the link") .. "|r"}} end

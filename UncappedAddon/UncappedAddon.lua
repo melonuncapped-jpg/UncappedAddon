@@ -1,4 +1,4 @@
--- Uncapped Addon 0.33.0 (test version)
+-- Uncapped Addon 0.33.1 (test version)
 -- The guild addon of <Uncapped>. Works by itself, there is nothing to press.
 -- * In a raid it writes down bosses, pulls, who was there, drops, and who the loot was handed to. Dungeons are saved the same way, but only on this PC: they are never shared or sent.
 -- * Damage, healing and deaths per boss come from the game's own meter. They stay on this PC: nothing sends them and the website does not read them.
@@ -10,7 +10,7 @@
 -- Always on for every character in <Uncapped>, unless it is turned off in the Me tab. Outside <Uncapped> the addon is closed.
 -- /uncapped = open the window. The new window is in Window.lua, recipes and the BiS list are in Book.lua. /uncapped old = the window from 0.15
 
-local ADDON, VERSION, PREFIX, GUILD = "UncappedAddon", "0.33.0", "UNCAPPED3", "Uncapped"
+local ADDON, VERSION, PREFIX, GUILD = "UncappedAddon", "0.33.1", "UNCAPPED3", "Uncapped"
 local db, whoami
 local _, T = ...; T = T or {}   -- shared with Book.lua and Window.lua: practice runs, rolls, kill counters, weekly quest. T.on() = we are in a practice run right now
 local say = function(t) print("|cffd7b8ff[Uncapped Addon]|r " .. t) end
@@ -599,9 +599,9 @@ function T.news(who, rest)
   local e, len, pull, size, leader, name, ids = rest:match("^(%d+);(%d+);(%d+);(%d+);([^;]*);([^;]*);([%d%.]*)$"); if not e then return end; e, len = tonumber(e), tonumber(len)
   if rec and not dungeon and T.member(who) then for i = #rec.bosses, 1, -1 do local b = rec.bosses[i]; if b.e == e and b.ok then told[b] = true; break end end; return end      -- same raid: somebody already told the guild
   pcall(T.awayKill, who, leader, tonumber(size), name, len, tonumber(pull), ids)
-  if db.nokills and not db.news then return end
+  if db.nokills then return end
   local line = GOOD .. name .. " is down!|r " .. WHITE .. (leader ~= "" and leader:match("^%S+") .. "'s " or "") .. (tonumber(size) > 0 and size .. "-man" or "raid") .. "|r" .. GRAY .. ", " .. ("%d:%02d"):format(math.floor(len / 60), len % 60) .. (tonumber(pull) > 1 and ", pull " .. pull or ", first pull") .. "|r"
-  if not db.news then say(line); return end     -- one chat line about the kill for everybody. The drops and the pop-up only for people who turn them on (Dec 27: it was annoying)
+  if db.nonews then say(line); return end     -- the kill, the drops and the pop-up are on for everybody (Melon, Dec 28). Both can be turned off in Settings
   local list = {}; for id in ids:gmatch("%d+") do list[#list + 1] = tonumber(id); if C_Item.RequestLoadItemDataByID then pcall(C_Item.RequestLoadItemDataByID, tonumber(id)) end end
   local function show(tries)
     local out, wait = {}, false; for i, id in ipairs(list) do local get = C_Item.GetItemInfo or GetItemInfo; local _, link = get(id); if not link then wait = true end; out[i] = link or "item " .. id end
