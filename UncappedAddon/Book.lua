@@ -10,7 +10,7 @@ local function call(fn, ...) if not fn then return end; local ok, a, b, c, d = p
 local function spellName(id) local n = call(C_Spell and C_Spell.GetSpellName or GetSpellInfo, id); return type(n) == "string" and n or nil end
 local function spellIcon(id) return call(C_Spell and C_Spell.GetSpellTexture or GetSpellTexture, id) or 134400 end
 T.spellName, T.spellIcon = spellName, spellIcon
-function T.name(id) return call(C_Item.GetItemNameByID, id) end
+function T.name(id) local n = call(C_Item.GetItemNameByID, id); if not n then T.missing = true end; return n end
 function T.itemIcon(id) return call(C_Item.GetItemIconByID, id) or 134400 end
 local SLOT = {INVTYPE_HEAD = "Head", INVTYPE_NECK = "Neck", INVTYPE_SHOULDER = "Shoulders", INVTYPE_CLOAK = "Back", INVTYPE_CHEST = "Chest", INVTYPE_ROBE = "Chest", INVTYPE_WRIST = "Wrist", INVTYPE_HAND = "Hands", INVTYPE_WAIST = "Waist", INVTYPE_LEGS = "Legs", INVTYPE_FEET = "Feet", INVTYPE_FINGER = "Ring", INVTYPE_TRINKET = "Trinket", INVTYPE_WEAPON = "One-hand", INVTYPE_WEAPONMAINHAND = "Main hand", INVTYPE_WEAPONOFFHAND = "Off hand", INVTYPE_HOLDABLE = "Off hand", INVTYPE_SHIELD = "Shield", INVTYPE_2HWEAPON = "Two-hand", INVTYPE_RANGED = "Ranged", INVTYPE_RANGEDRIGHT = "Ranged", INVTYPE_THROWN = "Ranged", INVTYPE_RELIC = "Relic"}
 local ORDER = {}; for i, n in ipairs({"Head", "Neck", "Shoulders", "Back", "Chest", "Wrist", "Hands", "Waist", "Legs", "Feet", "Ring", "Trinket", "Main hand", "One-hand", "Two-hand", "Off hand", "Shield", "Ranged", "Relic"}) do ORDER[n] = i end

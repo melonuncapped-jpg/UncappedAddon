@@ -1,0 +1,64 @@
+-- Uncapped Addon: completely pointless numbers. From the game's own Statistics page, and a few things counted here (steps, jumps, kisses).
+-- Guildmates with the addon see each other's. Turn it off in the page itself. O;=F;number.value,... = mine · O;=F? = show me yours
+local _, T = ...
+local C = T.core
+local now, isSecret = C.now, C.isSecret
+-- {award, what it counts, name on the Statistics page or own counter, pvp}. The place in this list is sent, so only add at the end
+local L = {
+  {"Never sits still", "steps walked, more or less", "=step"}, {"Pogo stick", "jumps", "=jump"}, {"Best hugger", "hugs given", "number of hugs", "=hug"}, {"Hopeless romantic", "kisses blown", "=kiss"}, {"Watch your shoes", "times spat at something", "=spit"},
+  {"Dance floor regular", "dances", "=dance"}, {"Gas leak", "farts", "=fart"}, {"Moo", "moos", "=moo"}, {"Smooth talker", "flirts", "=flirt"}, {"All aboard", "times being a train", "=train"},
+  {"Easiest audience", "times laughed out loud", "total times lol'd", "=laugh"}, {"Zero sympathy", "songs on the world's smallest violin", "total times playing world's smallest violin", "=violin"}, {"Not angry, just disappointed", "facepalms", "total facepalms", "=facepalm"}, {"Biggest fan", "cheers", "total cheers", "=cheer"}, {"Too friendly", "waves", "total waves", "=wave"},
+  {"Homesick", "times hearthed", "number of times hearthed"}, {"Frequent flyer", "flight paths taken", "flight paths taken"}, {"Never walks anywhere", "mage portals taken", "mage portals taken"}, {"Taxi please", "summons accepted", "summons accepted"},
+  {"Graveyard regular", "deaths", "total deaths"}, {"Gravity expert", "deaths from falling", "deaths from falling"}, {"Forgot to breathe", "deaths from drowning", "deaths from drowning"}, {"Thought it was a hot tub", "deaths from fire and lava", "deaths from fire and lava"}, {"Swam too far", "deaths from fatigue", "deaths from fatigue"},
+  {"Commitment issues", "quests abandoned", "quests abandoned"}, {"Yes to everything", "quests completed", "quests completed"}, {"Pest control", "creatures killed", "creatures killed"}, {"Enemy of squirrels", "critters killed", "critters killed"},
+  {"Always hungry", "food eaten", "food eaten"}, {"Always thirsty", "drinks finished", "beverages consumed"}, {"Boo-boo kit", "bandages used", "bandages used"}, {"Potion problem", "healing potions drunk", "healing potions used", "health potions consumed"}, {"Saved by the light", "times redeemed by paladins", "redeemed by paladins"}, {"Priest's favorite", "times resurrected by priests", "resurrected by priests"},
+  {"Warmonger", "honorable kills", "total honorable kills", pvp = true}, {"Last hit", "killing blows", "total killing blows", pvp = true}, {"Duel champion", "duels won", "duels won", pvp = true}, {"Good sport", "duels lost", "duels lost", pvp = true}, {"Punching bag", "deaths from the other side", "deaths from other players", "total deaths from opposite faction", pvp = true},
+  {"Flag runner", "battlegrounds played", "battlegrounds played", pvp = true}, {"Winner", "battlegrounds won", "battlegrounds won", pvp = true}, {"Menace in the open world", "killing blows out in the world", "world killing blows", pvp = true},
+}
+T.FUNLIST = L
+local function book() local db = C.db(); db.fun = db.fun or {}; return db.fun end
+local function own() local db = C.db(); db.count = db.count or {}; local me = C.me() or "?"; db.count[me] = db.count[me] or {}; return db.count[me] end
+
+---------------------------------------------------------------- counting: emotes, jumps and steps
+local EMOTE = {HUG = "hug", KISS = "kiss", BLOW = "kiss", SPIT = "spit", DANCE = "dance", FART = "fart", MOO = "moo", FLIRT = "flirt", TRAIN = "train", LAUGH = "laugh", LOL = "laugh", VIOLIN = "violin", FACEPALM = "facepalm", PALM = "facepalm", CHEER = "cheer", WAVE = "wave"}
+local function add(k, n) if C.db() and C.active() then local o = own(); o[k] = (o[k] or 0) + (n or 1) end end
+local lastE, lastAt = nil, 0
+local function emote(name) if isSecret(name) or type(name) ~= "string" then return end; local k = EMOTE[name:upper()]; if not k or name == lastE and GetTime() - lastAt < 0.1 then return end; lastE, lastAt = name, GetTime(); add(k) end      -- the old and the new function can both run for one emote
+if hooksecurefunc then
+  if DoEmote then pcall(hooksecurefunc, "DoEmote", emote) end; if C_ChatInfo and C_ChatInfo.PerformEmote then pcall(hooksecurefunc, C_ChatInfo, "PerformEmote", emote) end
+  local air = 0; if JumpOrAscendStart then pcall(hooksecurefunc, "JumpOrAscendStart", function() if GetTime() - air > 0.7 and not (IsSwimming and IsSwimming()) and not (UnitIsDeadOrGhost and UnitIsDeadOrGhost("player")) then air = GetTime(); add("jump") end end) end
+end
+local yards = 0
+local function walk() C_Timer.After(1, walk); pcall(function()
+  local v = GetUnitSpeed and GetUnitSpeed("player"); if not v or isSecret(v) or v <= 0 or v > 14 or IsMounted() or UnitOnTaxi("player") or IsSwimming() then return end; yards = yards + v
+  if yards >= 100 then add("step", math.floor(yards * 1.2)); yards = 0 end end) end; C_Timer.After(20, walk)      -- a yard is about 1.2 steps
+
+---------------------------------------------------------------- the Statistics page of the game
+local page, pageAt = {}, -999
+local function stats()
+  if GetTime() - pageAt < 120 or not GetStatisticsCategoryList then return page end; pageAt = GetTime(); local o = {all = {}}
+  for _, cat in ipairs(GetStatisticsCategoryList()) do for i = 1, GetCategoryNumAchievements(cat) or 0 do local id, name = GetAchievementInfo(cat, i)
+    if id and not isSecret(name) and type(name) == "string" then local v = GetStatistic(id); v = not isSecret(v) and type(v) == "string" and not v:find("|") and not v:find("%a") and tonumber((v:gsub("[^%d%.]", ""))); if v and v > 0 then o[name:lower()] = v; o.all[#o.all + 1] = {name, v} end end end end
+  page = o; return o
+end
+function T.funMine() local s, c, o = stats(), own(), {}; for i, x in ipairs(L) do local best; for k = 3, #x do local key = x[k]; local v = key:sub(1, 1) == "=" and c[key:sub(2)] or s[key]; if v and v > (best or 0) then best = v end end; if best then o[i] = math.floor(best) end end; return o end
+local PVP = {"honorable", "killing blow", "battleground", "duel", "arena", "warsong", "arathi", "alterac", "darkspear", "opposite faction", "other players"}
+function T.pvpMine() local o = {}; for _, x in ipairs(stats().all or {}) do local low = x[1]:lower(); for _, w in ipairs(PVP) do if low:find(w, 1, true) then o[#o + 1] = x; break end end end; return o end
+
+---------------------------------------------------------------- everybody's
+local told, asked = -9999, -9999
+local function tell() if C.db().nofun or not C.active() or GetTime() - told < 600 then return end; told = GetTime(); local text = ""
+  local function out() if text ~= "" then C.send("GUILD", "O;=F;" .. text); text = "" end end
+  for i, v in pairs(T.funMine()) do local e = i .. "." .. v; if #text + #e > 235 then out() end; text = text .. (text == "" and "" or ",") .. e end; out() end
+function T.funAsk() if GetTime() - asked < 600 then return end; asked = GetTime(); C.send("GUILD", "O;=F?"); tell() end
+function T.funHeard(who, rest)
+  if rest == "=F?" then C_Timer.After(math.random(1, 20), function() pcall(tell) end); return end
+  local t = rest:match("^=F;([%d%.,]+)$"); if not t then return end; local b = book(); local o = b[who] or {v = {}}; o.at = now(); b[who] = o; for i, v in t:gmatch("(%d+)%.(%d+)") do i, v = tonumber(i), tonumber(v); if L[i] and v < 1e9 then o.v[i] = v end end; C.refresh()
+end
+C_Timer.After(180 + math.random(1, 120), function() pcall(tell) end)
+-- one award: {name, value} best first
+function T.funRank(i)
+  local o, me, g = {}, C.me(), T.roster(); local mine = T.funMine()[i]; if mine then o[1] = {me, mine} end
+  for n, x in pairs(book()) do if n ~= me and x.v[i] and x.v[i] > 0 and (g[n] or not next(g)) and now() - x.at < 45 * 86400 then o[#o + 1] = {n, x.v[i]} end end
+  table.sort(o, function(a, b) if a[2] ~= b[2] then return a[2] > b[2] end; return a[1] < b[1] end); return o
+end

@@ -16,10 +16,14 @@ local stack, sort = {}, {}                   -- pages opened on top of a menu po
 local hist = {}                              -- where Back goes
 local mid = {off = 0, rows = {}, list = {}}  -- the list in the middle
 local P, M = {}, {}
+local pvp
+local SIDE = {0.063, 0.055, 0.09}
 local function simple() return C.db().map.look ~= "term" end
 local function date2(t) return date("%a, %b %d", t) end
 local QUAL = {[0] = "|cff9d9d9d", [1] = "|cffffffff", [2] = "|cff1eff00", [3] = "|cff3d8eff", [5] = "|cffff8000"}
-local function item(id, n) local ok, q = pcall(C_Item.GetItemQualityByID, tonumber(id)); return (ok and not C.isSecret(q) and QUAL[q] or EPIC) .. n .. "|r" end      -- in the color of its quality
+local function item(id, n)                   -- in the color of its quality. Terminal: the number of the item too, or only the number (the # button)
+  local ok, q = pcall(C_Item.GetItemQualityByID, tonumber(id)); local c = ok and not C.isSecret(q) and QUAL[q] or EPIC; local ids = not simple() and (C.db().map.ids or "both")
+  if ids == "only" then return c .. id .. "|r" end; return (ids == "both" and GRAY .. id .. "|r " or "") .. c .. n .. "|r" end
 local function strip(t) return (t or ""):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "") end
 
 ---------------------------------------------------------------- small drawing helpers
@@ -205,11 +209,11 @@ function U.paint()
   local much = total > view(); win.bar:SetShown(much); if much then local h = math.max(24, view() * view() / total); win.bar.at, win.bar.h = (view() - h) * off / (total - view()), h; put(win.thumb, win, W - 6 - (win.bar.hot and 2 or 0), TOP + 6 + win.bar.at, win.bar.hot and 5 or 3, h) end; win.thumb:SetShown(much)
 end
 function U.page()
-  local ok, parts
+  if pvp then local fine, red = pcall(P.pvp); if fine then return red end end; local ok, parts
   if #stack > 0 then ok, parts = pcall(stack[#stack].fn) elseif q then ok, parts = pcall(P.search, q) else ok, parts = pcall(P[tab] or P.empty) end
   if not ok then C.save("Window: " .. (q and "search" or tab), "error", C.clean(parts)); parts = {{t = "note", h = 60, note = WARN .. "This page has a problem: " .. C.clean(parts) .. "|r\nType /uncapped old for the old window."}} end; return parts
 end
-local function split() return M[tab] ~= nil and not q end
+local function split() return M[tab] ~= nil and not q and not pvp end
 -- the list in the middle. The first line opens by itself
 local function midList()
   mid.list, mid.on = {}, split(); if not mid.on then return end
@@ -227,10 +231,10 @@ function U.shown() return win ~= nil and win:IsShown() end
 function U.redraw() if U.shown() and #stack > 0 and stack[#stack].run then U.draw() end end
 -- Back goes to the page before, like in a browser
 local function keep() if mid.quiet then return end; local s = {}; for i, x in ipairs(stack) do s[i] = x end; hist[#hist + 1] = {tab = tab, q = q, stack = s, off = off, sel = mid.sel, moff = mid.off}; if #hist > 40 then table.remove(hist, 1) end end
-function U.go(t) if win and (t ~= tab or q or #stack > 0 and not M[tab] or #stack > 1) then keep() end; if t ~= tab then mid.off = 0 end; tab, q, stack, off, mid.sel = t, nil, {}, 0, nil; box:SetText(""); box:ClearFocus(); U.draw() end
-function U.open(fn, run) if not mid.quiet and not mid.pick then keep() end; stack[#stack + 1] = {fn = fn, run = run}; off = 0; U.draw() end
+function U.go(t) if win then U.leave() end; if win and (t ~= tab or q or #stack > 0 and not M[tab] or #stack > 1) then keep() end; if t ~= tab then mid.off = 0 end; tab, q, stack, off, mid.sel = t, nil, {}, 0, nil; box:SetText(""); box:ClearFocus(); U.draw() end
+function U.open(fn, run) if win then U.leave() end; if not mid.quiet and not mid.pick then keep() end; stack[#stack + 1] = {fn = fn, run = run}; off = 0; U.draw() end
 function U.back()
-  local h = table.remove(hist); if not h then stack, q, off = {}, nil, 0; box:SetText(""); U.draw(); return end
+  U.leave(); local h = table.remove(hist); if not h then stack, q, off = {}, nil, 0; box:SetText(""); U.draw(); return end
   tab, q, stack, off, mid.sel, mid.off = h.tab, h.q, h.stack, h.off, h.sel, h.moff; box:SetText(q or ""); box:ClearFocus(); U.draw()
 end
 function U.ask(t) keep(); stack, off = {}, 0; q = t; box:SetText(t); U.draw() end
@@ -547,7 +551,7 @@ local function settings()
   local db, me = C.db(), C.me(); local rows = {}
   local function s(name, sub, value, fn) rows[#rows + 1] = {name = name, sub = sub, r = ACCENT .. value .. "|r", click = function() fn(); U.draw() end, plain = true, cells = {WHITE .. name .. "|r", GRAY .. sub .. "|r", ACCENT .. value .. "|r"}} end
   s("Look", "The logo at the top does the same", simple() and "Simple" or "Terminal", function() U.switch() end)
-  s("Window size", "Drag the corner at the bottom right, or click here to go one step bigger", ("%.0f%%"):format((win:GetScale() or 1) * 100), function() local n = win:GetScale() + 0.1; if n > 1.6 then n = 0.7 end; T.setSize(n) end)
+s("Big window", "Shows more at once. Drag the corner at the bottom right to zoom", C.db().map.big and "on" or "off", function() U.big(not C.db().map.big) end)
   s("BiS on item tooltips", "Point at an item to see who it is BiS for", db.map.notip and "off" or "on", function() db.map.notip = not db.map.notip or nil end)
   s("Raid alerts", "1 hour and 15 minutes before a raid you signed up for", db.map.noalert and "off" or "on", function() db.map.noalert = not db.map.noalert or nil end)
   s("Who a drop is BiS for", "A pop-up in your own raid when a boss is looted", db.nodrops and "off" or "on", function() db.nodrops = not db.nodrops or nil end)
@@ -560,6 +564,7 @@ local function settings()
   if C.isOfficer(me) and T.quiet() and not C.newer() then local sure = T.sure and GetTime() - T.sure < 8; s("Send " .. C.VERSION .. " to everyone", "Test version. Nobody is told about it until you press this", sure and "press again" or "send", function() if sure then T.sure = nil; T.push() else T.sure = GetTime() end end) end
   if C.isOfficer(me) and T.behind() > 0 and not C.newer() then rows[#rows + 1] = {name = "Ask people to update", sub = T.behind() .. " have an older version", click = T.remind, cells = {WHITE .. "Ask people to update|r", GRAY .. T.behind() .. " have an older version|r", ACCENT .. "ask|r"}} end
   rows[#rows + 1] = {name = "How it used to look!", sub = "Melon's first version, still in here", click = function() win:Hide(); T.oldWindow() end, cells = {WHITE .. "How it used to look!|r", GRAY .. "Melon's first version, still in here|r", ACCENT .. "open|r"}}
+  rows[#rows + 1] = {name = "Statistics", sub = "Nothing useful in here", r = ACCENT .. "open|r", click = function() U.open(function() return P.fun() end) end, cells = {WHITE .. "Statistics|r", GRAY .. "nothing useful in here|r", ACCENT .. "open|r"}}
   return {t = "list", cols = {{"", w = 200}, {"", w = 448}, {"", w = 110, right = true}}, rows = rows}
 end
 function P.settings() return {{t = "hero", title = "Settings", sub = "Uncapped Addon " .. C.VERSION}, settings()} end
@@ -733,7 +738,7 @@ function P.silent(few, letter)
   return {t = "list", title = letter and "Might know it too" or "Recipes not shared yet", right = letter and "recipes not shared yet" or "the search can't find these", cols = {{"", w = 24}, {"Who", w = 180}, {"Profession", w = 140}, {"Why", w = 270}, {"", w = 144, right = true}}, rows = rows}
 end
 function P.about()
-  local rows = {}; for _, x in ipairs({{"The guild gets", "class, spec, level, gear, enchants, professions, recipes you know, durability, raid lockouts, boss kills, weekly quest, and finished guild raids"}, {"Your raid gets", "potions and runes you used on a boss, if your weapon had an oil or stone, and when you disenchant a raid drop: what came out and your last Auctionator price for it"}, {"Guildmates can ask", "your last Auctionator price and the last 7 days, for one item at a time. You can turn it off in Settings"}, {"Officers' copies save", "the guild list from the game, for the website: names, rank, level, class, last online and professions. No notes, no zones"}, {"Only on your PC", "your dungeons, crafting cooldowns, damage, healing and deaths. They are never sent"}, {"Your bags and bank", "the addon looks if you already have an item from the BiS list. None of it is shared: not with the guild, not with officers, not with the website"}, {"People you ran with", "names from your dungeons, and your cool, avoid and notes. Only on your PC. Nobody else can see them"}, {"The guild bank", "the game's own log is read when you open the guild bank. Deposits are shown to everyone, what was taken out only to officers"}, {"Officers see", "who has a flask and food before a pull, in guild raids. Everybody else sees only themselves"}, {"Never", "whispers, gold, chat. It doesn't click, trade or write in chat for you"}, {"The website gets", "only what an officer uploads by hand: bosses, who was there, drops and who has them"}}) do rows[#rows + 1] = {t = "hero", title = x[1]}; rows[#rows] = {t = "note", h = 44, note = WHITE .. x[1] .. ": |r" .. GRAY .. x[2] .. ".|r"} end
+  local rows = {}; for _, x in ipairs({{"The guild gets", "class, spec, level, gear, enchants, professions, recipes you know, durability, raid lockouts, boss kills, weekly quest, and finished guild raids"}, {"Your raid gets", "potions and runes you used on a boss, if your weapon had an oil or stone, and when you disenchant a raid drop: what came out and your last Auctionator price for it"}, {"Pointless numbers", "from your Statistics page, plus steps, jumps and emotes counted here. Guildmates see them under Settings, Statistics, and you can stop sharing there"}, {"Guildmates can ask", "your last Auctionator price and the last 7 days, for one item at a time. You can turn it off in Settings"}, {"Officers' copies save", "the guild list from the game, for the website: names, rank, level, class, last online and professions. No notes, no zones"}, {"Only on your PC", "your dungeons, crafting cooldowns, damage, healing and deaths. They are never sent"}, {"Your bags and bank", "the addon looks if you already have an item from the BiS list. None of it is shared: not with the guild, not with officers, not with the website"}, {"People you ran with", "names from your dungeons, and your cool, avoid and notes. Only on your PC. Nobody else can see them"}, {"The guild bank", "the game's own log is read when you open the guild bank. Deposits are shown to everyone, what was taken out only to officers"}, {"Officers see", "who has a flask and food before a pull, in guild raids. Everybody else sees only themselves"}, {"Never", "whispers, gold, chat. It doesn't click, trade or write in chat for you"}, {"The website gets", "only what an officer uploads by hand: bosses, who was there, drops and who has them"}}) do rows[#rows + 1] = {t = "hero", title = x[1]}; rows[#rows] = {t = "note", h = 44, note = WHITE .. x[1] .. ": |r" .. GRAY .. x[2] .. ".|r"} end
   table.insert(rows, 1, {t = "hero", title = "What it saves and shares", sub = "Version " .. C.VERSION .. (T.quiet() and ", test version" or "")}); return rows
 end
 function P.me()
@@ -750,6 +755,28 @@ function P.me()
   local _, full = T.specOf(me); return {{t = "hero", title = me or "?", sub = (full and full .. ". " or "") .. "Your runs and cooldowns stay on your PC."}, {t = "nums", nums = nums}, {t = "cols", {{t = "list", title = "Cooldowns", rows = cd}}, {{t = "list", title = "This week", rows = week}}}, {t = "cols", {{t = "list", title = "Are you ready?", rows = readyRows()}}, {P.yours()}}}
 end
 
+-- completely pointless
+local function big(n) local t = tostring(math.floor(n)); while true do local k; t, k = t:gsub("^(%d+)(%d%d%d)", "%1,%2"); if k == 0 then return t end end end
+local function awards(red)
+  local rows, me = {}, C.me(); for i, x in ipairs(T.FUNLIST) do if (x.pvp or false) == red then local l = T.funRank(i); if l[1] then local place, mine; for k, y in ipairs(l) do if y[1] == me then place, mine = k, y[2] end end; local tip = {x[1], GRAY .. x[2] .. "|r"}; for k = 1, math.min(10, #l) do tip[#tip + 1] = GRAY .. k .. ".|r " .. C.classed(l[k][1], C.classOf(l[k][1])) .. "  " .. WHITE .. big(l[k][2]) .. "|r" end
+    local who, you = C.classed(l[1][1], C.classOf(l[1][1])), mine and (place == 1 and GOLD .. "that's you|r" or GRAY .. "you: " .. big(mine) .. ", " .. place .. " of " .. #l .. "|r") or GRAY .. "you: none|r"
+    rows[#rows + 1] = {name = x[1], sub = x[2], r = who .. "  " .. WHITE .. big(l[1][2]) .. "|r", rsub = you, wide = 260, tip = tip, plain = true, cells = {WHITE .. x[1] .. "|r", GRAY .. x[2] .. "|r", who, WHITE .. big(l[1][2]) .. "|r", you}} end end end; return rows
+end
+local AWARDS = {{"Award", w = 180}, {"For", w = 210}, {"Winner", w = 150}, {"", w = 78, right = true}, {"You", w = 140, right = true}}
+function P.fun()
+  T.funAsk(); local db, rows, n = C.db(), awards(false), 1; for _ in pairs(db.fun or {}) do n = n + 1 end
+  local parts = {{t = "hero", title = "Statistics", sub = "Completely pointless. " .. n .. (n == 1 and " person" or " people") .. " so far", btn = {db.nofun and "Share mine" or "Stop sharing mine", function() db.nofun = not db.nofun or nil; U.draw() end, 138}}}
+  parts[2] = #rows > 0 and {t = "list", title = "The guild's champions of nothing", right = "point at one for the top 10", cols = AWARDS, rows = rows} or {t = "note", h = 40, note = "Nothing yet. Go hug somebody."}
+  parts[3] = {t = "note", h = 60, note = "From the game's own Statistics page. Steps, jumps, kisses and other emotes are counted since you have this version, and steps are a guess."}; return parts
+end
+function P.pvp()
+  T.funAsk(); local side = UnitFactionGroup and UnitFactionGroup("player") or "Horde"; if C.isSecret(side) or not side then side = "Horde" end; local mine, get = T.funMine(), {}; for i, x in ipairs(T.FUNLIST) do get[x[2]] = mine[i] end
+  local parts = {{t = "hero", title = "For the " .. side .. "!", sub = "You found the secret page. Right-click the logo again to go back to being nice."}, {t = "nums", nums = {{WARN .. big(get["honorable kills"] or 0) .. "|r", "Honorable kills"}, {WARN .. big(get["killing blows"] or 0) .. "|r", "Killing blows"}, {WHITE .. big(get["duels won"] or 0) .. "|r", "Duels won"}, {WHITE .. big(get["duels lost"] or 0) .. "|r", "Duels lost"}}}}
+  local rows = awards(true); if #rows > 0 then parts[#parts + 1] = {t = "list", title = "Most dangerous in Uncapped", right = "point at one for the top 10", cols = AWARDS, rows = rows} end
+  local all = {}; for i, x in ipairs(T.pvpMine()) do all[i] = {name = x[1], r = WHITE .. big(x[2]) .. "|r", plain = true, cells = {WHITE .. x[1] .. "|r", WHITE .. big(x[2]) .. "|r"}} end
+  if #all > 0 then parts[#parts + 1] = {t = "list", title = "Your war record", cols = {{"", w = 600}, {"", w = 158, right = true}}, rows = all} end; if #rows + #all == 0 then parts[#parts + 1] = {t = "note", h = 40, note = "Zero kills. A true pacifist. Go flag up."} end; return parts
+end
+
 ---------------------------------------------------------------- the frame around it
 -- the menu on the left. who = only for them
 local MENUS = {{head = "RAID"}, {"runs", "Next raid"}, {"bosses", "Bosses and loot"}, {"raids", "Past raids"}, {"pot", "Disenchants", who = function() return T.deSee() end}, {head = "GUILD"}, {"guild", "Who's in"}, {"craft", "Who can craft"}, {"bank", "Guild bank"}, {head = "ME"}, {"me", "Overview"}, {"mybis", "My BiS"}, {"mine", "My runs"}, {"met", "People I ran with"}}
@@ -760,11 +787,11 @@ local function menuText(m) if m[1] == "runs" then local r = T.nextRaids()[1]; re
 function U.chrome()
   local s = simple(); local face, bold = s and "Regular" or "term", s and "SemiBold" or "term"
   body:ClearAllPoints(); body:SetPoint("TOPLEFT", win, "TOPLEFT", MENU + (mid.on and MID or 0), -TOP - 1); body:SetSize(PW, H - TOP - 9); win.midf:SetShown(mid.on)
-  local label = ""; MENUS[2][2] = raiding() and "Current raid" or "Next raid"; for _, m in ipairs(LOW) do if m[1] == "link" then local need = T.needLink(); m[2], m.warn = need and "Connect Discord" or "Links", need end end; local function item2(b, m, y) local on = m[1] == tab and not q; if on then label = m[2] end; b.key = m[1]; put(b, win, 8, y, MENU - 16, 30); b.bg.show(true); b.bg.set(0, 0, MENU - 16, 30, 8); b.on = on; b.bg.color(on and {0.235, 0.153, 0.4} or b.hot and FIELD or {0.063, 0.055, 0.09}); if not on and not b.hot then b.bg.show(false) end; b.mark:SetShown(on); font(b.t, on and bold or face, 12.5); b.t:SetText((on and WHITE or m.warn and GOLD or "|cffc6bfdb") .. m[2] .. "|r"); font(b.r, face, 11); local ok, n = pcall(menuText, m); b.r:SetText(GRAY .. (ok and n or "") .. "|r"); b.t:SetWidth(MENU - (ok and n ~= "" and 74 or 26)); b:Show() end
+  local label = ""; MENUS[2][2] = raiding() and "Current raid" or "Next raid"; for _, m in ipairs(LOW) do if m[1] == "link" then local need = T.needLink(); m[2], m.warn = need and "Connect Discord" or "Links", need end end; local function item2(b, m, y) local on = m[1] == tab and not q and not pvp; if on then label = m[2] end; b.key = m[1]; put(b, win, 8, y, MENU - 16, 30); b.bg.show(true); b.bg.set(0, 0, MENU - 16, 30, 8); b.on = on; b.bg.color(on and {0.235, 0.153, 0.4} or b.hot and FIELD or {0.063, 0.055, 0.09}); if not on and not b.hot then b.bg.show(false) end; b.mark:SetShown(on); font(b.t, on and bold or face, 12.5); b.t:SetText((on and WHITE or m.warn and GOLD or "|cffc6bfdb") .. m[2] .. "|r"); font(b.r, face, 11); local ok, n = pcall(menuText, m); b.r:SetText(GRAY .. (ok and n or "") .. "|r"); b.t:SetWidth(MENU - (ok and n ~= "" and 74 or 26)); b:Show() end
   local y, k, h = TOP + 8, 0, 0; for _, b in ipairs(win.menu) do b:Hide() end; for _, m in ipairs(MENUS) do if m.head then h = h + 1; font(win.heads[h], bold, 10.5); win.heads[h]:SetText("|cff7d7694" .. m.head .. "|r"); put(win.heads[h], win.side, 18, y + 8, 120, 14); y = y + 26 elseif not m.who or m.who() then k = k + 1; item2(win.menu[k], m, y); y = y + 30 end end
   y = H - 34; for i = #LOW, 1, -1 do local m = LOW[i]; if not m.who or m.who() then k = k + 1; y = y - 32; item2(win.menu[k], m, y) end end
-  local typing = box:HasFocus(); win.hint:SetShown(box:GetText() == "" and not typing); win.ring.show(typing); if typing then win.ring.set(W - 342, 9, 292, 32, 9); win.ring.color({0.56, 0.357, 0.84}) end; font(box, face, 13); font(win.hint, face, 13)
-  win.backb:SetAlpha(#hist > 0 and 1 or 0.3); font(win.backb.t, bold, 12.5); local sub = (#stack > 0 or q) and mid.title and strip(mid.title) or nil; font(win.crumb, bold, 13.5); win.crumb:SetText(WHITE .. (q and "Search" or label) .. "|r" .. (sub and sub ~= label and GRAY .. "  ›  " .. sub .. "|r" or ""))
+  local typing = box:HasFocus(); win.hint:SetShown(box:GetText() == "" and not typing); win.ring.show(typing); if typing then win.ring.set(W - win.right - 292, 9, 292, 32, 9); win.ring.color({0.56, 0.357, 0.84}) end; font(box, face, 13); font(win.hint, face, 13)
+  win.backb:SetAlpha(#hist > 0 and 1 or 0.3); font(win.backb.t, bold, 12.5); local sub = (#stack > 0 or q) and mid.title and strip(mid.title) or nil; font(win.crumb, bold, 13.5); U.topBar(); win.crumb:SetText(WHITE .. (pvp and "PvP" or q and "Search" or label) .. "|r" .. (sub and sub ~= label and GRAY .. "  ›  " .. sub .. "|r" or ""))
   local new = C.newer(); font(win.ver.t, face, 11); win.ver.t:SetText(new and WARN .. new .. " is out|r" or GRAY .. "v" .. C.VERSION .. "|r")
 end
 -- the lines in the middle, one frame each
@@ -780,18 +807,33 @@ function U.paintMid()
   for i = n + 1, #mid.rows do mid.rows[i].d = nil; mid.rows[i]:Hide() end
   local much = (mid.total or 0) > vh; mid.thumb:SetShown(much); win.midbar:SetShown(much); if much then local h = math.max(24, vh * vh / mid.total); win.midbar.at, win.midbar.h = (vh - h) * mid.off / (mid.total - vh), h; put(mid.thumb, win.midf, MID - 5 - (win.midbar.hot and 2 or 0), win.midbar.at, win.midbar.hot and 5 or 3, h) end
 end
-function U.switch() C.db().map.look = simple() and "term" or nil; off = 0; U.draw() end
+function U.switch() pvp = nil; C.db().map.look = simple() and "term" or nil; off = 0; U.draw() end
 local function typed(t)
   if t:find("UN[CWBN]1[@~]") then local ok, m = pcall(T.paste, t); C.say(ok and m or "that didn't work: " .. C.clean(m)); box:SetText(""); box:ClearFocus(); q, stack, mid.sel = nil, {}, nil
   else t = t:match("^%s*(.-)%s*$"); local new = #t >= 2 and t or nil; if new and not q then keep() end; if not new and q then U.back(); return end; q = new; if q then stack = {} end end; off = 0; U.draw()
 end
+-- normal or big: the big one shows more, it is not a zoom. Everything with a fixed place is put here
+local function layOut()
+  local w, h = UIParent:GetWidth() or 0, UIParent:GetHeight() or 0; if C.isSecret(w) or w < 100 or h < 100 then w, h = 1400, 800 end; local big = C.db().map.big
+  if big then W, H = math.max(1000, math.min(1380, math.floor(w - 60))), math.max(640, math.min(840, math.floor(h - 60))) else W, H = 1000, 640 end
+  win.right = win.right or 78; win:SetSize(W, H); win.first = math.min(1, (w - 20) / W, (h - 20) / H); local s = win.side; win:SetScale(math.min(C.db().map.scale or win.first, big and math.max(win.first, 0.6) or 9))
+  win.edge.set(0, 0, W, H, 14); s.bg.set(1, 1, W - 2, H - 2, 13); s.menu.set(1, TOP, MENU - 1, H - TOP - 1, 13, false, true); put(s.fix, s, MENU - 13, H - 15, 13, 14); put(s.a, s, 1, TOP, W - 2, 1); put(s.b2, s, MENU, TOP, 1, H - TOP - 1)
+  put(win.midf, win, MENU + 1, TOP + 1, MID - 1, H - TOP - 9); put(win.ml, win.midf, MID - 2, 0, 1, H - TOP - 9); put(win.bar, win, W - 13, TOP + 6, 12, H - TOP - 9); put(win.midbar, win.midf, MID - 14, 0, 12, H - TOP - 9); put(win.grip, win, W - 17, H - 17, 16, 16); put(win.ver, win, 20, H - 26, 140, 16)
+end
+-- the bar on top depends on the look: Terminal has one button more
+function U.topBar() win.right = simple() and 78 or 108; local x = W - win.right; put(win.crumb, win.side, 138, 17, x - 290 - 154, 17); win.field.set(x - 290, 11, 288, 28, 8); put(win.mag, win.side, x - 280, 18, 14, 14); put(box, win, x - 258, 11, 250, 28); put(win.bigb, win, W - 68, 11, 28, 28); put(win.idb, win, W - 100, 11, 30, 28); win.idb:SetShown(not simple() and not pvp) end
+-- right-click on the logo. You didn't see this
+local COLORS = {BG, CARD, FIELD, LINE, HOVER, SIDE}; local plain = {}; for i, c in ipairs(COLORS) do plain[i] = {c[1], c[2], c[3]} end
+local function paintRed() for i, c in ipairs(COLORS) do local p = plain[i]; if pvp then c[1], c[2], c[3] = math.min(1, p[1] * 1.9 + 0.03), p[2] * 0.62, p[3] * 0.5 else c[1], c[2], c[3] = p[1], p[2], p[3] end end
+  local s = win.side; win.edge.color(pvp and {0.75, 0.13, 0.13} or LINE); s.bg.color(BG); s.menu.color(SIDE); s.fix:SetColorTexture(SIDE[1], SIDE[2], SIDE[3], 1); for _, l in ipairs({s.a, s.b2, win.ml}) do l:SetColorTexture(LINE[1], LINE[2], LINE[3], 1) end; win.field.color(FIELD); win.logo:SetVertexColor(1, pvp and 0.25 or 1, pvp and 0.25 or 1) end
+local function redMode(on) if (pvp or false) == on then return end; if on then keep(); q, stack = nil, {}; box:SetText("") end; pvp = on or nil; off = 0; paintRed(); if on then pcall(PlaySound, SOUNDKIT and SOUNDKIT.PVP_ENTER_QUEUE or 8458) end end
+U.leave = function() if pvp then redMode(false) end end
 local function build()
-  win = CreateFrame("Frame", "UncappedAddonWindow", UIParent, "BackdropTemplate"); win:SetSize(W, H); win:SetPoint("CENTER"); win:SetFrameStrata("HIGH"); win:SetMovable(true); win:SetClampedToScreen(true); win:EnableMouse(true); win:RegisterForDrag("LeftButton"); win:SetScript("OnDragStart", win.StartMoving); win:SetScript("OnDragStop", win.StopMovingOrSizing); tinsert(UISpecialFrames, "UncappedAddonWindow"); win:Hide()
-  pcall(function() local w, h = UIParent:GetWidth(), UIParent:GetHeight(); if w > 100 and h > 100 then win.first = math.min(1, (w - 20) / W, (h - 20) / H); win:SetScale(C.db().map.scale or win.first) end end)      -- a small screen, or big interface scale
-  win.edge = rounded(win, "BACKGROUND"); win.edge.set(0, 0, W, H, 14); win.edge.color(LINE); local s = CreateFrame("Frame", nil, win); s:SetAllPoints(); win.side = s; s.bg = rounded(s, "BACKGROUND"); s.bg.set(1, 1, W - 2, H - 2, 13); s.bg.color(BG)
-  s.menu = rounded(s, "BORDER"); s.menu.set(1, TOP, MENU - 1, H - TOP - 1, 13, false, true); s.menu.color({0.063, 0.055, 0.09}); local fix = fill(s, {0.063, 0.055, 0.09}, "ARTWORK"); put(fix, s, MENU - 13, H - 15, 13, 14)
-  local a, b2 = fill(s, LINE, "ARTWORK"), fill(s, LINE, "ARTWORK"); put(a, s, 1, TOP, W - 2, 1); put(b2, s, MENU, TOP, 1, H - TOP - 1)
-  win.midf = CreateFrame("Frame", nil, win); put(win.midf, win, MENU + 1, TOP + 1, MID - 1, H - TOP - 9); win.midf:SetClipsChildren(true); win.midf:SetFrameLevel(win:GetFrameLevel() + 5); local ml = fill(win.midf, LINE, "ARTWORK"); put(ml, win.midf, MID - 2, 0, 1, H - TOP - 9); mid.thumb = win.midf:CreateTexture(nil, "OVERLAY"); mid.thumb:SetColorTexture(0.35, 0.31, 0.47, 1)
+  win = CreateFrame("Frame", "UncappedAddonWindow", UIParent, "BackdropTemplate"); win:SetPoint("CENTER"); win:SetFrameStrata("HIGH"); win:SetMovable(true); win:SetClampedToScreen(true); win:EnableMouse(true); win:RegisterForDrag("LeftButton"); win:SetScript("OnDragStart", win.StartMoving); win:SetScript("OnDragStop", win.StopMovingOrSizing); tinsert(UISpecialFrames, "UncappedAddonWindow"); win:Hide()
+  win.edge = rounded(win, "BACKGROUND"); win.edge.color(LINE); local s = CreateFrame("Frame", nil, win); s:SetAllPoints(); win.side = s; s.bg = rounded(s, "BACKGROUND"); s.bg.color(BG)
+  s.menu = rounded(s, "BORDER"); s.menu.color(SIDE); local fix = fill(s, SIDE, "ARTWORK"); s.fix = fix
+  local a, b2 = fill(s, LINE, "ARTWORK"), fill(s, LINE, "ARTWORK"); s.a, s.b2 = a, b2
+  win.midf = CreateFrame("Frame", nil, win); win.midf:SetClipsChildren(true); win.midf:SetFrameLevel(win:GetFrameLevel() + 5); local ml = fill(win.midf, LINE, "ARTWORK"); win.ml = ml; mid.thumb = win.midf:CreateTexture(nil, "OVERLAY"); mid.thumb:SetColorTexture(0.35, 0.31, 0.47, 1)
   body = CreateFrame("Frame", nil, win); body:SetClipsChildren(true); body:SetFrameLevel(win:GetFrameLevel() + 5); win:EnableMouseWheel(true)
   win:SetScript("OnMouseWheel", function(_, d) if mid.on and win.midf.IsMouseOver and win.midf:IsMouseOver() then mid.off = mid.off - d * 82; U.paintMid() else off = off - d * 63; U.paint() end end)
   local over = CreateFrame("Frame", nil, win); over:SetAllPoints(); over:SetFrameLevel(win:GetFrameLevel() + 8); win.thumb = over:CreateTexture(nil, "OVERLAY"); win.thumb:SetColorTexture(0.35, 0.31, 0.47, 1)
@@ -805,11 +847,11 @@ local function build()
   win.bar = dragBar(win, W - 13, TOP + 6, H - TOP - 9, function() return win.thumb end, function(p) off = math.max(0, math.min(1, p)) * math.max(0, total - view()); U.paint() end)
   win.midbar = dragBar(win.midf, MID - 14, 0, H - TOP - 9, function() return mid.thumb end, function(p) mid.off = math.max(0, math.min(1, p)) * math.max(0, (mid.total or 0) - win.midf:GetHeight()); U.paintMid() end)
   -- the corner makes the whole window bigger or smaller, right-click puts it back
-  local grip = CreateFrame("Button", nil, win); win.grip = grip; put(grip, win, W - 17, H - 17, 16, 16); grip:SetFrameLevel(win:GetFrameLevel() + 14); for i = 1, 3 do local l = grip:CreateTexture(nil, "OVERLAY"); l:SetColorTexture(0.55, 0.5, 0.68, 0.9); put(l, grip, 14 - i * 4, 11, 2, 2); local m = grip:CreateTexture(nil, "OVERLAY"); m:SetColorTexture(0.55, 0.5, 0.68, 0.9); if i < 3 then put(m, grip, 10, 11 - i * 4, 2, 2) else put(m, grip, 6, 7, 2, 2) end end
+  local grip = CreateFrame("Button", nil, win); win.grip = grip; grip:SetFrameLevel(win:GetFrameLevel() + 14); for i = 1, 3 do local l = grip:CreateTexture(nil, "OVERLAY"); l:SetColorTexture(0.55, 0.5, 0.68, 0.9); put(l, grip, 14 - i * 4, 11, 2, 2); local m = grip:CreateTexture(nil, "OVERLAY"); m:SetColorTexture(0.55, 0.5, 0.68, 0.9); if i < 3 then put(m, grip, 10, 11 - i * 4, 2, 2) else put(m, grip, 6, 7, 2, 2) end end
   local function size(s, l, t) s = math.max(0.6, math.min(1.6, s)); win:SetScale(s); win:ClearAllPoints(); win:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", l / s, t / s); C.db().map.scale = s end
   local function corner() return (win:GetLeft() or 0) * win:GetScale(), (win:GetTop() or 0) * win:GetScale() end
   T.setSize = function(s) local l, t = corner(); size(s, l, t) end
-  grip:RegisterForClicks("RightButtonUp"); grip:SetScript("OnClick", function() C.db().map.scale = nil; win:ClearAllPoints(); win:SetPoint("CENTER"); win:SetScale(win.first or 1) end)
+  grip:RegisterForClicks("RightButtonUp"); grip:SetScript("OnClick", function() C.db().map.scale = nil; win:ClearAllPoints(); win:SetPoint("CENTER"); win.lay() end)
   grip:SetScript("OnMouseDown", function(self, key) if key ~= "LeftButton" then return end; local l, t = corner(); self:SetScript("OnUpdate", function() local x = GetCursorPosition() / UIParent:GetEffectiveScale(); size((x - l) / W, l, t) end) end)
   grip:SetScript("OnMouseUp", function(self) self:SetScript("OnUpdate", nil) end); grip:SetScript("OnHide", function(self) self:SetScript("OnUpdate", nil) end)
   grip:SetScript("OnEnter", function(self) GameTooltip:SetOwner(self, "ANCHOR_TOPLEFT"); GameTooltip:ClearLines(); GameTooltip:AddLine("Drag: bigger or smaller"); GameTooltip:AddLine(GRAY .. "Right-click: normal size|r"); GameTooltip:Show() end); grip:SetScript("OnLeave", function() GameTooltip:Hide() end)
@@ -820,9 +862,9 @@ local function build()
     b:SetScript("OnEnter", function(self) self.hot = true; if not self.on then self.bg.show(true); self.bg.set(0, 0, MENU - 16, 30, 8); self.bg.color(FIELD) end end); b:SetScript("OnLeave", function(self) self.hot = nil; if not self.on then self.bg.show(false) end end) end
   -- the bar on top: logo, Back, where you are, search. It never scrolls away
   local bk = CreateFrame("Button", nil, win); win.backb = bk; bk:SetFrameLevel(win:GetFrameLevel() + 9); put(bk, win, 50, 11, 74, 28); bk.bg = rounded(bk); bk.bg.set(0, 0, 74, 28, 8); bk.bg.color({0.184, 0.137, 0.314}); bk.t = text(bk, "SemiBold", 12.5, "CENTER"); bk.t:SetPoint("CENTER"); bk.t:SetText("‹  Back"); bk:SetScript("OnClick", function() if #hist > 0 then U.back() end end)
-  bk:SetScript("OnEnter", function() if #hist > 0 then bk.bg.color({0.255, 0.188, 0.42}) end end); bk:SetScript("OnLeave", function() bk.bg.color({0.184, 0.137, 0.314}) end); win.crumb = text(s, "SemiBold", 13.5); put(win.crumb, s, 138, 17, W - 138 - 356, 17)
-  win.ring, win.field = rounded(s, "BORDER"), rounded(s, "ARTWORK"); win.field.set(W - 340, 11, 288, 28, 8); win.field.color(FIELD); local mag = s:CreateTexture(nil, "OVERLAY"); mag:SetTexture(PATH .. "search.tga"); mag:SetVertexColor(0.553, 0.525, 0.639); put(mag, s, W - 330, 18, 14, 14)
-  box = CreateFrame("EditBox", nil, win); win.box = box; box:SetFrameLevel(win:GetFrameLevel() + 9); put(box, win, W - 308, 11, 250, 28); box:SetAutoFocus(false); box:SetMaxLetters(0); box:SetTextColor(1, 1, 1); win.hint = box:CreateFontString(nil, "OVERLAY"); font(win.hint, "Regular", 13); font(box, "Regular", 13); win.hint:SetJustifyH("LEFT"); put(win.hint, box, 0, 6, 250, 16); win.hint:SetText("|cff8d86a3Item, enchant, person or boss|r")
+  bk:SetScript("OnEnter", function() if #hist > 0 then bk.bg.color({0.255, 0.188, 0.42}) end end); bk:SetScript("OnLeave", function() bk.bg.color({0.184, 0.137, 0.314}) end); win.crumb = text(s, "SemiBold", 13.5); 
+  win.ring, win.field = rounded(s, "BORDER"), rounded(s, "ARTWORK"); win.field.color(FIELD); local mag = s:CreateTexture(nil, "OVERLAY"); mag:SetTexture(PATH .. "search.tga"); mag:SetVertexColor(0.553, 0.525, 0.639); win.mag = mag
+  box = CreateFrame("EditBox", nil, win); win.box = box; box:SetFrameLevel(win:GetFrameLevel() + 9); box:SetAutoFocus(false); box:SetMaxLetters(0); box:SetTextColor(1, 1, 1); win.hint = box:CreateFontString(nil, "OVERLAY"); font(win.hint, "Regular", 13); font(box, "Regular", 13); win.hint:SetJustifyH("LEFT"); put(win.hint, box, 0, 6, 250, 16); win.hint:SetText("|cff8d86a3Item, enchant, person or boss|r")
   box:SetScript("OnEditFocusGained", function() T.preload(); T.ahWarm(); U.chrome() end); box:SetScript("OnEditFocusLost", function() U.chrome() end)
   box:SetScript("OnEscapePressed", function(self) if q then self:ClearFocus(); U.back() elseif self:GetText() ~= "" then self:SetText(""); self:ClearFocus(); U.draw() else self:ClearFocus(); win:Hide() end end)
   box:SetScript("OnEnterPressed", function(self) self:ClearFocus(); if q then for _, x in ipairs(lay) do if (x.k == "row" or x.k == "tr" or x.k == "ts") and x.d.click then x.d.click(); return end end end end)
@@ -831,12 +873,22 @@ local function build()
   local function drop() local kind, id = GetCursorInfo(); if kind == "item" and tonumber(id) then ClearCursor(); price(tonumber(id)) end end; box:SetScript("OnReceiveDrag", drop); box:SetScript("OnMouseUp", drop)
   if hooksecurefunc and HandleModifiedItemClick then hooksecurefunc("HandleModifiedItemClick", function(link) if win:IsShown() and box:HasFocus() and IsModifiedClick("CHATLINK") and type(link) == "string" and not C.isSecret(link) then price(tonumber(link:match("item:(%d+)"))) end end) end
   local wait = false; box:SetScript("OnTextChanged", function(self, user) if not user or wait then return end; wait = true; C_Timer.After(0.25, function() wait = false; typed(self:GetText() or "") end) end)
-  local logo = CreateFrame("Button", nil, win); logo:SetFrameLevel(win:GetFrameLevel() + 9); logo:SetSize(26, 26); logo:SetPoint("TOPLEFT", win, "TOPLEFT", 14, -12); local lt = logo:CreateTexture(nil, "ARTWORK"); lt:SetTexture(PATH .. "icon.tga"); lt:SetAllPoints(); local lh = logo:CreateTexture(nil, "HIGHLIGHT"); lh:SetTexture(PATH .. "icon.tga"); lh:SetAllPoints(); lh:SetBlendMode("ADD"); lh:SetAlpha(0.35); logo:SetScript("OnClick", U.switch)
+  local logo = CreateFrame("Button", nil, win); logo:SetFrameLevel(win:GetFrameLevel() + 9); logo:SetSize(26, 26); logo:SetPoint("TOPLEFT", win, "TOPLEFT", 14, -12); local lt = logo:CreateTexture(nil, "ARTWORK"); lt:SetTexture(PATH .. "icon.tga"); lt:SetAllPoints(); local lh = logo:CreateTexture(nil, "HIGHLIGHT"); lh:SetTexture(PATH .. "icon.tga"); lh:SetAllPoints(); lh:SetBlendMode("ADD"); lh:SetAlpha(0.35); logo:RegisterForClicks("LeftButtonUp", "RightButtonUp"); win.logo = lt; logo:SetScript("OnClick", function(_, key) if key == "RightButton" then redMode(not pvp); U.draw() else U.leave(); U.switch() end end)
   logo:SetScript("OnEnter", function() GameTooltip:SetOwner(logo, "ANCHOR_LEFT"); GameTooltip:ClearLines(); GameTooltip:AddLine(ACCENT .. "Switch to " .. (simple() and "Terminal" or "Simple") .. "|r"); GameTooltip:AddLine(GRAY .. "Same pages, other look|r"); GameTooltip:Show() end); logo:SetScript("OnLeave", function() GameTooltip:Hide() end)
-  local ver = CreateFrame("Button", nil, win); win.ver = ver; ver:SetFrameLevel(win:GetFrameLevel() + 9); put(ver, win, 20, H - 26, 140, 16); ver.t = text(ver, "Regular", 11); ver.t:SetPoint("LEFT"); ver:SetScript("OnClick", function() if C.newer() then T.link() end end)
+  local ver = CreateFrame("Button", nil, win); win.ver = ver; ver:SetFrameLevel(win:GetFrameLevel() + 9); ver.t = text(ver, "Regular", 11); ver.t:SetPoint("LEFT"); ver:SetScript("OnClick", function() if C.newer() then T.link() end end)
   ver:SetScript("OnEnter", function() GameTooltip:SetOwner(ver, "ANCHOR_LEFT"); GameTooltip:ClearLines(); GameTooltip:AddLine(ACCENT .. "You have version " .. C.VERSION .. "|r"); GameTooltip:AddLine(C.newer() and WARN .. C.newer() .. " is out. Click for the link|r" or GRAY .. "Nobody in the guild has shown a newer one|r"); GameTooltip:AddLine(GRAY .. "Still in testing, so updates come often|r"); GameTooltip:Show() end); ver:SetScript("OnLeave", function() GameTooltip:Hide() end)
   function T.openTesting() if not win:IsShown() then T.toggle() end; if win:IsShown() then U.go("testing") end end
   local x = CreateFrame("Button", nil, win); x:SetFrameLevel(win:GetFrameLevel() + 9); x:SetSize(28, 28); x:SetPoint("TOPRIGHT", win, "TOPRIGHT", -10, -11); local xt = text(x, "Regular", 19, "CENTER"); xt:SetPoint("CENTER"); xt:SetText(GRAY .. "×|r"); x:SetScript("OnClick", function() win:Hide() end)
+  -- big window, and what Terminal shows for items
+  local function small(tip) local b = CreateFrame("Button", nil, win); b:SetFrameLevel(win:GetFrameLevel() + 9); b:SetScript("OnEnter", function() GameTooltip:SetOwner(b, "ANCHOR_LEFT"); GameTooltip:ClearLines(); for i, t in ipairs(tip()) do GameTooltip:AddLine((i == 1 and ACCENT or GRAY) .. t .. "|r") end; GameTooltip:Show() end); b:SetScript("OnLeave", function() GameTooltip:Hide() end); return b end
+  local bb = small(function() return {C.db().map.big and "Normal window" or "Big window", "Shows more at once"} end); win.bigb = bb; local function edge(ex, ey, ew, eh) local t = bb:CreateTexture(nil, "OVERLAY"); t:SetColorTexture(0.612, 0.584, 0.702, 1); put(t, bb, ex, ey, ew, eh) end; edge(8, 9, 12, 2); edge(8, 9, 1, 11); edge(19, 9, 1, 11); edge(8, 19, 12, 1)
+  bb:SetScript("OnClick", function() U.big(not C.db().map.big) end); U.big = function(on) C.db().map.big = on or nil; win:ClearAllPoints(); win:SetPoint("CENTER"); win.lay(); U.draw() end
+  local ib = small(function() local m = C.db().map.ids or "both"; return {"Items: " .. (m == "both" and "number and name" or m == "only" and "only numbers" or "only names"), "Click: " .. (m == "both" and "only numbers" or m == "only" and "only names" or "number and name")} end); win.idb = ib; ib.t = text(ib, "SemiBold", 13, "CENTER"); ib.t:SetPoint("CENTER"); ib.t:SetText(ACCENT .. "#|r")
+  ib:SetScript("OnClick", function() local m = C.db().map; m.ids = (m.ids or "both") == "both" and "only" or m.ids == "only" and "names" or nil; GameTooltip:Hide(); U.draw() end)
+  win.lay = layOut; layOut()
+  -- names that came in late: draw again, but never in a loop
+  local f, n, from, soon = CreateFrame("Frame"), 0, 0, false; pcall(f.RegisterEvent, f, "ITEM_DATA_LOAD_RESULT"); f:SetScript("OnEvent", function() if soon or not T.missing or not win:IsShown() then return end; if GetTime() - from > 60 then from, n = GetTime(), 0 end; if n >= 15 then return end; n = n + 1; soon = true; C_Timer.After(0.4, function() soon = false; T.missing = nil; if win:IsShown() then U.draw() end end) end)
+  local late = 0; C_Timer.NewTicker(2, function() if not win:IsShown() then late = 0 elseif T.missing and late < 5 then late, T.missing = late + 1, nil; U.draw() elseif not T.missing then late = 0 end end)      -- and if the game never tells
 end
 function U.toggle()
   if not win then build() elseif win:IsShown() then win:Hide(); return end

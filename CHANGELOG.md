@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.36.0 (test version), Dec 29, 2026
+- Big window: the square next to the X shows more at once. Click it again for the normal size.
+- Settings, Statistics: completely pointless numbers and who in the guild has the most. You can stop sharing yours there.
+- Terminal look: items show their number and name. The # button switches to only numbers or only names.
+- Fixed: items that stayed on "loading item" until you opened the page again.
+
 ## 0.35.0 (test version), Dec 29, 2026
 - Guild bank: officers can click a line and write where it came from or where it went. Everyone sees notes on deposits, only officers see notes on things taken out.
 - Links page and README: only get the addon from CurseForge or our GitHub.
