@@ -1,4 +1,4 @@
--- Uncapped Addon 0.32.1 (test version)
+-- Uncapped Addon 0.33.0 (test version)
 -- The guild addon of <Uncapped>. Works by itself, there is nothing to press.
 -- * In a raid it writes down bosses, pulls, who was there, drops, and who the loot was handed to. Dungeons are saved the same way, but only on this PC: they are never shared or sent.
 -- * Damage, healing and deaths per boss come from the game's own meter. They stay on this PC: nothing sends them and the website does not read them.
@@ -10,7 +10,7 @@
 -- Always on for every character in <Uncapped>, unless it is turned off in the Me tab. Outside <Uncapped> the addon is closed.
 -- /uncapped = open the window. The new window is in Window.lua, recipes and the BiS list are in Book.lua. /uncapped old = the window from 0.15
 
-local ADDON, VERSION, PREFIX, GUILD = "UncappedAddon", "0.32.1", "UNCAPPED3", "Uncapped"
+local ADDON, VERSION, PREFIX, GUILD = "UncappedAddon", "0.33.0", "UNCAPPED3", "Uncapped"
 local db, whoami
 local _, T = ...; T = T or {}   -- shared with Book.lua and Window.lua: practice runs, rolls, kill counters, weekly quest. T.on() = we are in a practice run right now
 local say = function(t) print("|cffd7b8ff[Uncapped Addon]|r " .. t) end
@@ -1396,7 +1396,18 @@ end
 
 ---------------------------------------------------------------- one run in its own window: click a boss to fold it open, point at an item or name, shift-click links it
 local pane, view, folds, ptop, plist, PROWS = nil, nil, {}, 0, {}, 24
-local function best(b, key) local n, v; for name, x in pairs(b.dm or {}) do if (x[key] or 0) > (v or 0) then n, v = name, x[key] end end; return n, v end
+local function best(b, key) local n, v; local was = {}; for _, p in ipairs(b.here or {}) do was[p.n or ""] = true end; for name, x in pairs(b.dm or {}) do if (was[name] or name == whoami or not next(was)) and (x[key] or 0) > (v or 0) then n, v = name, x[key] end end; return n, v end
+-- a meter: everybody with a bar in the color of the class, 10 at first and always you. The game's meter also lists helpers from the fight, they are left out
+local function meterRows(out, r, by, key, len, fold)
+  local t, sum, was = {}, 0, {}; for _, p in ipairs(people(r)) do was[p.n] = p.c or true end; for n, x in pairs(by) do local v = x[key] or 0; if v > 0 and (was[n] or n == whoami) then t[#t + 1] = {n, v}; sum = sum + v end end; if #t == 0 then return 0 end
+  table.sort(t, function(a, c) if a[2] ~= c[2] then return a[2] > c[2] end; return a[1] < c[1] end); len = math.max(1, len or 1); local few = not folds[fold] and #t > 11
+  for i, x in ipairs(t) do if not few or i <= 10 or x[1] == whoami then local c = classOf(x[1], r) or was[x[1]]; local rgb = type(c) == "string" and RAID_CLASS_COLORS and RAID_CLASS_COLORS[c]; local share = x[2] / sum * 100
+    out[#out + 1] = {" " .. GRAY .. i .. "|r  " .. classIcon(type(c) == "string" and c or nil) .. " " .. named(x[1], r), right = GRAY .. (share < 1 and "<1" or ("%.0f"):format(share)) .. "%     |r" .. WHITE .. num(x[2] / len) .. "|r" .. GRAY .. "/s     |r" .. WHITE .. num(x[2]) .. "|r", who = x[1], bar = {x[2] / t[1][2], rgb and rgb.r or .5, rgb and rgb.g or .5, rgb and rgb.b or .5, me = x[1] == whoami}} end end
+  if #t > 11 then out[#out + 1] = {ACCENT .. "   " .. (few and "Show all " .. #t or "Show 10") .. "|r", click = function() folds[fold] = few or nil; T.draw() end} end; return sum
+end
+local function meterPart(out, r, b, k, key, label, unit)
+  local at = #out + 1; out[at] = {ACCENT .. label .. "|r"}; local sum = meterRows(out, r, b.dm, key, b.len, "all" .. k .. key); if sum == 0 then table.remove(out, at) else out[at].right = GRAY .. num(sum / math.max(1, b.len or 1)) .. " " .. unit .. "     |r" .. WHITE .. num(sum) .. "|r" end
+end
 local function detail(r)
   local out, used, votes = {}, {}, {}; for _, v in ipairs(r.open or {}) do votes[v.i] = votes[v.i] or {}; local d = votes[v.i]; if d[#d] and d[#d].tie then d[#d] = v else d[#d + 1] = v end end
   local sum = {}; for _, b in ipairs(r.bosses) do for n, x in pairs(b.dm or {}) do local t = sum[n] or {d = 0, h = 0, k = 0, i = 0, x = 0}; sum[n] = t; for k in pairs(t) do t[k] = t[k] + (x[k] or 0) end end end
@@ -1429,7 +1440,8 @@ local function detail(r)
         if #none > 0 then out[#out + 1] = {GRAY .. "        No flask or elixir: |r" .. table.concat(none, GRAY .. ", |r")} end; if #food > 0 then out[#out + 1] = {GRAY .. "        No food: |r" .. table.concat(food, GRAY .. ", |r")} end end
     end
     if b.dm then
-      local d, dv = best(b, "d"); local h, hv = best(b, "h"); if d or h then out[#out + 1] = {"   " .. (d and classIcon(classOf(d, r)) .. " " .. named(d, r) .. " " .. WHITE .. num(dv) .. "|r" .. GRAY .. " damage|r     " or "") .. (h and classIcon(classOf(h, r)) .. " " .. named(h, r) .. " " .. WHITE .. num(hv) .. "|r" .. GRAY .. " healing|r" or "")} end
+      if open then meterPart(out, r, b, k, "d", "Damage", "DPS"); meterPart(out, r, b, k, "h", "Healing", "HPS") end
+      local d, dv = best(b, "d"); local h, hv = best(b, "h"); if not open and (d or h) then out[#out + 1] = {"   " .. (d and classIcon(classOf(d, r)) .. " " .. named(d, r) .. " " .. WHITE .. num(dv) .. "|r" .. GRAY .. " damage|r     " or "") .. (h and classIcon(classOf(h, r)) .. " " .. named(h, r) .. " " .. WHITE .. num(hv) .. "|r" .. GRAY .. " healing|r" or "")} end
       if open then local function who(key, label) local t = {}; for n, x in pairs(b.dm) do if (x[key] or 0) > 0 then t[#t + 1] = {n, x[key]} end end; table.sort(t, function(a, c) if a[2] ~= c[2] then return a[2] > c[2] end; return a[1] < c[1] end); for q, x in ipairs(t) do t[q] = q <= 5 and named(x[1], r) .. " " .. WHITE .. x[2] .. "|r" or nil end; if #t > 0 then out[#out + 1] = {GRAY .. "        " .. label .. ": |r" .. table.concat(t, GRAY .. ", |r")} end end; who("k", "Died"); who("i", "Interrupts"); who("x", "Dispels") end
     end
   end
@@ -1448,8 +1460,7 @@ local function detail(r)
     local x = T.eatRow(s, r); out[#out + 1] = {"   " .. classIcon(classOf(s.n, r)) .. " " .. named(s.n, r), right = GRAY .. "flask |r" .. x[2] .. GRAY .. "  food |r" .. x[3] .. GRAY .. "  elixirs |r" .. x.avg .. GRAY .. "  used |r" .. x.used, who = s.n}
   end end
   for _, m in ipairs({{"d", "Damage on bosses"}, {"h", "Healing on bosses"}}) do
-    local t, tot = {}, 0; for n, x in pairs(sum) do if x[m[1]] > 0 then t[#t + 1] = {n, x[m[1]]}; tot = tot + x[m[1]] end end; table.sort(t, function(a, b) return a[2] > b[2] end)
-    if #t > 0 then out[#out + 1] = {head = true, ACCENT .. m[2] .. "|r", right = GRAY .. "only on this PC|r"}; for q, x in ipairs(t) do if q <= 20 then out[#out + 1] = {"   " .. classIcon(classOf(x[1], r)) .. " " .. named(x[1], r), right = WHITE .. num(x[2]) .. "|r" .. GRAY .. "   " .. (fight > 0 and num(x[2] / fight) .. " per sec   " or "") .. math.floor(x[2] / tot * 100 + 0.5) .. "%|r", who = x[1]} end end end
+    local at = #out + 1; out[at] = {head = true, ACCENT .. m[2] .. "|r", right = GRAY .. "all pulls, only on this PC|r"}; if meterRows(out, r, sum, m[1], fight, "sum" .. m[1]) == 0 then table.remove(out, at) end
   end
   return out
 end

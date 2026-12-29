@@ -117,8 +117,10 @@ local function layPills(p, w) local x, y = 0, 4; for _, b in ipairs(p.pills) do 
 -- one line of a table in the Simple look
 function make.ts(f) make.tr(f); for i = 1, 9 do font(f.c[i], "Regular", 12) end end
 function make.ths(f) make.th(f); for i = 1, 9 do font(f.c[i], "SemiBold", 11) end end
-function make.sline(f) f.bg = rounded(f); f.a, f.r = text(f, "Regular", 12), text(f, "Regular", 12, "RIGHT"); f.light = function(on) f.bg.color(on and HOVER or f.base or CARD) end end
-function paint.sline(f, d, w, h) f.bg.set(0, 0, w, h, 8, d.first or false, d.last or false); f.base = d.boss and {0.173, 0.133, 0.275} or CARD; f.bg.color(f.base); font(f.a, d.boss and "SemiBold" or "Regular", 12); f.a:SetText(d.a or ""); f.r:SetText(d.r or ""); local r = 0; if d.r and d.r ~= "" then r = d.wide or 235; f.a:SetWidth(0); f.r:SetWidth(0); local aw, rw = f.a:GetStringWidth(), f.r:GetStringWidth(); if not d.wide and type(aw) == "number" and type(rw) == "number" and rw > 0 then r = math.min(math.ceil(rw) + 4, math.max(235, w - 36 - math.ceil(aw))) end end; put(f.a, f, 12, h / 2 - 8, w - 28 - r, 16); put(f.r, f, w - 12 - r, h / 2 - 8, r, 16) end
+-- the soft bar behind a name in a meter: {length 0 to 1, r, g, b, me = a bit stronger}
+local function shade(f, b, x, w, h) f.bar:SetShown(b ~= nil); if b then f.bar:SetColorTexture(b[2], b[3], b[4], (b.me and 0.40 or 0.24) * (b[2] + b[3] + b[4] > 2.7 and 0.5 or 1)); put(f.bar, f, x, 1, math.max(2, w * math.min(1, b[1])), h - 2) end end
+function make.sline(f) f.bg = rounded(f); f.bar = f:CreateTexture(nil, "ARTWORK"); f.a, f.r = text(f, "Regular", 12), text(f, "Regular", 12, "RIGHT"); f.light = function(on) f.bg.color(on and HOVER or f.base or CARD) end end
+function paint.sline(f, d, w, h) f.bg.set(0, 0, w, h, 8, d.first or false, d.last or false); f.base = d.boss and {0.173, 0.133, 0.275} or CARD; f.bg.color(f.base); shade(f, d.bar, 8, w - 16, h); font(f.a, d.boss and "SemiBold" or "Regular", 12); f.a:SetText(d.a or ""); f.r:SetText(d.r or ""); local r = 0; if d.r and d.r ~= "" then r = d.wide or 235; f.a:SetWidth(0); f.r:SetWidth(0); local aw, rw = f.a:GetStringWidth(), f.r:GetStringWidth(); if not d.wide and type(aw) == "number" and type(rw) == "number" and rw > 0 then r = math.min(math.ceil(rw) + 4, math.max(235, w - 36 - math.ceil(aw))) end end; put(f.a, f, 12, h / 2 - 8, w - 28 - r, 16); put(f.r, f, w - 12 - r, h / 2 - 8, r, 16) end
 function make.note(f) f.a = text(f, "Regular", 12.5); f.a:SetWordWrap(true); f.a:SetJustifyV("TOP") end
 function paint.note(f, d, w, h) font(f.a, simple() and "Regular" or "term", simple() and 12.5 or 13); f.a:SetText(GRAY .. d.note .. "|r"); put(f.a, f, simple() and 4 or 10, 8, w - 20, h - 8) end
 
@@ -129,8 +131,8 @@ local function cells(f, size) f.c = {}; for i = 1, 9 do f.c[i] = text(f, "term",
 local function place(f, cols, w, y) local x = 0; for i = 1, 9 do local c = cols[i]; f.c[i]:SetShown(c ~= nil); if c then f.c[i]:SetJustifyH(c.right and "RIGHT" or "LEFT"); put(f.c[i], f, x + 10, y, c.w - (c.right and 20 or 12), 15); x = x + c.w end end end
 function make.th(f) f.bg = fill(f, BG); f.bg:SetAllPoints(); f.line = fill(f, LINE, "ARTWORK"); cells(f, 12); f.hit = {}; for i = 1, 9 do local b = CreateFrame("Button", nil, f); b:SetHeight(20); b:SetScript("OnClick", function() if f.d and f.d.pick then f.d.pick(i) end end); f.hit[i] = b end end
 function paint.th(f, d, w, h) place(f, d.cols, w, 4); put(f.line, f, 0, h - 1, w, 1); local x = 0; for i = 1, 9 do local c = d.cols[i]; f.hit[i]:SetShown(c ~= nil and d.pick ~= nil); if c then f.c[i]:SetText((d.by == i and ACCENT or "|cff8d86a3") .. c[1] .. "|r"); put(f.hit[i], f, x, 0, c.w); x = x + c.w end end end
-function make.tr(f) f.bg = fill(f, CARD); f.bg:SetAllPoints(); cells(f, 13); f.dot = f:CreateTexture(nil, "ARTWORK"); f.dot:SetTexture(PATH .. "dot.tga"); f.light = function(on) if on then f.bg:SetColorTexture(0.173, 0.137, 0.251, 1) elseif f.odd then f.bg:SetColorTexture(0.09, 0.078, 0.122, 1) else f.bg:SetColorTexture(0.118, 0.102, 0.169, 1) end end end
-function paint.tr(f, d, w, h) f.odd = d.odd; f.light(false); place(f, d.cols, w, (h or 21) / 2 - 7.5); for i = 1, 9 do if d.cols[i] then f.c[i]:SetText(d.cells[i] or "") end end; f.dot:SetShown(d.dot ~= nil); if d.dot ~= nil then put(f.dot, f, 11, (h or 21) / 2 - 3.5, 7, 7); if d.dot then f.dot:SetVertexColor(0.608, 0.906, 0.659) else f.dot:SetVertexColor(0.4, 0.37, 0.48) end end end
+function make.tr(f) f.bg = fill(f, CARD); f.bg:SetAllPoints(); f.bar = f:CreateTexture(nil, "ARTWORK"); cells(f, 13); f.dot = f:CreateTexture(nil, "ARTWORK"); f.dot:SetTexture(PATH .. "dot.tga"); f.light = function(on) if on then f.bg:SetColorTexture(0.173, 0.137, 0.251, 1) elseif f.odd then f.bg:SetColorTexture(0.09, 0.078, 0.122, 1) else f.bg:SetColorTexture(0.118, 0.102, 0.169, 1) end end end
+function paint.tr(f, d, w, h) f.odd = d.odd; f.light(false); shade(f, d.bar, 0, w, h or 21); place(f, d.cols, w, (h or 21) / 2 - 7.5); for i = 1, 9 do if d.cols[i] then f.c[i]:SetText(d.cells[i] or "") end end; f.dot:SetShown(d.dot ~= nil); if d.dot ~= nil then put(f.dot, f, 11, (h or 21) / 2 - 3.5, 7, 7); if d.dot then f.dot:SetVertexColor(0.608, 0.906, 0.659) else f.dot:SetVertexColor(0.4, 0.37, 0.48) end end end
 
 ---------------------------------------------------------------- from a page to pieces
 local function add(kind, x, y, w, h, d) lay[#lay + 1] = {k = kind, x = x, y = y, w = w, h = h, d = d} end
@@ -165,7 +167,7 @@ local function drawSimple(parts, X, w, y)
       local n, open = #p.rows, false
       for i, r in ipairs(p.rows) do
         if r.head then if i > 1 then y = y + 4 end; add("h2", X, y, w, 28, {title = strip(r[1]), right = strip(r.right), click = r.click}); y = y + 28; open = false
-        else local nxt = p.rows[i + 1]; if r.boss and open then y = y + 4; open = false end; add("sline", X, y, w, r.boss and 25 or 21, {boss = r.boss, a = r.stat and r[1] .. "   " .. r[2] or r[1], r = r.stat and r[3] .. (r[3] ~= "" and "   " or "") .. r[4] or r.right, first = not open, last = not nxt or nxt.head or nxt.boss or false, click = r.click, link = r.link}); y = y + (r.boss and 25 or 21); open = true end
+        else local nxt = p.rows[i + 1]; if r.boss and open then y = y + 4; open = false end; add("sline", X, y, w, r.boss and 25 or 21, {boss = r.boss, a = r.stat and r[1] .. "   " .. r[2] or r[1], r = r.stat and r[3] .. (r[3] ~= "" and "   " or "") .. r[4] or r.right, first = not open, last = not nxt or nxt.head or nxt.boss or false, click = r.click, link = r.link, bar = r.bar}); y = y + (r.boss and 25 or 21); open = true end
       end; y = y + 6
     end
   end
@@ -190,7 +192,7 @@ local function drawTerm(parts, X, w, y)
       local cols = fit(p.cols or {{"", w = 330}, {"", w = 220}, {"", w = 208, right = true}}, w); if p.cols and p.cols[2][1] ~= "" then local by = p.key and sort[p.key]; add("th", X, y, w, 21, {cols = cols, by = by and by[1], pick = pickCol(p)}); y = y + 21 end
       y = rows(X, w, cols, sorted(p), y)
     elseif p.t == "lines" then
-      for i, r in ipairs(p.rows) do if r.head then add("bar", X, y, w, 25, {title = strip(r[1]), right = strip(r.right), click = r.click}); y = y + 25 else add("tr", X, y, w, 21, {cols = fit(r.stat and {{"", w = 130}, {"", w = 240}, {"", w = 130}, {"", w = 258}} or {{"", w = 430}, {"", w = 328, right = true}}, w), cells = r.stat and r or {r[1], r.right}, odd = i % 2 == 1, click = r.click, link = r.link}); y = y + 21 end end
+      for i, r in ipairs(p.rows) do if r.head then add("bar", X, y, w, 25, {title = strip(r[1]), right = strip(r.right), click = r.click}); y = y + 25 else add("tr", X, y, w, 21, {cols = fit(r.stat and {{"", w = 130}, {"", w = 240}, {"", w = 130}, {"", w = 258}} or {{"", w = 430}, {"", w = 328, right = true}}, w), cells = r.stat and r or {r[1], r.right}, odd = i % 2 == 1, click = r.click, link = r.link, bar = r.bar}); y = y + 21 end end
     end
   end
   return y

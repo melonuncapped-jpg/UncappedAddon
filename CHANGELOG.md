@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.33.0 (test version), Dec 28, 2026
+- Past raids: open a boss to see a damage and healing meter for that one pull, wipes too. Everybody with a bar in class color, share, per second and total. Works for raids you recorded before.
+- The lists over all pulls have the same bars. Bosses and their helpers are no longer in them.
+
 ## 0.32.1 (test version), Dec 28, 2026
 - Past raids: the consumables line is no longer cut off on the right. Long lines take the room they need.
 
