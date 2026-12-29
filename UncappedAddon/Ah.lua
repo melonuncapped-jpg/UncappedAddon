@@ -5,6 +5,10 @@ local _, T = ...
 local C = T.core
 local OLD = 1800
 local got, asked, gave, lastAsk = {}, {}, {}, -99      -- got[item][name] = {p, d, lo, hi, at}
+-- sharing off goes both ways: you give no prices and you see nobody else's, only your own scans
+local function alone() return C.db().noah and true or false end
+function T.ahAlone() return alone() end
+function T.ahShare() local db = C.db(); db.noah = not db.noah or nil; for id in pairs(got) do got[id] = nil end; for id in pairs(asked) do asked[id] = nil end; C.say(db.noah and "Auction prices: your scans stay on your PC, and you only see your own. Settings turns it back on." or "Auction prices: you share with the guild and the guild shares with you.") end
 local function book() local ok, db = pcall(function() return Auctionator.Database.db end); return ok and type(db) == "table" and db or nil end
 function T.hasAuctionator() return book() ~= nil end
 local function mine(id) local p, d = T.scan(id); if not p then return end; local lo, hi = T.scanWeek(id); return {p = p, d = d, lo = lo, hi = hi, up = T.scanUp(id)} end
@@ -55,7 +59,7 @@ function T.ahFind(q, max)
   o.all = #o; while #o > max do table.remove(o) end; T.ahText, found, foundAt, foundF = q, o, GetTime(), T.fuzzy; return o
 end
 function T.askPrice(id)
-  local t = GetTime(); if t - (asked[id] or -999) < 300 then return end
+  if alone() then return end; local t = GetTime(); if t - (asked[id] or -999) < 300 then return end
   if t - lastAsk < 1.5 then C_Timer.After(1.6, function() T.askPrice(id) end); return end
   asked[id], lastAsk = t, t; if C.send("GUILD", "O;=G?;" .. id) ~= "ok" then asked[id] = t - 280 end
   C_Timer.After(7, function() C.refresh() end)
@@ -63,7 +67,7 @@ end
 -- many items at once, only for the plan. O;=GL?;id.id = who has prices · O;=GL;id.price.days,... = the last scans
 local askedList, gaveList, askedOne = -9999, -9999, {}
 function T.askPrices(ids)
-  local now, new = GetTime(), {}; for _, id in ipairs(ids) do if now - (askedOne[id] or -9999) >= 600 then new[#new + 1] = id end end; if #new == 0 or now - askedList < 8 then return end; ids, askedList = new, now; local line = ""
+  if alone() then return end; local now, new = GetTime(), {}; for _, id in ipairs(ids) do if now - (askedOne[id] or -9999) >= 600 then new[#new + 1] = id end end; if #new == 0 or now - askedList < 8 then return end; ids, askedList = new, now; local line = ""
   local function out() if line ~= "" then C.send("GUILD", "O;=GL?;" .. line); line = "" end end
   for _, id in ipairs(ids) do askedOne[id] = now; if #line + #tostring(id) > 225 then out() end; line = line .. (line == "" and "" or ".") .. id end; out(); C_Timer.After(12, function() C.refresh() end)
 end
@@ -88,12 +92,12 @@ local many, manyAt = 0, 0
 -- no Auctionator? Then the guild is asked by name. O;=GN?;what was typed · O;=GN;what was typed;id:price:days:name;... = up to 5 items
 local typed, askedName, toldName = nil, {}, {}
 function T.askName(q)
-  q = q:gsub("[^%w%s']", ""):sub(1, 40); if #q < 3 or q == typed or GetTime() - (askedName[q] or -999) < 300 then return end; typed = q
+  if alone() then return end; q = q:gsub("[^%w%s']", ""):sub(1, 40); if #q < 3 or q == typed or GetTime() - (askedName[q] or -999) < 300 then return end; typed = q
   C_Timer.After(1.2, function() if typed ~= q then return end; typed = nil; askedName[q] = GetTime(); if C.send("GUILD", "O;=GN?;" .. q) ~= "ok" then askedName[q] = GetTime() - 290 end; C.refresh(); C_Timer.After(7, function() C.refresh() end) end)
 end
 function T.askingName(q) q = q:lower():gsub("[^%w%s']", ""):sub(1, 40); return typed == q or GetTime() - (askedName[q] or -999) < 7 end
 local function nameHeard(who, rest)
-  local q = rest:match("^=GN%?;([%w%s']+)$")
+  if alone() then return rest:sub(1, 3) == "=GN" end; local q = rest:match("^=GN%?;([%w%s']+)$")
   if q then if #q < 3 or #q > 40 or C.db().noah or not book() or InCombatLockdown() then return end; local t = GetTime(); if t - manyAt > 60 then many, manyAt = 0, t end; if many >= 20 then return end; many = many + 1
     C_Timer.After(0.3 + math.random() * 4, function() if GetTime() - (toldName[q] or -999) < 10 then return end
       local l = T.ahFind(q, 5); if #l == 0 and #q >= 4 then T.fuzzy = true; local ok, x = pcall(T.ahFind, q, 5); T.fuzzy = nil; l = ok and x or {} end
@@ -106,6 +110,7 @@ local function nameHeard(who, rest)
 end
 function T.ahHeard(who, rest)
   if nameHeard(who, rest) or T.whereHeard(who, rest) then return end
+  if alone() then return end
   local ask = rest:match("^=GL%?;([%d%.]+)$"); if ask then if GetTime() - gaveList > 60 then gaveList = GetTime(); C_Timer.After(5, function() gaveList = GetTime() end) elseif GetTime() - gaveList > 5 then return end; giveList(ask); return end
   local list = rest:match("^=GL;([%d%.,]+)$"); if list then for i, p, d in list:gmatch("(%d+)%.(%d+)%.(%d*)") do i, p = tonumber(i), tonumber(p); if p > 0 then got[i] = got[i] or {}; local old = got[i][who] or {}; got[i][who] = {n = who, p = p, d = tonumber(d), lo = old.lo, hi = old.hi, up = old.up, at = GetTime()} end end; C.refresh(); return end
   local id = tonumber(rest:match("^=G%?;(%d+)$"))

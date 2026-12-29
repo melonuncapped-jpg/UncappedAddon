@@ -31,7 +31,7 @@ function T.boxBoard()
     if x.all > 0 or #x.last > 0 then o[#o + 1] = x end
   end
   add(C.me(), {bc = T.boxCard("bc"), bh = T.boxCard("bh"), bw = T.boxCard("bw")}, true)
-  for n, c in pairs(C.db().mates) do if n ~= C.me() then add(n, c, c.wu and tonumber(c.wu) and tonumber(c.wu) > C.now()) end end
+  for n, c in pairs(off() and {} or C.db().mates) do if n ~= C.me() then add(n, c, c.wu and tonumber(c.wu) and tonumber(c.wu) > C.now()) end end
   table.sort(o, function(p, q) if p.gold ~= q.gold then return p.gold > q.gold end; return p.n < q.n end); return o
 end
 -- the pop-out: who got what this week

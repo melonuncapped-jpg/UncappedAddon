@@ -35,11 +35,11 @@ function T.scanUp(id)
 end
 local function myWeek() local o = {}; for _, id in ipairs(MATS) do local lo, hi = T.scanWeek(id); if lo then o[#o + 1] = id .. "." .. lo .. "." .. hi end end; return table.concat(o, ",") end
 local weeks, askedWeek, toldWeek = {}, -9999, -9999      -- person -> {at, text}
-function T.askWeek() if GetTime() - askedWeek < 600 then return end; askedWeek = GetTime(); C.send("GUILD", "O;=H?") end
+function T.askWeek() if C.db().noah or GetTime() - askedWeek < 600 then return end; askedWeek = GetTime(); C.send("GUILD", "O;=H?") end
 -- one mat: lowest, highest, how many people's scans
 function T.week7(id)
   local lo, hi, n = nil, nil, 0; local function add(t) for i, l, h in t:gmatch("(%d+)%.(%d+)%.(%d+)") do if tonumber(i) == id then l, h = tonumber(l), tonumber(h); lo, hi, n = math.min(lo or l, l), math.max(hi or h, h), n + 1 end end end
-  add(myWeek()); for who, w in pairs(weeks) do if GetTime() - w.at < 43200 then add(w.t) else weeks[who] = nil end end; return lo, hi, n
+  add(myWeek()); for who, w in pairs(C.db().noah and {} or weeks) do if GetTime() - w.at < 43200 then add(w.t) else weeks[who] = nil end end; return lo, hi, n
 end
 T.MATLIST = MATS
 
@@ -70,7 +70,7 @@ function T.pickDE(n)
 end
 function T.deHeard(who, rest)
   if rest == "=H?" then if GetTime() - toldWeek > 300 and not C.db().noah then toldWeek = GetTime(); C_Timer.After(math.random(1, 15), function() local t = myWeek(); if t ~= "" then C.send("GUILD", "O;=H;" .. t) end end) end; return true end
-  local wk = rest:match("^=H;([%d%.,]+)$"); if wk then weeks[who] = {at = GetTime(), t = wk}; C.refresh(); return true end
+  local wk = rest:match("^=H;([%d%.,]+)$"); if wk then if C.db().noah then return true end; weeks[who] = {at = GetTime(), t = wk}; C.refresh(); return true end
   local at, names = rest:match("^=E;(%d+);(.*)$"); at = tonumber(at)
   if at then if not (C.isOfficer(who) or leads(who)) or at > now() + 600 or #names > 200 then return true end; local d = C.db().deers; if d and d.at >= at then return true end
     local o = {}; for n in names:gmatch("[^,]+") do if #o < 6 then o[#o + 1] = (n:gsub("|", "")) end end; C.db().deers = {at = at, names = o}; if isPicked(C.me()) and inRun() then C_Timer.After(math.random(1, 5), function() say(0, "") end) end; C.refresh(); return true end
