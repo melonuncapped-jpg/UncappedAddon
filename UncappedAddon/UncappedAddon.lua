@@ -1,4 +1,4 @@
--- Uncapped Addon 0.28.8 (test version)
+-- Uncapped Addon 0.29.0 (test version)
 -- The guild addon of <Uncapped>. Works by itself, there is nothing to press.
 -- * In a raid it writes down bosses, pulls, who was there, drops, and who the loot was handed to. Dungeons are saved the same way, but only on this PC: they are never shared or sent.
 -- * Damage, healing and deaths per boss come from the game's own meter. They stay on this PC: nothing sends them and the website does not read them.
@@ -10,7 +10,7 @@
 -- Always on for every character in <Uncapped>, unless it is turned off in the Me tab. Outside <Uncapped> the addon is closed.
 -- /uncapped = open the window. The new window is in Window.lua, recipes and the BiS list are in Book.lua. /uncapped old = the window from 0.15
 
-local ADDON, VERSION, PREFIX, GUILD = "UncappedAddon", "0.28.8", "UNCAPPED3", "Uncapped"
+local ADDON, VERSION, PREFIX, GUILD = "UncappedAddon", "0.29.0", "UNCAPPED3", "Uncapped"
 local db, whoami
 local _, T = ...; T = T or {}   -- shared with Book.lua and Window.lua: practice runs, rolls, kill counters, weekly quest. T.on() = we are in a practice run right now
 local say = function(t) print("|cffd7b8ff[Uncapped Addon]|r " .. t) end
@@ -436,8 +436,8 @@ local function droppedHere(id)
 end
 local function onCast(event, unit, _, spell)
   if not rec or private() or isSecret(spell) or spell ~= DE or unit ~= "player" then return end
-  if event == "UNIT_SPELLCAST_START" then bags = goodBags()
-  elseif bags then local was = bags; bags = nil; C_Timer.After(3, function() local is = goodBags(); for id, x in pairs(was) do if x[1] > (is[id] and is[id][1] or 0) and droppedHere(id) then addTrail(id, x[2], whoami, nil, "de"); tell("D", id, x[2]) end end end) end
+  if event == "UNIT_SPELLCAST_START" then bags = goodBags(); T.matsWas = T.matCount and T.matCount()
+  elseif bags then local was, mats = bags, T.matsWas; bags = nil; C_Timer.After(3, function() local is = goodBags(); for id, x in pairs(was) do if x[1] > (is[id] and is[id][1] or 0) and droppedHere(id) then addTrail(id, x[2], whoami, nil, "de"); tell("D", id, x[2]); if mats and T.deDone then pcall(T.deDone, id, mats) end; break end end end) end
 end
 
 ---------------------------------------------------------------- sharing with the guild
@@ -623,7 +623,7 @@ local function onMessage(text, channel, sender)
   if kind == "Y" or kind == "Z" or kind == "X" then return onRaid(kind, who, rest) end
   if kind == "S" or kind == "Q" or kind == "L" then return onList(kind, who, rest) end
   if kind == "V" then return T.heard(who, rest) end
-  if kind == "O" then if rest:sub(1, 3) == "=B;" then return T.news(who, rest:sub(4)) end; if rest:sub(1, 3) == "=D;" then return T.dropHeard(who, rest:sub(4)) end; if rest:sub(1, 3) == "=L;" then return T.lootFirst(who, rest:sub(4)) end; if rest == "=Q" then return T.progressAgain() end; if rest:sub(1, 3) == "=K;" then return T.killsHeard(who, rest) end; if rest:sub(1, 2) == "=R" then return T.awayHeard(who, rest) end; if rest:sub(1, 1) == "=" then return T.onNext(who, rest) end; return T.batchHeard(who, rest) end
+  if kind == "O" then if rest:sub(1, 3) == "=B;" then return T.news(who, rest:sub(4)) end; if rest:sub(1, 3) == "=D;" then return T.dropHeard(who, rest:sub(4)) end; if rest:sub(1, 3) == "=L;" then return T.lootFirst(who, rest:sub(4)) end; if rest == "=Q" then return T.progressAgain() end; if (rest:sub(1, 3) == "=E;" or rest:sub(1, 3) == "=V;") and T.deHeard then return T.deHeard(who, rest) end; if rest:sub(1, 3) == "=K;" then return T.killsHeard(who, rest) end; if rest:sub(1, 2) == "=R" then return T.awayHeard(who, rest) end; if rest:sub(1, 1) == "=" then return T.onNext(who, rest) end; return T.batchHeard(who, rest) end
   if kind == "F" then return T.passHeard(who, rest) end
   if kind == "B" then return T.news(who, rest) end
   if kind == "E" then return T.heardUse(who, rest) end
@@ -1043,7 +1043,7 @@ function T.finish(v)
   local o = T.order(v); local tie = o[2] and total(o[1]) == total(o[2]) and o[1].sr == o[2].sr
   if tie then v.tied = {}; for _, x in ipairs(o) do if total(x) == total(o[1]) and x.sr == o[1].sr then v.tied[x.n] = true end end; T.ties[v.id] = {who = v.tied, t = now()} end
   v.res, v.won = o, not tie and o[1] and o[1].n or nil; if rec then rec.open = rec.open or {}; rec.open[#rec.open + 1] = {t = v.t, i = v.id, n = v.name, by = v.by, res = o, w = v.won, tie = tie or nil, hidden = v.hidden, all = v.all, out = v.out} end
-  T.note = tie and WARN .. "Tie: " .. o[1].n .. " and " .. o[2].n .. " (" .. total(o[1]) .. "). Roll again.|r" or v.won and GOOD .. v.won .. " wins|r " .. GRAY .. "with " .. rollText(o[1]) .. (o[1].sr and " (reserved it)" or "") .. "|r" or GRAY .. (not v.all and #T.reserved(v.id) > 0 and "Nobody who reserved it rolled. Now everybody may roll." or "Nobody rolled. It can be disenchanted.") .. "|r"
+  T.note = tie and WARN .. "Tie: " .. o[1].n .. " and " .. o[2].n .. " (" .. total(o[1]) .. "). Roll again.|r" or v.won and GOOD .. v.won .. " wins|r " .. GRAY .. "with " .. rollText(o[1]) .. (o[1].sr and " (reserved it)" or "") .. "|r" or GRAY .. (not v.all and #T.reserved(v.id) > 0 and "Nobody who reserved it rolled. Now everybody may roll." or "Nobody rolled. " .. (T.deText and T.deText() or "It can be disenchanted.")) .. "|r"
   say(v.name .. ": " .. T.note); T.last = v
   if not tie then for _, x in ipairs(o) do if x.n == whoami and x.sr then local p, how = T.after(rec, v.id, whoami, T.list()); T.mine = how == "won" and GRAY .. "You got it, so your points on it go back to 0.|r" or GOLD .. "You have +" .. p .. " on it for the next run.|r"; say(v.name .. ": " .. T.mine) end end end
   v.note, v.mine = T.note, T.mine; T.step("done: " .. v.name .. ", " .. (v.won or v.tied and "tie" or "nobody")); T.award(v)
