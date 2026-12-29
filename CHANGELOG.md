@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.36.1 (test version), Dec 29, 2026
+- Who's in: pointing at a person shows only item level and raids. The Terminal look shows everything.
+- Settings, This is my alt: type your raider's name and the guild sees it. Off unless you fill it in.
+- Who's in: one Officers button instead of three.
+- Fixed: profession and weapon skills were counted as boss kills.
+
 ## 0.36.0 (test version), Dec 29, 2026
 - Big window: the square next to the X shows more at once. Click it again for the normal size.
 - Settings, Statistics: completely pointless numbers and who in the guild has the most. You can stop sharing yours there.

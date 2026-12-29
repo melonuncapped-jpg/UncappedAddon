@@ -1,4 +1,4 @@
--- Uncapped Addon 0.36.0 (test version)
+-- Uncapped Addon 0.36.1 (test version)
 -- The guild addon of <Uncapped>. Works by itself, there is nothing to press.
 -- * In a raid it writes down bosses, pulls, who was there, drops, and who the loot was handed to. Dungeons are saved the same way, but only on this PC: they are never shared or sent.
 -- * Damage, healing and deaths per boss come from the game's own meter. They stay on this PC: nothing sends them and the website does not read them.
@@ -10,7 +10,7 @@
 -- Always on for every character in <Uncapped>, unless it is turned off in the Me tab. Outside <Uncapped> the addon is closed.
 -- /uncapped = open the window. The new window is in Window.lua, recipes and the BiS list are in Book.lua. /uncapped old = the window from 0.15
 
-local ADDON, VERSION, PREFIX, GUILD = "UncappedAddon", "0.36.0", "UNCAPPED3", "Uncapped"
+local ADDON, VERSION, PREFIX, GUILD = "UncappedAddon", "0.36.1", "UNCAPPED3", "Uncapped"
 local db, whoami
 local _, T = ...; T = T or {}   -- shared with Book.lua and Window.lua: practice runs, rolls, kill counters, weekly quest. T.on() = we are in a practice run right now
 local say = function(t) print("|cffd7b8ff[Uncapped Addon]|r " .. t) end
@@ -194,7 +194,7 @@ test("Statistics page (boss kills)", function()
   if not GetStatisticsCategoryList then return "empty", "this game doesn't have it" end
   local n, hid = 0, 0
   for _, cat in ipairs(GetStatisticsCategoryList()) do for i = 1, GetCategoryNumAchievements(cat) do
-    local id, name = GetAchievementInfo(cat, i); if id and not isSecret(name) and type(name) == "string" and name:lower():find("kills?") then local v = GetStatistic(id); if isSecret(v) then hid = hid + 1 elseif v and v ~= "--" and v ~= "0" then n = n + 1 end end
+    local id, name = GetAchievementInfo(cat, i); if id and not isSecret(name) and type(name) == "string" and name:lower():find("%f[%a]kills?%f[%A]") then local v = GetStatistic(id); if isSecret(v) then hid = hid + 1 elseif v and v ~= "--" and v ~= "0" then n = n + 1 end end
   end end
   local k = T.kills(); return hid > 0 and "hidden" or n > 0 and "ok" or "empty", n .. " counters, " .. #k .. " bosses" .. (k[1] and ", " .. k[1][2] .. " " .. k[1][3] or "")
 end)
@@ -480,7 +480,7 @@ function T.kills()
   for _, cat in ipairs(GetStatisticsCategoryList()) do for i = 1, GetCategoryNumAchievements(cat) or 0 do
     local id, name = GetAchievementInfo(cat, i)
     if id and not isSecret(name) and type(name) == "string" then local low = name:lower()
-      if low:find("kills?%f[%A]") and not (low:find("honorable") or low:find("player") or low:find("arena") or low:find("battleg") or low:find("total") or low:find("creature") or low:find("duel")) then
+      if low:find("%f[%a]kills?%f[%A]") and not (low:find("honorable") or low:find("player") or low:find("arena") or low:find("battleg") or low:find("total") or low:find("creature") or low:find("duel")) then
         local v = GetStatistic(id); local n = not isSecret(v) and tonumber((tostring(v or ""):gsub("%D", ""))); if n and n > 0 then o[#o + 1] = {id, name, n} end end end
   end end
   table.sort(o, function(a, b) if a[3] ~= b[3] then return a[3] > b[3] end; return a[1] < b[1] end); kills = o; return o
@@ -521,6 +521,7 @@ local function myCard()
   add("lo", function() local o = {}; for i = 1, GetNumSavedInstances() do local n, id, reset, _, locked, _, _, isRaid, _, _, bosses, done = GetSavedInstanceInfo(i); if isRaid and locked and reset > 0 then o[#o + 1] = n:gsub("[;,=]", "") .. ":" .. (done or 0) .. "/" .. (bosses or 0) end end; return #o > 0 and table.concat(o, ",") or nil end)
   add("ge", function() local o = {}; for slot = 1, 18 do local link = GetInventoryItemLink("player", slot); if link then local id, ench = link:match("item:(%d+):(%d*)"); if id then o[#o + 1] = slot .. ":" .. id .. (ench ~= "" and ":" .. ench or "") end end end; return #o > 0 and table.concat(o, ",") or nil end)
   add("ib", function() local il = select(2, GetAverageItemLevel()); if isSecret(il) or not il then return end; db.best[whoami] = math.max(db.best[whoami] or 0, math.floor(il * 10 + 0.5) / 10); return db.best[whoami] end)
+  add("mn", function() return db.alt and db.alt[whoami] end)
   add("w", T.weekly); add("wu", T.reset)
   add("k", function() local o, size = {}, 0; for _, x in ipairs(T.kills()) do local t = x[1] .. ":" .. x[3]; size = size + #t + 1; if size > 800 then break end; o[#o + 1] = t end; return #o > 0 and table.concat(o, ",") or nil end)
   return table.concat(card, ";")
@@ -1522,7 +1523,7 @@ function T.show(r, boss)
       text("a", "LEFT", 10, 270); text("b", "LEFT", 122, 100); text("c", "LEFT", 256, 110); text("right", "RIGHT", -10, 250)
       row:EnableMouse(true)
       row:SetScript("OnMouseUp", function(self) if self.link and IsShiftKeyDown() then local full = self.link; if HandleModifiedItemClick and HandleModifiedItemClick(full) then return end; if ChatEdit_InsertLink then ChatEdit_InsertLink(full) end elseif self.click then self.click() end end)
-      row:SetScript("OnEnter", function(self) local c = self.who and (self.who == whoami and unpackCard(myCard()) or db.mates[self.who]); if self.link then GameTooltip:SetOwner(self, "ANCHOR_RIGHT"); GameTooltip:SetHyperlink(self.link:match("item:[%-%d:]+")); GameTooltip:Show() elseif c then GameTooltip:SetOwner(self, "ANCHOR_RIGHT"); GameTooltip:ClearLines(); for _, t in ipairs(T.tip(self.who, c)) do GameTooltip:AddLine(t) end; GameTooltip:Show() end end)
+      row:SetScript("OnEnter", function(self) local c = self.who and (self.who == whoami and unpackCard(myCard()) or db.mates[self.who]); if self.link then GameTooltip:SetOwner(self, "ANCHOR_RIGHT"); GameTooltip:SetHyperlink(self.link:match("item:[%-%d:]+")); GameTooltip:Show() elseif c then GameTooltip:SetOwner(self, "ANCHOR_RIGHT"); GameTooltip:ClearLines(); for _, t in ipairs(T.tip(self.who, c)) do T.tipLine(t) end; GameTooltip:Show() end end)
       row:SetScript("OnLeave", function() GameTooltip:Hide() end); pane.rows[i] = row
     end
     pane:EnableMouseWheel(true); pane:SetScript("OnMouseWheel", function(_, d) ptop = ptop - d * 3; T.paneRows() end)
@@ -1658,11 +1659,33 @@ function BUILD.guild()
   end
   return out
 end
-function T.tip(n, c)
-  local o = {ACCENT .. n .. "|r"}; if c.ib then o[2] = GRAY .. "Item level |r" .. GOLD .. (c.il or "?") .. "|r" .. GRAY .. ", highest |r" .. GOLD .. c.ib .. "|r" end
-  local k = 0; for id, x in (c.k or ""):gmatch("(%d+):(%d+)") do k = k + 1; if k <= 15 then local name = select(2, GetAchievementInfo(tonumber(id))); if name and not isSecret(name) then o[#o + 1] = GOLD .. x .. "|r  " .. WHITE .. name:gsub(" [kK]ills?", "") .. "|r" end end end
-  if k > 15 then o[#o + 1] = GRAY .. "and " .. k - 15 .. " more bosses|r" end; return o
+-- who somebody's raider is. Only ever typed in by that person, on that character
+function T.altOf(t)
+  t = (t or ""):gsub("[|;=,%c]", ""); if t == "" then if db.alt then db.alt[whoami] = nil end; changed(); return true end
+  local low = t:lower(); for n in pairs(T.roster()) do if n:lower() == low then if n == whoami then return nil, "That is this character." end; db.alt = db.alt or {}; db.alt[whoami] = n; changed(); return true end end
+  return nil, "Nobody in the guild is called " .. t .. ". Type the full name."
 end
+function T.raiderOf(n, c) local m = c and c.mn; if m and m ~= n and T.roster()[m] then return m end end
+-- Simple stays short: item level and raids. Terminal shows everything the card has, two bosses per line
+function T.tip(n, c)
+  local o, all, seen, rest = {ACCENT .. n .. "|r"}, {}, {}, 0
+  if c.ib then o[2] = GRAY .. "Item level |r" .. GOLD .. (c.il or "?") .. "|r" .. GRAY .. ", highest |r" .. GOLD .. c.ib .. "|r" end
+  local main = T.raiderOf(n, c); if main then local mc = main == whoami and unpackCard(myCard()) or db.mates[main] or {}; o[#o + 1] = GRAY .. "Alt of |r" .. classed(main, mc.c or (T.roster()[main] or {}).c) .. (mc.il and GRAY .. ", item level |r" .. GOLD .. mc.il .. "|r" or "") end
+  for id, x in (c.k or ""):gmatch("(%d+):(%d+)") do local name = select(2, GetAchievementInfo(tonumber(id)))
+    if name and not isSecret(name) and name:lower():find("%f[%a]kills?%f[%A]") then all[#all + 1] = {x, (name:gsub(" [kK]ills?", ""))}
+      for _, raid in ipairs(T.RAIDS) do if raidKey(name) == raidKey(raid) then local r = seen[raid] or {0, 0}; seen[raid] = r; r[1], r[2] = r[1] + 1, r[2] + tonumber(x) end end end end
+  if db.map.look ~= "term" then
+    for _, raid in ipairs(T.RAIDS) do local r = seen[raid]; if r then o[#o + 1] = WHITE .. raid .. "|r  " .. GRAY .. (r[1] > 1 and r[1] .. " bosses, " or "") .. r[2] .. (r[2] == 1 and " kill" or " kills") .. "|r" end end
+    return o
+  end
+  local function add(k, v) if v and v ~= "" then o[#o + 1] = {GRAY .. k .. "|r", WHITE .. v .. "|r"} end end
+  add("saved", c.lo and c.lo:gsub(",", ", "):gsub(":", " ")); add("professions", c.j and c.j:gsub(",", ", "):gsub(":", " ")); add("enchants missing", c.me and tostring(c.me)); add("addon", c.v and tostring(c.v))
+  local function boss(x) return x and GOLD .. x[1] .. "|r " .. WHITE .. x[2] .. "|r" or " " end
+  if #all > 0 then o[#o + 1] = GRAY .. #all .. " bosses killed|r" end
+  for i = 1, math.min(#all, 60), 2 do o[#o + 1] = {boss(all[i]), boss(all[i + 1])} end; rest = #all - 60
+  if rest > 0 then o[#o + 1] = GRAY .. "and " .. rest .. " more|r" end; return o
+end
+function T.tipLine(t) if type(t) == "table" then GameTooltip:AddDoubleLine(t[1], t[2]) else GameTooltip:AddLine(t) end end
 function BUILD.me()
   local c, out = unpackCard(myCard()), {}
   local function add(a, b) out[#out + 1] = {GRAY .. a .. "|r", b} end
