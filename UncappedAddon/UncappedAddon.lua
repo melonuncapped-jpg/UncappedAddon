@@ -1,4 +1,4 @@
--- Uncapped Addon 0.43.0 (test version)
+-- Uncapped Addon 0.44.0 (test version)
 -- The guild addon of <Uncapped>. Works by itself, there is nothing to press.
 -- * In a raid it writes down bosses, pulls, who was there, drops, and who the loot was handed to. Dungeons are saved the same way, but only on this PC: they are never shared or sent.
 -- * Damage, healing and deaths per boss come from the game's own meter. Guild raids are shared with the guild (Nums.lua), dungeons stay on this PC.
@@ -11,7 +11,7 @@
 -- Always on for every character in <Uncapped>, unless it is turned off in the Me tab. Outside <Uncapped> the addon is closed.
 -- /uncapped = open the window. The new window is in Window.lua, recipes and the BiS list are in Book.lua. /uncapped old = the window from 0.15
 
-local ADDON, VERSION, PREFIX, GUILD = "UncappedAddon", "0.43.0", "UNCAPPED3", "Uncapped"
+local ADDON, VERSION, PREFIX, GUILD = "UncappedAddon", "0.44.0", "UNCAPPED3", "Uncapped"
 local db, whoami
 local _, T = ...; T = T or {}   -- shared with Book.lua and Window.lua: practice runs, rolls, kill counters, weekly quest. T.on() = we are in a practice run right now
 local say = function(t) print("|cffd7b8ff[Uncapped Addon]|r " .. t) end
@@ -464,10 +464,10 @@ end
 -- The game takes about one message a second per addon, with a small reserve. Everything the addon sends shares this budget, so nothing gets lost.
 local tokens, tokensAt = 8, 0
 function T.room() local t = GetTime(); tokens = math.min(8, tokens + (t - tokensAt) * 0.9); tokensAt = t; return tokens >= 1 end
-function send(channel, text)
+function send(channel, text, to)
   if not active() then return "off" end
   if channel == "GUILD" and #text > 150 and not T.room() then return "busy" end      -- long pieces wait their turn, short messages may go first
-  local ok, result = pcall(C_ChatInfo.SendAddonMessage, PREFIX, text, channel)
+  local ok, result = pcall(C_ChatInfo.SendAddonMessage, PREFIX, text, channel, to)
   if not ok then return "blocked", clean(result) end
   if isSecret(result) then return "hidden" end
   if result == nil or result == true or result == 0 then T.room(); tokens = tokens - 1; return "ok" end
@@ -645,7 +645,7 @@ local function onMessage(text, channel, sender)
   if kind == "Y" or kind == "Z" or kind == "X" then return onRaid(kind, who, rest) end
   if kind == "S" or kind == "Q" or kind == "L" then return onList(kind, who, rest) end
   if kind == "V" then return T.heard(who, rest) end
-  if kind == "O" then if rest:sub(1, 3) == "=B;" then return T.news(who, rest:sub(4)) end; if rest:sub(1, 3) == "=D;" then return T.dropHeard(who, rest:sub(4)) end; if rest:sub(1, 3) == "=L;" then return T.lootFirst(who, rest:sub(4)) end; if rest == "=Q" then return T.progressAgain() end; if rest:sub(1, 3) == "=K;" then return T.wkHeard(who, rest) end; if rest:sub(1, 3) == "=M;" then return T.gaveHeard(who, rest) end; if rest:sub(1, 2) == "=Y" and T.parseHeard then return T.parseHeard(who, rest) end; if rest:sub(1, 2) == "=U" and T.numsHeard then return T.numsHeard(who, rest) end; if rest:sub(1, 2) == "=F" and T.funHeard then return T.funHeard(who, rest) end; if rest:sub(1, 2) == "=T" and T.bankHeard then return T.bankHeard(who, rest) end; if rest:sub(1, 2) == "=G" and T.ahHeard then return T.ahHeard(who, rest) end; if (rest:sub(1, 3) == "=E;" or rest:sub(1, 3) == "=V;" or rest:sub(1, 2) == "=H") and T.deHeard then return T.deHeard(who, rest) end; if rest:sub(1, 3) == "=K;" then return T.killsHeard(who, rest) end; if rest:sub(1, 2) == "=R" then return T.awayHeard(who, rest) end; if rest:sub(1, 1) == "=" then return T.onNext(who, rest) end; return T.batchHeard(who, rest) end
+  if kind == "O" then if rest:sub(1, 3) == "=B;" then return T.news(who, rest:sub(4)) end; if rest:sub(1, 3) == "=D;" then return T.dropHeard(who, rest:sub(4)) end; if rest:sub(1, 3) == "=L;" then return T.lootFirst(who, rest:sub(4)) end; if rest == "=Q" then return T.progressAgain() end; if rest:sub(1, 2) == "=W" then return T.fateHeard(who, rest) end; if rest:sub(1, 2) == "=X" then return T.excuseHeard(who, rest) end; if rest:sub(1, 3) == "=J;" then return T.wkHeard(who, rest) end; if rest:sub(1, 3) == "=M;" then return T.gaveHeard(who, rest) end; if rest:sub(1, 2) == "=Y" and T.parseHeard then return T.parseHeard(who, rest) end; if rest:sub(1, 2) == "=U" and T.numsHeard then return T.numsHeard(who, rest) end; if rest:sub(1, 2) == "=F" and T.funHeard then return T.funHeard(who, rest) end; if rest:sub(1, 2) == "=T" and T.bankHeard then return T.bankHeard(who, rest) end; if rest:sub(1, 2) == "=G" and T.ahHeard then return T.ahHeard(who, rest) end; if (rest:sub(1, 3) == "=E;" or rest:sub(1, 3) == "=V;" or rest:sub(1, 2) == "=H") and T.deHeard then return T.deHeard(who, rest) end; if rest:sub(1, 3) == "=K;" then return T.killsHeard(who, rest) end; if rest:sub(1, 2) == "=R" then return T.awayHeard(who, rest) end; if rest:sub(1, 1) == "=" then return T.onNext(who, rest) end; return T.batchHeard(who, rest) end
   if kind == "F" then return T.passHeard(who, rest) end
   if kind == "B" then return T.news(who, rest) end
   if kind == "E" then return T.heardUse(who, rest) end

@@ -1,7 +1,7 @@
 -- The weekly dungeon quest ("In Demand - ..." from Pix Xizzix in Booty Bay): which three dungeons it is, what you still need, who in the guild has it.
 -- One copy that has the quest is enough, everybody's window then shows this week's three. When a guild group walks into one of those dungeons and somebody doesn't have it,
 -- the people who DO have it are told, so they can offer it. Sharing is always a click by a person, never by itself.
--- On the card: wq = quest number, wt = its name, wh = which of the three are done (101). To the group: O;=K;quest number = "I'm sharing it now"
+-- On the card: wq = quest number, wt = its name, wh = which of the three are done (101). To the group: O;=J;quest number = "I'm sharing it now"
 local _, T = ...
 local C = T.core
 local GRAY, WHITE, GOOD, WARN, GOLD = "|cff9c95b3", "|cffece8f5", "|cff9be7a8", "|cffff9a8a", "|cfff0c75e"
@@ -83,11 +83,11 @@ function T.wkShare()
   local okP, can = pcall(function() return C_QuestLog.IsPushableQuest(mine.id) end); if okP and not C.isSecret(can) and can == false then C.save("Share the weekly", "blocked", "not shareable now"); return C.say(WARN .. "The game says this quest can't be shared right now.|r") end
   local ok, err = pcall(function() C_QuestLog.SetSelectedQuest(mine.id); QuestLogPushQuest() end); C.save("Share the weekly", ok and "ok" or "blocked", C.clean(err))
   if not ok then return C.say(WARN .. "The game didn't let me share it.|r Open your quest log, click " .. wk.name .. " and press Share.") end
-  drop(); C.send(channel(), "O;=K;" .. mine.id); C.say(GOOD .. "Offered " .. wk.name .. " to your group.|r They have to click Accept and be close to you.")
+  drop(); C.send(channel(), "O;=J;" .. mine.id); C.say(GOOD .. "Offered " .. wk.name .. " to your group.|r They have to click Accept and be close to you.")
   C_Timer.After(20, function() if not inGroup() then return end; local _, no = T.wkGroup(); if #no > 0 then C.say(GOLD .. names(no) .. (#no == 1 and " still doesn't" or " still don't") .. " have it.|r Too far away, a full quest log, or the window was closed. You can share it again.") else C.say(GOOD .. "All guild members in your group have it now.|r") end; C.refresh() end)
 end
 function T.wkHeard(who, rest)
-  local id = tonumber(rest:match("^=K;(%d+)$")); local wk, mine = T.wkNow(); if not id or not T.member(who) or wk and wk.id ~= id then return end; drop(); sharedAt = GetTime()
+  local id = tonumber(rest:match("^=J;(%d+)$")); local wk, mine = T.wkNow(); if not id or not T.member(who) or wk and wk.id ~= id then return end; drop(); sharedAt = GetTime()
   if not mine and T.weekly() ~= "done" then C.say(GOLD .. who .. " is sharing the weekly dungeon quest with you.|r Click Accept.") end
 end
 -- in one of the three dungeons with guild members: who doesn't have it? Told once per person and visit, and once more three minutes later

@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.44.0 (test version), Dec 29, 2026
+- My raid loot in Overview: what you won in our guild raids and what happened to it. We track where raid loot and raid materials go, openly, to keep it fair for everyone. Only items from our own guild raids, never what you win in a pug. Officers and raid leaders see everyone's list, everybody else only their own.
+- Officers and raid leaders: a Command center at the bottom of the menu with loot, win limits, round robin, audit, attendance, performance, parses and disenchants. The rest of the menu is the same for everybody now.
+- Fixed: after logging in, the kills of other guild raids that were running didn't show up (since 0.42.0).
+
 ## 0.43.0 (test version), Dec 29, 2026
 - Who's in: a column with the blue swirl shows where everybody is with the weekly dungeon quest, and a Weekly button lists who has it, who doesn't and who is done.
 - Weekly box: Overview shows what came out of your last five Undermine Satchels and your score. Point at one to see who got what this week, click for the scoreboard. The addon writes it down by itself while you open the box, starting with this version.

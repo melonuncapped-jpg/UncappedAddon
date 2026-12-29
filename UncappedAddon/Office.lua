@@ -1,0 +1,183 @@
+-- The Command center for officers and raid leaders, and "My raid loot" for everybody: the same record, your own part of it.
+-- Openly said in Settings: we track where raid loot and raid materials go. Only items that dropped in our own guild raids (their raid ID). What you win in a pug is your business and never counts.
+-- After the raid the winner's own copy notices when such an item is sold to a vendor, disenchanted or traded away. It never looks at anything else.
+-- In game (inside O;): =W;item;kind;when;to;raid start = whisper from the winner's copy to an officer's, =W!;who;... = officer to officers (officer channel), =W? = an officer's copy asks. kind: v sold to a vendor, d disenchanted, t traded
+local _, T = ...
+local C = T.core
+local now, isSecret = C.now, C.isSecret
+local OPEN = 1                               -- BiS wins without a reserve per raid, then the others go first (loot rules, revision 4)
+local function idOf(l) return tonumber(tostring(l.i):match("item:(%d+)")) end
+local function srMax(raid) return C.raidKey(raid) == "o" and 1 or 2 end
+---------------------------------------------------------------- the guild's raids, every raid ID once
+local cache, cacheAt = nil, -99
+function T.guildRuns()
+  if cache and GetTime() - cacheAt < 3 then return cache end; local o, db = {}, C.db()
+  for _, x in ipairs(T.runs(true)) do local r = x.r
+    if r and not r.practice and #r.bosses > 0 and (x.site or r.from ~= nil or r.lock or (r.guild or 0) >= 5) then
+      local key = C.raidKey(r.raid) .. (r.lockout or r.lock or r.start); o[#o + 1] = {key = key, raid = r.raid, start = r.start, r = r, loot = x.site or r, live = r == C.rec()} end end
+  cache, cacheAt = o, GetTime(); return o
+end
+local function quality(l) local id = idOf(l); local ok, q = pcall(C_Item.GetItemQualityByID, id); if ok and not isSecret(q) and q then return q end; return tostring(l.i):find("a335ee") and 4 or nil end
+-- BiS for that person? "b", "s", "g" or nil
+function T.tierFor(n, id) local _, full = T.specOf(n); local x = full and T.entry(id); local t = x and x.s[full]; return t ~= "p" and t or nil end
+local function reserved(g, id, who)
+  for _, x in ipairs(g.r.lists or {}) do local l = C.db().lists[x.id]; if l then for _, n in ipairs(l.sr[id] or {}) do if n == who then return true end end end end
+  local l = g.live and T.current and T.current(); if l and T.sameRaid(l.raid, g.raid) then for _, n in ipairs(l.sr[id] or {}) do if n == who then return true end end end; return false
+end
+-- every drop of one raid: {id, name, link, boss, won = who looted or won it, now = who has it, de, how, tier, sr, mat, q}
+function T.lootRows(g)
+  if g.rows then return g.rows end; local o, used = {}, {}
+  local function add(l, boss, t) local id = idOf(l); if not id then return end; local who, how, de = C.whereNow(g.loot, l, used); local x = {id = id, link = l.i, name = tostring(l.i):match("%[(.-)%]") or "item " .. id, boss = boss, t = t or g.start, won = l.w, now = who, how = how, de = de, roll = l.r, sold = l.sold, mat = T.isMat(l.i) and true or nil, q = quality(l)}
+    if who and not de and not x.mat then x.tier = T.tierFor(who, id); if l.sr or reserved(g, id, who) then l.sr = true; x.sr = true end end; o[#o + 1] = x end
+  for _, b in ipairs(g.loot.bosses) do for _, l in ipairs(b.loot) do add(l, b.name, b.t) end end; for _, l in ipairs(g.loot.loot) do add(l, "Trash", nil) end; g.rows = o; return o
+end
+---------------------------------------------------------------- what happened to it later
+local function store() local db = C.db(); db.fate = db.fate or {}; return db.fate end
+local KIND = {v = true, d = true, t = true}
+local function keep(who, id, kind, t, to, start)
+  local s = store(); s[who] = s[who] or {}; local k = id .. ":" .. kind .. ":" .. t; if s[who][k] then return false end; local n = 0; for _ in pairs(s[who]) do n = n + 1 end; if n >= 200 then return false end
+  s[who][k] = {i = id, k = kind, t = t, to = to ~= "" and to or nil, r = start}; return true
+end
+-- the newest thing known about a drop after the raid
+function T.fateOf(who, id, start) local best; for _, x in pairs(store()[who] or {}) do if x.i == id and x.r == start and (not best or x.t > best.t) then best = x end end; return best end
+local function wears(n, id) local c = n == C.me() and C.unpackCard(C.myCard()) or C.db().mates[n]; for i in ((c and c.ge) or ""):gmatch("%d+:(%d+):?%d*") do if tonumber(i) == id then return true end end; return false end
+-- everything one person won in our raids, newest first
+function T.wonBy(n)
+  local o = {}; for _, g in ipairs(T.guildRuns()) do for _, x in ipairs(T.lootRows(g)) do if not x.mat and (x.now == n or x.de and x.won == n and x.now == n) then o[#o + 1] = {x = x, g = g, fate = T.fateOf(n, x.id, g.start)} end end end
+  table.sort(o, function(a, b) return a.x.t > b.x.t end); return o
+end
+-- one word for where it is: text, "good" | "warn" | nil
+function T.stateOf(n, w)
+  if w.x.de then return "disenchanted in the raid" end; local f = w.fate
+  if f then local d = date("%b %d", f.t); if f.k == "v" then return "sold to a vendor, " .. d, "warn" elseif f.k == "d" then return "disenchanted, " .. d, "warn" else return "traded" .. (f.to and " to " .. f.to or "") .. ", " .. d end end
+  if w.x.sold then return "sold for the guild" end; if wears(n, w.x.id) then return "wears it", "good" end
+  if n == C.me() and T.have then local h = T.have(w.x.id); if h then return h == "worn" and "wears it" or "in your " .. h, "good" end end; return "won"
+end
+---------------------------------------------------------------- the limits of one raid, and whose turn it is
+-- everybody who was there: {n, sr = wins on a reserve, open = BiS wins without one}
+function T.wins(g)
+  local by, o = {}, {}; for _, p in ipairs(C.people(g.loot)) do by[p.n] = {n = p.n, c = p.c, sr = 0, open = 0, all = 0}; o[#o + 1] = by[p.n] end
+  for _, x in ipairs(T.lootRows(g)) do local p = not x.mat and not x.de and x.now and by[x.now]; if p then p.all = p.all + 1; if x.sr then p.sr = p.sr + 1 elseif x.tier == "b" then p.open = p.open + 1 end end end
+  for _, p in ipairs(o) do p.srMax = srMax(g.raid); p.full = p.open >= OPEN; p.near = p.sr >= p.srMax or p.srMax > 1 and p.sr == p.srMax - 1 end
+  table.sort(o, function(a, b) local x, y = a.open * 10 + a.sr, b.open * 10 + b.sr; if x ~= y then return x > y end; return a.n < b.n end); return o, by
+end
+-- the smart list: everybody there who has it as BiS and doesn't have it yet. The ones with the fewest open BiS wins go first.
+-- All of them have the same number = it is open for all of them again, however many that is
+function T.turn(g, id)
+  local _, by = T.wins(g); local x = T.entry(id); local all, least = {}, nil; if not x then return {}, {}, 0 end
+  for n, p in pairs(by) do if T.tierFor(n, id) == "b" then local _, full = T.specOf(n); if not wears(n, id) and not (x.piece and wears(n, x.piece[full])) then local got = false; for _, w in ipairs(T.wonBy(n)) do got = got or w.x.id == id and not w.x.de end; if not got then all[#all + 1] = p; least = math.min(least or 99, p.open) end end end end
+  table.sort(all, function(a, b) return a.n < b.n end); local go, wait = {}, {}; for _, p in ipairs(all) do if p.open == least then go[#go + 1] = p else wait[#wait + 1] = p end end; return go, wait, least or 0
+end
+---------------------------------------------------------------- one raid in numbers: crystals and other materials, BoEs, greens and blues
+function T.tally(g)
+  if g.sum then return g.sum end; local s = {mats = {}, boe = {}, small = {}, drops = 0, de = 0, late = false}; local got = {}
+  for _, x in ipairs(T.lootRows(g)) do if x.mat then got[x.id] = (got[x.id] or 0) + 1 else s.drops = s.drops + 1; if x.de then s.de = s.de + 1 end; local ok, bind = pcall(function() return (select(14, (C_Item.GetItemInfo or GetItemInfo)(x.id))) end); if ok and bind == 2 then s.boe[#s.boe + 1] = x elseif ok and bind == nil then s.late = true; pcall(C_Item.RequestLoadItemDataByID, x.id) end end end
+  local pot = {}; for _, y in ipairs(T.pot(g.r).rows) do for _, m in ipairs(y.mats) do pot[m[1]] = (pot[m[1]] or 0) + m[2] end end
+  for id, n in pairs(pot) do got[id] = math.max(got[id] or 0, n) end; s.mats = got                -- the same crystal is seen as a disenchant and in the chat: never count it twice
+  for _, x in ipairs(g.r.small or {}) do if x.w then local p = s.small[x.w] or {n = x.w, g = 0, b = 0, list = {}}; s.small[x.w] = p; if x.q == 2 then p.g = p.g + 1 else p.b = p.b + 1 end; p.list[#p.list + 1] = x end end
+  s.hasSmall = g.r.small ~= nil; if not s.late then g.sum = s end; return s
+end
+---------------------------------------------------------------- the audit: every hand-over, disenchant and sale of a raid item, newest first
+function T.audit(max)
+  local o = {}; for _, g in ipairs(T.guildRuns()) do local ours = {}; for _, x in ipairs(T.lootRows(g)) do ours[x.id] = x end; local picks = g.r.deers
+    for _, x in ipairs(g.r.trail or {}) do if ours[x.i] then local ok; if x.de and picks then ok = false; for _, n in ipairs(picks) do ok = ok or n == x.f end end
+      o[#o + 1] = {t = x.t, id = x.i, name = x.n, who = x.f, to = x.w, k = x.de and "d" or "t", raid = g.raid, start = g.start, flag = x.de and ok == false or nil, unsure = x.de and ok == nil or nil} end end
+    for n, l in pairs(store()) do for _, x in pairs(l) do if x.r == g.start and ours[x.i] then o[#o + 1] = {t = x.t, id = x.i, name = ours[x.i].name, who = n, to = x.to, k = x.k, raid = g.raid, start = g.start, after = true, flag = x.k ~= "t" or nil} end end end end
+  table.sort(o, function(a, b) return a.t > b.t end); local all = #o; while #o > max do table.remove(o) end; return o, all
+end
+---------------------------------------------------------------- performance, for officers. Never a single bad night: it needs several
+local perfs, perfsAt = nil, -99
+function T.perf()
+  if perfs and GetTime() - perfsAt < 5 then return perfs end
+  local by, g = {}, T.roster(); local function get(n, c) if not n or not g[n] and n ~= C.me() then return end; local p = by[n]; if not p then local _, full = T.specOf(n); p = {n = n, c = c or g[n] and g[n].c, spec = full, d = 0, dn = 0, h = 0, hn = 0, k = 0, died = 0, raids = {}, nr = 0, ps = 0, pn = 0, low = 0, nights = 0, look = 0, flask = 0, food = 0}; by[n] = p end; return p end
+  local function role(p) if p.r == "TANK" or p.r == "HEALER" then return p.r end; local _, full = T.specOf(p.n); full = full or ""; return (full:find("Protection") or full:find("Tank")) and "TANK" or (full:find("Holy") or full:find("Discipline") or full:find("Restoration")) and "HEALER" or "DAMAGER" end
+  for _, run in ipairs(T.guildRuns()) do local r = run.r; if not run.live then pcall(T.addNums, r) end
+    for _, b in ipairs(r.bosses) do if b.ok and b.dm and (b.len or 0) >= 20 then local groups = {DAMAGER = {}, HEALER = {}}
+      for _, q in ipairs(b.here or {}) do local x = q.n and b.dm[q.n]; local p = x and get(q.n, q.c); if x then local ro = role(q); if p then p.role = p.role or ro; p.k = p.k + 1; if (x.k or 0) > 0 then p.died = p.died + 1 end; if not p.raids[run.key] then p.raids[run.key] = true; p.nr = p.nr + 1 end end; if groups[ro] then table.insert(groups[ro], {p = p, v = ro == "HEALER" and (x.h or 0) or (x.d or 0)}) end end end
+      for ro, l in pairs(groups) do if #l >= 4 then table.sort(l, function(a, c) return a.v < c.v end); local cut = math.floor(#l / 4 + 0.5); for i, y in ipairs(l) do if y.p and y.v > 0 then local a, m = ro == "HEALER" and "h" or "d", ro == "HEALER" and "hn" or "dn"; y.p[m] = y.p[m] + 1; if i <= cut then y.p[a] = y.p[a] + 1 end end end end end end end
+    if r.bosses then local ok, l = pcall(T.consumed, r); if ok then for _, s in ipairs(l) do local p = s.k > 0 and get(s.n); if p then p.look = p.look + s.k; p.flask = p.flask + s.any; p.food = p.food + s.d end end end end end
+  for _, x in ipairs(T.parseNights()) do for n, l in pairs(x.by) do local p = get(n); if p then p.nights = p.nights + 1; for _, y in ipairs(l) do p.ps = p.ps + y.p; p.pn = p.pn + 1; if not p.worst or y.p < p.worst then p.worst = y.p end; if not p.best or y.p > p.best then p.best = y.p end; if y.p < 25 then p.low = p.low + 1 end end end end end
+  local o = {}; for _, p in pairs(by) do p.avg = p.pn > 0 and p.ps / p.pn or nil; o[#o + 1] = p end; table.sort(o, function(a, b) return a.n < b.n end); perfs, perfsAt = o, GetTime(); return o
+end
+-- consistently at the bottom: list of {p, share, text}
+function T.lowest4(kind)
+  local o = {}; for _, p in ipairs(T.perf()) do local v, n
+    if kind == "parse" then if p.nights >= 2 and p.pn >= 6 and p.avg < 40 then v, n = 100 - p.avg, p.pn end
+    elseif kind == "d" or kind == "h" then local a, m = p[kind], p[kind .. "n"]; if p.nr >= 2 and m >= 6 and a / m >= 0.4 then v, n = a / m * 100, m end
+    elseif kind == "died" then if p.nr >= 2 and p.k >= 6 and p.died / p.k >= 0.15 then v, n = p.died / p.k * 100, p.k end
+    elseif p.look >= 6 and p.flask / p.look < 0.75 then v, n = 100 - p.flask / p.look * 100, p.look end
+    if v then o[#o + 1] = {p = p, v = v, n = n} end end
+  table.sort(o, function(a, b) if a.v ~= b.v then return a.v > b.v end; return a.p.n < b.p.n end); while #o > 5 do table.remove(o) end; return o
+end
+---------------------------------------------------------------- the winner's own copy: did a raid item leave after the raid?
+local function count(id) local get = C_Item and C_Item.GetItemCount or GetItemCount; local ok, n = pcall(get, id, true); return ok and not isSecret(n) and tonumber(n) or nil end
+-- my items from our raids that should still be here: id -> {n = how many, start = newest raid}
+local function mine()
+  local o, me = {}, C.me(); for _, g in ipairs(T.guildRuns()) do for _, x in ipairs(T.lootRows(g)) do if x.now == me and not x.de and not x.mat and not x.sold and not T.fateOf(me, x.id, g.start) then local y = o[x.id] or {n = 0, start = g.start}; o[x.id] = y; y.n = y.n + 1 end end end; return o
+end
+local function snap() local o = {}; for id, y in pairs(mine()) do local n = count(id); if n and n > 0 then o[id] = {had = n, n = y.n, start = y.start} end end; return o end
+local function online() local o = {}; for n, x in pairs(T.roster()) do local c = C.db().mates[n]; if x.on and n ~= C.me() and c and T.verNum(c.tv or c.v) >= T.verNum("0.44.0") and C.isOfficer(n) and x.raw then o[#o + 1] = x.raw end end; table.sort(o); return o end
+local function line(x) return ("%d;%s;%d;%s;%d"):format(x.i, x.k, x.t, (x.to or ""):gsub("[;|]", ""), x.r) end
+local function whisper(x, to, tries) local s, note = C.send("WHISPER", "O;=W;" .. line(x), to); C.save("Raid loot record to officers", s, note); if s == "busy" and (tries or 0) < 10 then C_Timer.After(5, function() whisper(x, to, (tries or 0) + 1) end) end end
+local function tellOfficers(x) if C.isOfficer(C.me()) then C.send("OFFICER", "O;=W!;" .. C.me() .. ";" .. line(x)) else local l = online(); if l[1] then whisper(x, l[1]) end; if l[2] then whisper(x, l[2]) end end end
+local function gone(was, kind, to)          -- fewer than before, and fewer than I won in our raids: a second copy from a pug may go without a word
+  local me = C.me(); for id, y in pairs(was) do local n = count(id); if n and n < y.had and n < y.n then
+    local r = C.rec(); local seen = false; for _, x in ipairs(r and r.trail or {}) do if x.i == id and x.f == me and now() - x.t < 30 then seen = true end end      -- the raid's own trail has it already
+    if not seen and keep(me, id, kind, now(), to or "", y.start) then local s = store()[me][id .. ":" .. kind .. ":" .. now()]; if s then tellOfficers(s) end; C.refresh() end end end
+end
+local shop, deal, partner, dust
+local f = CreateFrame("Frame"); for _, e in ipairs({"MERCHANT_SHOW", "MERCHANT_CLOSED", "TRADE_SHOW", "TRADE_CLOSED", "ENCOUNTER_END", "PLAYER_ENTERING_WORLD"}) do if not (C_EventUtils and C_EventUtils.IsEventValid) or C_EventUtils.IsEventValid(e) then pcall(f.RegisterEvent, f, e) end end
+pcall(f.RegisterUnitEvent, f, "UNIT_SPELLCAST_START", "player"); pcall(f.RegisterUnitEvent, f, "UNIT_SPELLCAST_SUCCEEDED", "player")
+local function on(event, unit, _, spell)
+  if event == "MERCHANT_SHOW" then shop = snap()
+  elseif event == "MERCHANT_CLOSED" then local was = shop; shop = nil; if was then C_Timer.After(1.5, function() pcall(gone, was, "v") end) end
+  elseif event == "TRADE_SHOW" then deal = snap(); local n = UnitName("NPC"); partner = not isSecret(n) and C.short(UnitName("NPC")) or nil
+  elseif event == "TRADE_CLOSED" then local was, who = deal, partner; deal = nil; if was then C_Timer.After(2.5, function() pcall(gone, was, "t", who) end) end
+  elseif event == "UNIT_SPELLCAST_START" then dust = not isSecret(spell) and spell == 13262 and snap() or nil
+  elseif event == "UNIT_SPELLCAST_SUCCEEDED" then if isSecret(spell) or spell ~= 13262 or not dust then return end; local was = dust; dust = nil; C_Timer.After(5, function() pcall(gone, was, "d") end)
+  elseif event == "ENCOUNTER_END" then local r, dungeon = C.rec(); if r and not dungeon and #T.deers() > 0 then r.deers = {unpack(T.deers())} end; cache = nil
+  elseif event == "PLAYER_ENTERING_WORLD" and not T.asked44 then T.asked44 = true; C_Timer.After(math.random(80, 140), function() if C.active() and C.isOfficer(C.me()) then C.send("GUILD", "O;=W?"); C.send("OFFICER", "O;=X?") end end) end
+end
+f:SetScript("OnEvent", function(_, event, ...) if not C.db() or not C.me() or not C.active() then return end; local ok, err = pcall(on, event, ...); if not ok then C.save("Raid loot record", "error", C.clean(err)) end end)
+local answered = {}
+function T.fateHeard(who, rest)
+  if rest == "=W?" then if not C.isOfficer(who) or GetTime() - (answered[who] or -9999) < 1800 then return end; answered[who] = GetTime(); local x = T.roster()[who]; local i = 0; if not x or not x.raw then return end
+    for _, y in pairs(store()[C.me()] or {}) do if now() - y.t < 60 * 86400 and i < 30 then i = i + 1; C_Timer.After(math.random(3, 20) + i * 3, function() whisper(y, x.raw) end) end end; return end
+  if not C.isOfficer(C.me()) then return end; local n, more = who, rest:match("^=W;(.*)$"); if not more then n, more = rest:match("^=W!;([^;]+);(.*)$"); if not n or not C.isOfficer(who) then return end end
+  local id, kind, t, to, start = more:match("^(%d+);(%a);(%d+);([^;]*);(%d+)$"); id, t, start = tonumber(id), tonumber(t), tonumber(start); if not id or not KIND[kind] or t > now() + 600 or t < now() - 90 * 86400 or #to > 60 or not T.rankOf(n) then return end
+  -- the start of a raid differs by a few seconds between copies: use mine
+  for _, g in ipairs(T.guildRuns()) do if math.abs(g.start - start) < 4 * 3600 then for _, x in ipairs(T.lootRows(g)) do if x.id == id and x.now == n then start = g.start end end end end
+  if keep((n:gsub("|", "")), id, kind, t, (to:gsub("|", "")), start) then C.refresh() end
+end
+-- everybody's wins at once, newest first
+function T.wonAll()
+  local o = {}; for _, g in ipairs(T.guildRuns()) do for _, x in ipairs(T.lootRows(g)) do if x.now and not x.mat and not x.de then o[x.now] = o[x.now] or {}; table.insert(o[x.now], {x = x, g = g}) end end end
+  for _, l in pairs(o) do table.sort(l, function(a, b) return a.x.t > b.x.t end) end; return o
+end
+---------------------------------------------------------------- attendance
+-- A guild run = at least 5 guild members (that is what makes it one of our raids here). Every raid counts once per lockout week, whichever raid ID somebody was in, so two 10-mans in a week are not two misses.
+-- It starts with somebody's first raid with us, the last 10 weeks. An alt counts for the raider its owner typed in. Officers can excuse a miss (bench, real life): O;=X;name;key;1 or 0;when, on the officer channel only.
+local WEEK, WEEKS = 7 * 86400, 10
+local function excuses() local db = C.db(); db.excuse = db.excuse or {}; return db.excuse end
+function T.attendance()
+  local stop = T.reset() or now(); local function weekOf(t) return math.floor((stop - t) / WEEK) end
+  local ev, by, ros = {}, {}, T.roster()
+  for _, g in ipairs(T.guildRuns()) do local w = weekOf(g.start); if w >= 0 and w < WEEKS then local rk = C.raidKey(g.raid); local from = stop - (w + 1) * WEEK; local key = rk .. math.floor(from / 86400 + 0.5); local e = ev[key]; if not e then e = {key = key, raid = g.raid, week = from, t = g.start, who = {}}; ev[key] = e end; e.t = math.min(e.t, g.start); if g.live then e.live = true end
+    for _, p in ipairs(C.people(g.loot)) do local card = C.db().mates[p.n] or {}; local n = T.raiderOf(p.n, card) or p.n; if ros[n] or n == C.me() then e.who[n] = p.n ~= n and p.n or true; local x = by[n]; if not x then x = {n = n, c = ros[n] and ros[n].c or p.c, first = g.start, last = g.start}; by[n] = x end; x.first = math.min(x.first, g.start); x.last = math.max(x.last, g.start) end end end end
+  local list, o, oldest = {}, {}, 0; for _, e in pairs(ev) do list[#list + 1] = e; oldest = math.max(oldest, weekOf(e.t) + 1) end; table.sort(list, function(a, b) return a.t > b.t end)
+  for _, p in pairs(by) do p.log, p.came, p.all, p.excused, p.streak = {}, 0, 0, 0, 0; local run = true
+    for _, e in ipairs(list) do local there = e.who[p.n]; if there or e.t >= p.first and not e.live and e.week + WEEK <= now() or there then      -- this week's raid is only a miss when the week is over: there may be another ID
+      local ex = excuses()[p.n .. "/" .. e.key]; local ok = ex and ex.on or false; p.all = p.all + 1; if there then p.came = p.came + 1; run = false elseif ok then p.excused = p.excused + 1 elseif run then p.streak = p.streak + 1 end
+      p.log[#p.log + 1] = {key = e.key, raid = e.raid, week = e.week, there = there and true or false, alt = type(there) == "string" and there or nil, ok = ok, by = ex and ex.by} end end
+    if p.all > 0 then o[#o + 1] = p end end
+  table.sort(o, function(a, b) local x, y = a.came / math.max(1, a.all - a.excused), b.came / math.max(1, b.all - b.excused); if x ~= y then return x < y end; return a.n < b.n end); return {list = o, weeks = oldest}
+end
+function T.excuse(n, key, on)
+  if not C.isOfficer(C.me()) then return end; excuses()[n .. "/" .. key] = {on = on, by = C.me(), at = now()}; C.send("OFFICER", ("O;=X;%s;%s;%d;%d"):format(n, key, on and 1 or 0, now())); C.refresh()
+end
+function T.excuseHeard(who, rest)
+  if not C.isOfficer(who) or not C.isOfficer(C.me()) then return end
+  if rest == "=X?" then if GetTime() - (T.gaveExcuse or -9999) < 600 then return end; T.gaveExcuse = GetTime(); local i = 0; for k, x in pairs(excuses()) do if x.by == C.me() and now() - x.at < WEEKS * WEEK and i < 40 then i = i + 1; local n, key = k:match("^(.-)/(.+)$"); C_Timer.After(5 + i * 3, function() C.send("OFFICER", ("O;=X;%s;%s;%d;%d"):format(n, key, x.on and 1 or 0, x.at)) end) end end; return end
+  local n, key, on2, at = rest:match("^=X;([^;/]+);(%w+);([01]);(%d+)$"); at = tonumber(at); if not at or at > now() + 600 then return end; local k = n:gsub("|", "") .. "/" .. key; local old = excuses()[k]; if old and old.at >= at then return end
+  excuses()[k] = {on = on2 == "1", by = who, at = at}; C.refresh()
+end
