@@ -1,7 +1,7 @@
--- Uncapped Addon 0.36.1 (test version)
+-- Uncapped Addon 0.37.0 (test version)
 -- The guild addon of <Uncapped>. Works by itself, there is nothing to press.
 -- * In a raid it writes down bosses, pulls, who was there, drops, and who the loot was handed to. Dungeons are saved the same way, but only on this PC: they are never shared or sent.
--- * Damage, healing and deaths per boss come from the game's own meter. They stay on this PC: nothing sends them and the website does not read them.
+-- * Damage, healing and deaths per boss come from the game's own meter. Guild raids are shared with the guild (Nums.lua), dungeons stay on this PC.
 -- * It shares your card (class, level, gear, enchants, professions, raid lockouts, dungeon and raid boss kills, the weekly dungeon quest) with guild members who have this addon.
 -- * In a raid it looks between fights who has a flask, elixirs and food. Officers see everybody, others see themselves. It stays on this PC.
 -- * Practice run: a dungeon with a practice list from uncapped.win and only guild members in the group. It is recorded like a raid, and officers can open rolls.
@@ -10,7 +10,7 @@
 -- Always on for every character in <Uncapped>, unless it is turned off in the Me tab. Outside <Uncapped> the addon is closed.
 -- /uncapped = open the window. The new window is in Window.lua, recipes and the BiS list are in Book.lua. /uncapped old = the window from 0.15
 
-local ADDON, VERSION, PREFIX, GUILD = "UncappedAddon", "0.36.1", "UNCAPPED3", "Uncapped"
+local ADDON, VERSION, PREFIX, GUILD = "UncappedAddon", "0.37.0", "UNCAPPED3", "Uncapped"
 local db, whoami
 local _, T = ...; T = T or {}   -- shared with Book.lua and Window.lua: practice runs, rolls, kill counters, weekly quest. T.on() = we are in a practice run right now
 local say = function(t) print("|cffd7b8ff[Uncapped Addon]|r " .. t) end
@@ -641,7 +641,7 @@ local function onMessage(text, channel, sender)
   if kind == "Y" or kind == "Z" or kind == "X" then return onRaid(kind, who, rest) end
   if kind == "S" or kind == "Q" or kind == "L" then return onList(kind, who, rest) end
   if kind == "V" then return T.heard(who, rest) end
-  if kind == "O" then if rest:sub(1, 3) == "=B;" then return T.news(who, rest:sub(4)) end; if rest:sub(1, 3) == "=D;" then return T.dropHeard(who, rest:sub(4)) end; if rest:sub(1, 3) == "=L;" then return T.lootFirst(who, rest:sub(4)) end; if rest == "=Q" then return T.progressAgain() end; if rest:sub(1, 2) == "=F" and T.funHeard then return T.funHeard(who, rest) end; if rest:sub(1, 2) == "=T" and T.bankHeard then return T.bankHeard(who, rest) end; if rest:sub(1, 2) == "=G" and T.ahHeard then return T.ahHeard(who, rest) end; if (rest:sub(1, 3) == "=E;" or rest:sub(1, 3) == "=V;" or rest:sub(1, 2) == "=H") and T.deHeard then return T.deHeard(who, rest) end; if rest:sub(1, 3) == "=K;" then return T.killsHeard(who, rest) end; if rest:sub(1, 2) == "=R" then return T.awayHeard(who, rest) end; if rest:sub(1, 1) == "=" then return T.onNext(who, rest) end; return T.batchHeard(who, rest) end
+  if kind == "O" then if rest:sub(1, 3) == "=B;" then return T.news(who, rest:sub(4)) end; if rest:sub(1, 3) == "=D;" then return T.dropHeard(who, rest:sub(4)) end; if rest:sub(1, 3) == "=L;" then return T.lootFirst(who, rest:sub(4)) end; if rest == "=Q" then return T.progressAgain() end; if rest:sub(1, 2) == "=U" and T.numsHeard then return T.numsHeard(who, rest) end; if rest:sub(1, 2) == "=F" and T.funHeard then return T.funHeard(who, rest) end; if rest:sub(1, 2) == "=T" and T.bankHeard then return T.bankHeard(who, rest) end; if rest:sub(1, 2) == "=G" and T.ahHeard then return T.ahHeard(who, rest) end; if (rest:sub(1, 3) == "=E;" or rest:sub(1, 3) == "=V;" or rest:sub(1, 2) == "=H") and T.deHeard then return T.deHeard(who, rest) end; if rest:sub(1, 3) == "=K;" then return T.killsHeard(who, rest) end; if rest:sub(1, 2) == "=R" then return T.awayHeard(who, rest) end; if rest:sub(1, 1) == "=" then return T.onNext(who, rest) end; return T.batchHeard(who, rest) end
   if kind == "F" then return T.passHeard(who, rest) end
   if kind == "B" then return T.news(who, rest) end
   if kind == "E" then return T.heardUse(who, rest) end
@@ -732,7 +732,7 @@ T.pasteList = pasteList
 local function raidKey(n) n = (n or ""):lower(); return n:find("hyjal") and "h" or n:find("barrow") and "b" or n:find("onyxia") and "o" or n:find("blackrock spire") and "spire" or n:gsub("%W", "") end
 function T.sameRaid(a, b) return raidKey(a) == raidKey(b) end
 ---------------------------------------------------------------- sharing finished raids
--- A raid you were not in reaches you from someone who was, so one file on the website can hold everybody's raids. No damage, no healing.
+-- A raid you were not in reaches you from someone who was, so one file on the website can hold everybody's raids. Damage and healing travel separately (Nums.lua).
 -- UNR1~raid~lockout~size~start~by~names~e^boss^killed^seconds^length^who.who;~boss^item^name^who^roll;~seconds^item^name^from^to^flags;~sr lists;~checksum
 local function plain(t) return (tostring(t or ""):gsub("[~;%^|\n]", " ")) end
 local function packRaid(d)
@@ -751,6 +751,7 @@ local offered, wanted, parts4, handing = {}, {}, {}, false          -- offered[k
 local function ownRaid(key) for _, d in ipairs(db.raids) do if d ~= rec and d.lockout and (d.guild or 0) >= 5 and raidKey(d.raid) .. d.lockout == key then return d, raidSize(d) end end end
 local function bestCopy(key) local d, n = ownRaid(key); local s = db.shared[key]; if d and (not s or n >= s.n) then return n, function() return packRaid(d) end, whoami end; if s then return s.n, function() return s.text end, s.from end end
 function offerRaids(min, max)
+  if T.offerNums then T.offerNums(min, max + 30, helloAt > GetTime() - 1) end
   local keys = {}; for _, d in ipairs(db.raids) do if d.lockout then keys[raidKey(d.raid) .. d.lockout] = true end end; for k in pairs(db.shared) do keys[k] = true end
   for key in pairs(keys) do C_Timer.After(math.random(min, max), function() local n, _, from = bestCopy(key); local o = offered[key]; if n and not (o and o[1] >= n and GetTime() - o[2] < 600 and o[2] > helloAt) then offered[key] = {n, GetTime()}; send("GUILD", "Y;" .. key .. ";" .. n .. ";" .. from) end end) end
 end
@@ -1367,7 +1368,7 @@ local function clock(sec) sec = math.max(0, math.floor(sec)); local h = math.flo
 local function unpackRaid(x)                  -- a raid somebody shared, in the same shape as our own
   if seenRuns[x.text] then return seenRuns[x.text] end
   local f = {}; for v in (x.text .. "~"):gmatch("([^~]*)~") do f[#f + 1] = v end; local names = {}; for v in (f[7] or ""):gmatch("[^,]+") do names[#names + 1] = v end
-  local start = tonumber(f[5]) or x.start; local r = {raid = f[2] or x.raid, size = tonumber(f[4]), start = start, bosses = {}, loot = {}, trail = {}, from = x.from}; local nm = function(k) return names[tonumber(k) or 0] end
+  local start = tonumber(f[5]) or x.start; local r = {raid = f[2] or x.raid, size = tonumber(f[4]), start = start, bosses = {}, loot = {}, trail = {}, from = x.from, lock = f[3]}; local nm = function(k) return names[tonumber(k) or 0] end
   for v in (f[8] or ""):gmatch("[^;]+") do local e, name, ok, t, len, here = v:match("^([^%^]*)%^([^%^]*)%^(%d)%^(%-?%d+)%^(%d+)%^(.*)$"); if e then local b = {e = tonumber(e), name = name, ok = ok == "1", t = start + tonumber(t), len = tonumber(len), here = {}, loot = {}}; for k in here:gmatch("%d+") do b.here[#b.here + 1] = {n = nm(k)} end; r.bosses[#r.bosses + 1] = b end end
   for v in (f[9] or ""):gmatch("[^;]+") do local k, id, name, w, roll, more = v:match("^(%d+)%^(%d+)%^([^%^]*)%^(%d*)%^(%d*)%^?(.*)$"); if k then local place = r.bosses[tonumber(k)] and r.bosses[tonumber(k)].loot or r.loot; place[#place + 1] = {i = "|cffa335ee|Hitem:" .. id .. "|h[" .. name .. "]|h|r", w = nm(w), r = tonumber(roll), gone = more == "d" or nil, sold = more:match("^s(.+)$")} end end
   for v in (f[10] or ""):gmatch("[^;]+") do local t, id, name, a, b, how = v:match("^(%-?%d+)%^(%d+)%^([^%^]*)%^(%d*)%^(%d*)%^(%a*)"); if id then r.trail[#r.trail + 1] = {t = start + tonumber(t), i = tonumber(id), n = name, f = nm(a), w = nm(b), g = how:find("g") and true, r = how:find("r") and true, de = how:find("d") and true} end end
@@ -1427,12 +1428,12 @@ local function meterPart(out, r, b, k, key, label, unit)
   local at = #out + 1; out[at] = {ACCENT .. label .. "|r"}; local sum = meterRows(out, r, b.dm, key, b.len, "all" .. k .. key); if sum == 0 then table.remove(out, at) else out[at].right = GRAY .. num(sum / math.max(1, b.len or 1)) .. " " .. unit .. "     |r" .. WHITE .. num(sum) .. "|r" end
 end
 local function detail(r)
-  local out, used, votes = {}, {}, {}; for _, v in ipairs(r.open or {}) do votes[v.i] = votes[v.i] or {}; local d = votes[v.i]; if d[#d] and d[#d].tie then d[#d] = v else d[#d + 1] = v end end
+  if T.addNums then T.addNums(r) end; local out, used, votes = {}, {}, {}; for _, v in ipairs(r.open or {}) do votes[v.i] = votes[v.i] or {}; local d = votes[v.i]; if d[#d] and d[#d].tie then d[#d] = v else d[#d + 1] = v end end
   local sum = {}; for _, b in ipairs(r.bosses) do for n, x in pairs(b.dm or {}) do local t = sum[n] or {d = 0, h = 0, k = 0, i = 0, x = 0}; sum[n] = t; for k in pairs(t) do t[k] = t[k] + (x[k] or 0) end end end
   local fight = 0; for _, b in ipairs(r.bosses) do if b.dm then fight = fight + (b.len or 0) end end
   local me, last = whoami and sum[whoami], r.bosses[#r.bosses]
   local function pair4(a, b, c, d) out[#out + 1] = {GRAY .. a .. "|r", WHITE .. b .. "|r", c and GRAY .. c .. "|r" or "", d and WHITE .. d .. "|r" or "", stat = true} end
-  pair4("Bosses down", downOf(r), "Pulls", #r.bosses); pair4("Time", last and clock(lengthOf(r)) or "-", "Your deaths", r.from and "?" or r.deaths or 0)
+  pair4("Bosses down", downOf(r), "Pulls", #r.bosses); pair4("Time", last and clock(lengthOf(r)) or "-", "Your deaths", r.from and (me and me.k or "?") or r.deaths or 0)
   if me then pair4("Your damage", num(me.d), "Your healing", num(me.h)); if fight > 0 then pair4("Your DPS", num(me.d / fight), "Your HPS", num(me.h / fight)) end end
   local checked = not r.from and r.lockout and db.site[raidKey(r.raid) .. r.lockout]; if checked then out[#out + 1] = {GOLD .. "Checked by the officers|r", right = ACCENT .. "open the website version|r", click = function() T.show(unpackRaid(checked)) end} end
   out[#out + 1] = {head = true, ACCENT .. "Bosses|r", right = GRAY .. (folds.all and "Fold all|r" or "Open all|r"), click = function() folds = {all = not folds.all}; T.draw() end}
@@ -1452,12 +1453,12 @@ local function detail(r)
     out[#out + 1] = {boss = true, (open and "-  " or "+  ") .. (b.ok and WHITE or WARN) .. b.name .. "|r" .. (b.ok and "" or GRAY .. "  wipe|r"), right = GRAY .. (b.t - r.start < 43200 and "at " .. clock(b.t - r.start) or date("%a %H:%M", b.t)) .. "  (" .. clock(b.len or 0) .. " fight)|r", click = function() folds[k] = not open; T.draw() end}
     b.loot.rolls = b.rolls; items(b.loot, open); b.loot.rolls = nil
     if open and b.con then
-      local seen, ok, fed, none, food = 0, 0, 0, {}, {}; for n, x in pairs(b.con) do if not x.no then seen = seen + 1; if x.f or (x.n or 0) > 0 then ok = ok + 1 else none[#none + 1] = n end; if x.d then fed = fed + 1 else food[#food + 1] = n end end end
+      local seen, ok, fl, el, fed, none, food = 0, 0, 0, 0, 0, {}, {}; for n, x in pairs(b.con) do if not x.no then seen = seen + 1; if x.f then fl = fl + 1 end; if (x.n or 0) > 0 then el = el + 1 end; if x.f or (x.n or 0) > 0 then ok = ok + 1 else none[#none + 1] = n end; if x.d then fed = fed + 1 else food[#food + 1] = n end end end
       if T.officer(whoami) then table.sort(none); table.sort(food); for q, n in ipairs(none) do none[q] = named(n, r) end; for q, n in ipairs(food) do food[q] = named(n, r) end
-        out[#out + 1] = {GRAY .. "        Before the pull: |r" .. WHITE .. ok .. " of " .. seen .. "|r" .. GRAY .. " flask or elixir, |r" .. WHITE .. fed .. "|r" .. GRAY .. " with food|r"}
-        if #none > 0 then out[#out + 1] = {GRAY .. "        No flask or elixir: |r" .. table.concat(none, GRAY .. ", |r")} end; if #food > 0 then out[#out + 1] = {GRAY .. "        No food: |r" .. table.concat(food, GRAY .. ", |r")} end end
+        out[#out + 1] = {GRAY .. "        Before the pull: |r" .. WHITE .. fl .. "|r" .. GRAY .. " flask, |r" .. WHITE .. el .. "|r" .. GRAY .. " elixirs, |r" .. (ok < seen and WARN or WHITE) .. seen - ok .. "|r" .. GRAY .. " neither, |r" .. WHITE .. fed .. "|r" .. GRAY .. " food, of " .. seen .. "|r"}
+        if #none > 0 then out[#out + 1] = {GRAY .. "        Neither flask nor elixir: |r" .. table.concat(none, GRAY .. ", |r")} end; if #food > 0 then out[#out + 1] = {GRAY .. "        No food: |r" .. table.concat(food, GRAY .. ", |r")} end end
     end
-    if open and not b.dm and ((r.who or whoami) == whoami or b.nm) then out[#out + 1] = {GRAY .. "        No damage and healing numbers saved for this pull.|r"} end
+    if open and not b.dm and r.start > now() - 30 * 86400 then out[#out + 1] = {GRAY .. "        No numbers for this pull yet. They come from guildmates who are online and were there.|r"} end
     if b.dm then
       if open then meterPart(out, r, b, k, "d", "Damage", "DPS"); meterPart(out, r, b, k, "h", "Healing", "HPS") end
       local d, dv = best(b, "d"); local h, hv = best(b, "h"); if not open and (d or h) then out[#out + 1] = {"   " .. (d and classIcon(classOf(d, r)) .. " " .. named(d, r) .. " " .. WHITE .. num(dv) .. "|r" .. GRAY .. " damage|r     " or "") .. (h and classIcon(classOf(h, r)) .. " " .. named(h, r) .. " " .. WHITE .. num(hv) .. "|r" .. GRAY .. " healing|r" or "")} end
@@ -1479,7 +1480,7 @@ local function detail(r)
     local x = T.eatRow(s, r); out[#out + 1] = {"   " .. classIcon(classOf(s.n, r)) .. " " .. named(s.n, r), right = GRAY .. "flask |r" .. x[2] .. GRAY .. "  food |r" .. x[3] .. GRAY .. "  elixirs |r" .. x.avg .. GRAY .. "  used |r" .. x.used, who = s.n}
   end end
   for _, m in ipairs({{"d", "Damage on bosses"}, {"h", "Healing on bosses"}}) do
-    local at = #out + 1; out[at] = {head = true, ACCENT .. m[2] .. "|r", right = GRAY .. "all pulls, only on this PC|r"}; if meterRows(out, r, sum, m[1], fight, "sum" .. m[1]) == 0 then table.remove(out, at) end
+    local at = #out + 1; out[at] = {head = true, ACCENT .. m[2] .. "|r", right = GRAY .. "all pulls|r"}; if meterRows(out, r, sum, m[1], fight, "sum" .. m[1]) == 0 then table.remove(out, at) end
   end
   return out
 end
@@ -1695,7 +1696,7 @@ function BUILD.me()
   local jobs = {}; for j, r in (c.j or ""):gmatch("([^:,]+):(%d+)") do jobs[#jobs + 1] = jobIcon(j, r) end; add("Professions", table.concat(jobs, "   "))
   add("Weekly dungeon quest", weekText(c) == "done" and GOOD .. "done|r" or WHITE .. (weekText(c) or "not picked up") .. "|r")
   local top3 = {}; for i, x in ipairs(T.kills()) do if i <= 4 then top3[i] = GOLD .. x[3] .. "|r " .. WHITE .. x[2]:gsub(" [kK]ills?", "") .. "|r" end end; add("Most killed bosses", #top3 > 0 and table.concat(top3, GRAY .. ", |r") or GRAY .. "none yet|r")
-  add("", ""); add("The guild gets", WHITE .. "class, spec, level, gear, enchants, professions, recipes, durability, lockouts, boss kills, weekly quest, raid kills with the drops, finished guild raids|r"); add("Your raid gets", WHITE .. "potions and runes you used on a boss, and if your weapon had an oil or stone|r"); add("Saved on this PC", WHITE .. "runs: bosses, pulls, loot, rolls, the group, damage and healing, flasks and food before a pull|r"); add("Only on this PC", WHITE .. "dungeons, cooldowns, damage, healing and deaths. They are never sent|r"); add("Never", WHITE .. "whispers, gold, chat|r")
+  add("", ""); add("The guild gets", WHITE .. "class, spec, level, gear, enchants, professions, recipes, durability, lockouts, boss kills, weekly quest, raid kills with the drops, finished guild raids with damage, healing and deaths|r"); add("Your raid gets", WHITE .. "potions and runes you used on a boss, and if your weapon had an oil or stone|r"); add("Saved on this PC", WHITE .. "runs: bosses, pulls, loot, rolls, the group, damage and healing, flasks and food before a pull|r"); add("Only on this PC", WHITE .. "dungeons, with their damage and healing, and cooldowns. They are never sent|r"); add("Never", WHITE .. "whispers, gold, chat|r")
   if newer then add("Update", WARN .. "version " .. newer .. " is out|r" .. GRAY .. "   " .. URL .. "|r") end
   return out
 end
@@ -1817,7 +1818,7 @@ function wake()
   if m and not db.on[whoami] and not db.off[whoami] then db.on[whoami] = true; greeted = true; say(VERSION .. " is on for this character. It records raids and dungeons and shares your gear, professions and recipes with the guild. Type |cffffff00/uncapped|r to see what it saves.") end
   greet(); pcall(T.mini)
   if not m and not T.again then C_Timer.After(20, function() T.again = true; pcall(wake) end) end                              -- the game is sometimes slow to say which guild you are in
-  if m == false and T.again and db.on[whoami] then db.on[whoami] = nil; db.mates = {}; db.lists = {}; db.shared = {}; db.site = {}; db.siteMade, db.siteHave = nil, nil; db.recipes, db.bis, db.next, db.away = {}, nil, nil, nil end      -- this character left the guild: forget what the others shared. Characters that were never in it don't touch anything
+  if m == false and T.again and db.on[whoami] then db.on[whoami] = nil; db.mates = {}; db.lists = {}; db.shared = {}; db.nums = {}; db.site = {}; db.siteMade, db.siteHave = nil, nil; db.recipes, db.bis, db.next, db.away = {}, nil, nil, nil end      -- this character left the guild: forget what the others shared. Characters that were never in it don't touch anything
   if not (active()) then return end
   pcall(T.unpackShipped); enterRaid(); T.startLooking(); if rec then C_Timer.After(15, function() pcall(T.noteReserve) end) end
   if not hello then hello = true; C_Timer.After(math.random(8, 15), function() if send("GUILD", "H;" .. VERSION) == "ok" then plan(5, 25); T.askNext(); for _, l in pairs(db.lists) do announce(l) end; offerRaids(20, 90); C_Timer.After(math.random(5, 40), function() send("GUILD", "N;" .. (db.siteMade or 0)); T.askSite(); if T.bookHello then T.bookHello() end end) end end)

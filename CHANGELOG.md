@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.37.0 (test version), Dec 29, 2026
+- Damage, healing and deaths of guild raids are shared with the guild. You see them on alts too, and on pulls your own meter missed. Dungeons still stay on your PC.
+- Who's in, Pumpers: the top 3 in damage and healing.
+- Flasks and elixirs are counted separately.
+
 ## 0.36.1 (test version), Dec 29, 2026
 - Who's in: pointing at a person shows only item level and raids. The Terminal look shows everything.
 - Settings, This is my alt: type your raider's name and the guild sees it. Off unless you fill it in.
