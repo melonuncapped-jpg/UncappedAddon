@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.47.1 (test version), Dec 29, 2026
+- Fixed: "Share the weekly?" came up for people in your group who already have the quest.
+
 ## 0.47.0 (test version), Dec 29, 2026
 - Search something people craft: what it needs, what the mats cost, and if it's cheaper to buy it or craft it. Prices come from the guild's newest auction scans, vials and thread from the vendor price.
 - If you want to sell what you craft: the profit after the auction house's 5%.

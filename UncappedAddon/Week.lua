@@ -1,7 +1,7 @@
 -- The weekly dungeon quest ("In Demand - ..." from Pix Xizzix in Booty Bay): which three dungeons it is, what you still need, who in the guild has it.
 -- One copy that has the quest is enough, everybody's window then shows this week's three. When a guild group walks into one of those dungeons and somebody doesn't have it,
 -- the people who DO have it are told, so they can offer it. Sharing is always a click by a person, never by itself.
--- On the card: wq = quest number, wt = its name, wh = which of the three are done (101). To the group: O;=J;quest number = "I'm sharing it now"
+-- On the card: wq = quest number, wt = its name, wh = which of the three are done (101). To the group: O;=J;quest number = "I'm sharing it now", O;=J!;quest number;done = "I have it"
 local _, T = ...
 local C = T.core
 local GRAY, WHITE, GOOD, WARN, GOLD = "|cff9c95b3", "|cffece8f5", "|cff9be7a8", "|cffff9a8a", "|cfff0c75e"
@@ -57,13 +57,21 @@ function T.wkHere()
   local o = {}; for i, p in ipairs(places(wk)) do for w in (p[2] or ""):gmatch("[^,]+") do if low(inst):find(w, 1, true) then o[#o + 1] = i; break end end end
   return #o > 0 and o or nil, inst, wk
 end
--- "has", "done", "no" or nil when nobody can tell
+local function channel() local ok, lfg = pcall(function() return IsInGroup and LE_PARTY_CATEGORY_INSTANCE and IsInGroup(LE_PARTY_CATEGORY_INSTANCE) end); return ok and lfg == true and "INSTANCE_CHAT" or IsInRaid() and "RAID" or "PARTY" end
+local function inGroup() local n = GetNumGroupMembers(); return not C.isSecret(n) and n > 1 end
+-- in one of the three dungeons every copy tells its group "I have it": O;=J!;quest number;1 when it is done
+local said = {}
+local function tellGroup() if C.db().noweek or not T.wkHere() or not inGroup() then return end; local wk, mine = T.wkNow(); local done = T.weekly() == "done"; if mine or done then C.send(channel(), "O;=J!;" .. wk.id .. ";" .. (done and 1 or 0)) end end
+function T.wkSaid(who, rest) local id, d = rest:match("^=J!;(%d+);([01])$"); if id and T.member(who) then said[who] = {id = tonumber(id), done = d == "1", at = C.now()}; C.refresh() end end
+-- "has", "done", "no" or nil when nobody can tell. The game often says "no" about somebody who has it, so their own addon comes first, and a "no" needs them close by
 local function state(u, n, wk)
+  local x = said[n]; if x and x.id == wk.id and C.now() - x.at < 7200 then return x.done and "done" or "has" end
   local c = n and C.db().mates[n]; local v = c and C.weekText(c); if v == "done" then return "done" end
   local ok, on = pcall(function() return C_QuestLog.IsUnitOnQuest(u, wk.id) end); if ok and not C.isSecret(on) and on then return "has" end
-  if v and (not c.wq or tonumber(c.wq) == wk.id) and not (ok and on == false) then return "has" end
+  if v and (not c.wq or tonumber(c.wq) == wk.id) then return "has" end
   local ok2, l = pcall(UnitLevel, u); if ok2 and not C.isSecret(l) and l and l > 0 and l < 60 then return end
-  if ok and not C.isSecret(on) and on == false then return "no" end
+  local ok3, near = pcall(UnitIsVisible, u); near = ok3 and not C.isSecret(near) and near and true or false
+  if near and ok and not C.isSecret(on) and on == false then return "no" end
   if c and valid(c) and not c.w then return "no" end
 end
 -- the guild members in my group: who has it, who doesn't
@@ -73,8 +81,6 @@ function T.wkGroup()
   table.sort(has); table.sort(no); return has, no
 end
 local function names(l) local o = {}; for i, n in ipairs(l) do if i <= 4 then o[i] = n end end; local rest = #l - #o; if rest > 0 then return table.concat(o, ", ") .. " and " .. rest .. " more" end; return #o > 1 and table.concat(o, ", ", 1, #o - 1) .. " and " .. o[#o] or o[1] or "" end
-local function channel() local ok, lfg = pcall(function() return IsInGroup and LE_PARTY_CATEGORY_INSTANCE and IsInGroup(LE_PARTY_CATEGORY_INSTANCE) end); return ok and lfg == true and "INSTANCE_CHAT" or IsInRaid() and "RAID" or "PARTY" end
-local function inGroup() local n = GetNumGroupMembers(); return not C.isSecret(n) and n > 1 end
 local tip                                     -- the pop-up that asks me to share, so it can go away when somebody else did
 local function drop() if tip and T.toaster and T.toaster.click == tip then T.toaster:Hide() end; tip = nil end
 -- the button. A person pressed it
@@ -157,8 +163,8 @@ local later = 0
 f:SetScript("OnEvent", function(_, event)
   if not C.db() then return end
   if event == "PLAYER_ENTERING_WORLD" then
-    C_Timer.After(12, function() if C.active() then try("dungeon", look) end end); C_Timer.After(192, function() if C.active() then try("dungeon", look, true) end end); C_Timer.After(75, function() if C.active() and not IsInInstance() then try("reminder", T.wkRemind) end end)
-  elseif event == "GROUP_ROSTER_UPDATE" then if later == 0 then later = 1; C_Timer.After(15, function() later = 0; if C.active() then try("group", look) end end) end
+    C_Timer.After(5, function() if C.active() then try("I have it", tellGroup) end end); C_Timer.After(12, function() if C.active() then try("dungeon", look) end end); C_Timer.After(192, function() if C.active() then try("dungeon", look, true) end end); C_Timer.After(75, function() if C.active() and not IsInInstance() then try("reminder", T.wkRemind) end end)
+  elseif event == "GROUP_ROSTER_UPDATE" then if later == 0 then later = 1; C_Timer.After(6, function() if C.active() then try("I have it", tellGroup) end end); C_Timer.After(15, function() later = 0; if C.active() then try("group", look) end end) end
   elseif not busy then busy = true          -- the quest changed: tell the guild, now and once more when the first try came too early
-    C_Timer.After(4, function() busy = false; if not C.active() then return end; try("quest", function() local v = (T.weekly() or "none") .. (T.wkCard("wh") or ""); if v ~= last then local first = last == nil; last = v; C.refresh(); if not first then C.changed(); C_Timer.After(130, C.changed) end end end) end) end
+    C_Timer.After(4, function() busy = false; if not C.active() then return end; try("quest", function() local v = (T.weekly() or "none") .. (T.wkCard("wh") or ""); if v ~= last then tellGroup(); local first = last == nil; last = v; C.refresh(); if not first then C.changed(); C_Timer.After(130, C.changed) end end end) end) end
 end)
