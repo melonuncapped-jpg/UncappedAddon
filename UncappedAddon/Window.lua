@@ -66,8 +66,27 @@ local function hover(f, d)
   T.tipId = d.link and not (d.who and f.hot) and T.entry(tonumber(d.link:match("item:(%d+)")) or 0) and tonumber(d.link:match("item:(%d+)")) or nil
   if d.link or d.tip then GameTooltip:SetOwner(f, "ANCHOR_CURSOR"); GameTooltip:ClearLines(); if d.link then pcall(GameTooltip.SetHyperlink, GameTooltip, d.link:match("item:[%-%d:]+") or d.link) else for _, t in ipairs(d.tip) do T.tipLine(t) end end; GameTooltip:Show() end
 end
+---------------------------------------------------------------- links: from here into the chat box, and from the chat (or a bag) into here
+local function chatBox() local ok, e = pcall(function() return ChatFrameUtil and ChatFrameUtil.GetActiveWindow and ChatFrameUtil.GetActiveWindow() or ChatEdit_GetActiveWindow and ChatEdit_GetActiveWindow() or nil end); return ok and e and e.Insert and e or nil end
+function T.toChat(id, tries)
+  local e = chatBox(); if not e then if not tries then C.say("Open a chat line first (Enter), then shift-click the item.") end; return end
+  local _, full = (C_Item.GetItemInfo or GetItemInfo)(id); if full and not C.isSecret(full) then e:Insert(full) elseif (tries or 0) < 8 then pcall(C_Item.RequestLoadItemDataByID, id); C_Timer.After(0.25, function() T.toChat(id, (tries or 0) + 1) end) end
+end
+-- opens the page of an item, or searches for the name when it is a recipe
+function T.lookUp(link, name)
+  if type(link) ~= "string" or C.isSecret(link) or not C.active() then return end; if not UncappedAddonWindow or not UncappedAddonWindow:IsShown() then T.toggle() end; if not UncappedAddonWindow or not UncappedAddonWindow:IsShown() then return end
+  local id = tonumber(link:match("item:(%d+)")); if id then box:SetText(""); box:ClearFocus(); q, stack = nil, {}; U.open(function() return P.ah(id) end)
+  elseif name and name ~= "" and (link:find("^enchant:") or link:find("^spell:") or link:find("^trade")) then box:ClearFocus(); U.ask((name:gsub("^[^:]+: ", ""))) end
+end
+local tookAt = -9
+local function take2(link, name, always) if not UncappedAddonWindow or not UncappedAddonWindow:IsShown() or GetTime() == tookAt or not always and chatBox() then return end; tookAt = GetTime(); T.lookUp(link, name) end
+if hooksecurefunc then
+  -- a link in the chat: shift + click = into the open chat line, or into this window when it is open and no chat line is. Shift + right click = always into this window
+  if SetItemRef then hooksecurefunc("SetItemRef", function(link, shown, b) if type(link) ~= "string" or C.isSecret(link) or not IsShiftKeyDown() then return end; local ok, err = pcall(take2, link, type(shown) == "string" and shown:match("%[(.-)%]") or nil, b == "RightButton"); if not ok then C.save("Link from the chat", "error", C.clean(err)) end end) end
+  if HandleModifiedItemClick then hooksecurefunc("HandleModifiedItemClick", function(link) if type(link) == "string" and not C.isSecret(link) and IsShiftKeyDown() and link:find("item:%d") then pcall(take2, link:match("item:[%-%d:]+")) end end) end
+end
 local function clicked(d)
-  if d.link and IsShiftKeyDown() then local get = C_Item.GetItemInfo or GetItemInfo; local _, full = get(d.link:match("item:(%d+)") or 0); if full then if HandleModifiedItemClick and HandleModifiedItemClick(full) then return end; if ChatEdit_InsertLink then ChatEdit_InsertLink(full) end end; return end
+  if d.link and IsShiftKeyDown() then local id = tonumber(d.link:match("item:(%d+)")); if id then T.toChat(id) end; return end
   if d.click then d.click() end
 end
 
@@ -480,7 +499,7 @@ function P.bis(spec)
 end
 local function noBis() local got, all = T.coming(); return got and "The BiS list is on its way: " .. math.floor(got / all * 100) .. "%." or "No BiS list yet. An officer copies it from uncapped.win and pastes it in this search box." end
 function P.item(id)                          -- one item: which specs, and who that is in the guild
-  local x, w, n = T.entry(id), T.wantedBy(id), T.name(id) or "Item " .. id; local parts = {{t = "hero", title = n, icon = T.itemIcon(id), sub = (T.slot(id) ~= "" and T.slot(id) .. ", " or "") .. (x and x.place[1] ~= "" and x.place[1] .. (x.place[2] ~= "" and ", " .. x.place[2] or "") or "")}}
+  local x, w, n = T.entry(id), T.wantedBy(id), T.name(id) or "Item " .. id; local parts = {{t = "hero", title = n, link = "item:" .. id, icon = T.itemIcon(id), sub = (T.slot(id) ~= "" and T.slot(id) .. ", " or "") .. (x and x.place[1] ~= "" and x.place[1] .. (x.place[2] ~= "" and ", " .. x.place[2] or "") or "")}}
   for _, k in ipairs({"b", "s", "g", "p"}) do local rows = {}; for i, l in ipairs(w[k]) do local names = {}; for j, p in ipairs(l.names) do names[j] = p.has and GRAY .. p.n .. " (has it)|r" or C.classed(p.n, C.classOf(p.n)) end
       local text = #names > 0 and table.concat(names, ", ") or GRAY .. "nobody in the raid roster|r"; rows[i] = {name = l.spec, sub = text, plain = true, cells = {WHITE .. l.spec .. "|r", text}} end
     if #rows > 0 then parts[#parts + 1] = {t = "list", title = T.TIER[k] .. " for", cols = {{"Spec", w = 220}, {"Who", w = 538}}, rows = rows} end end
@@ -500,14 +519,14 @@ function P.origin(id, n, sell, quality, isGear)
 end
 function P.ah(id)
   T.askPrice(id); T.askWhere(id); local n = T.name(id); local what, sell, quality, isGear = T.about(id); if not n then pcall(C_Item.RequestLoadItemDataByID, id) end; local l, lo, hi = T.prices(id); local wait = T.asking(id)
-  local parts = {{t = "hero", title = n or "Item " .. id, icon = T.itemIcon(id), sub = (what and what .. (sell > 0 and (what ~= "" and ", " or "") .. "a vendor pays " .. T.gold(sell) or "") or "Auction prices from the guild") .. (wait and ", asking the guild for prices..." or ""), btn = {T.watched(id) and "Stop watching" or "Watch", function() T.watch(id); U.draw() end, 112}}}
+  local parts = {{t = "hero", title = n or "Item " .. id, link = "item:" .. id, icon = T.itemIcon(id), sub = (what and what .. (sell > 0 and (what ~= "" and ", " or "") .. "a vendor pays " .. T.gold(sell) or "") or "Auction prices from the guild") .. (wait and ", asking the guild for prices..." or ""), btn = {T.watched(id) and "Stop watching" or "Watch", function() T.watch(id); U.draw() end, 112}}}
   if #l == 0 then parts[2] = {t = "note", h = 60, note = wait and "Give it a few seconds." or "Nobody online has a price for this. They need Auctionator, this version of the addon, and a scan where the item was up."}; for _, x in ipairs(P.origin(id, n, sell, quality, isGear)) do parts[#parts + 1] = x end; return parts end
-  local top = l[1]; parts[2] = {t = "nums", nums = {{GOLD .. T.gold(top.p) .. "|r", "Newest scan, " .. dayText(top.d)}, {lo and GOOD .. T.gold(lo) .. "|r" or GRAY .. "-|r", "Lowest, 7 days"}, {hi and WARN .. T.gold(hi) .. "|r" or GRAY .. "-|r", "Highest, 7 days"}, {WHITE .. #l .. "|r", #l == 1 and "Person with scans" or "People with scans"}}}
+  local top = l[1]; parts[2] = {t = "nums", nums = {{GOLD .. T.gold(top.p) .. "|r" .. (top.up and "  " .. GRAY .. top.up .. " up|r" or ""), "Newest scan, " .. dayText(top.d)}, {lo and GOOD .. T.gold(lo) .. "|r" or GRAY .. "-|r", "Lowest, 7 days"}, {hi and WARN .. T.gold(hi) .. "|r" or GRAY .. "-|r", "Highest, 7 days"}, {WHITE .. #l .. "|r", #l == 1 and "Person with scans" or "People with scans"}}}
   local rows = {}; for i, x in ipairs(l) do if i <= 25 then local week = x.lo and (x.lo == x.hi and T.gold(x.lo) or T.gold(x.lo) .. " to " .. T.gold(x.hi)) or "no scan this week"; local me = x.n == C.me()
-    rows[i] = {name = C.classed(x.n, C.classOf(x.n)) .. (me and GRAY .. " (you)|r" or ""), sub = "7 days: " .. week, r = GOLD .. T.gold(x.p) .. "|r", rsub = dayText(x.d), plain = true, cells = {C.classed(x.n, C.classOf(x.n)), GOLD .. T.gold(x.p) .. "|r", WHITE .. dayText(x.d) .. "|r", GRAY .. week .. "|r"}} end end
+    rows[i] = {name = C.classed(x.n, C.classOf(x.n)) .. (me and GRAY .. " (you)|r" or ""), sub = "7 days: " .. week, r = GOLD .. T.gold(x.p) .. "|r", rsub = (x.up and x.up .. " up, " or "") .. dayText(x.d), plain = true, cells = {C.classed(x.n, C.classOf(x.n)), GOLD .. T.gold(x.p) .. "|r" .. (x.up and GRAY .. "  " .. x.up .. " up|r" or ""), WHITE .. dayText(x.d) .. "|r", GRAY .. week .. "|r"}} end end
   if sell and sell > 0 and top.p < sell then parts[#parts + 1] = {t = "note", h = 28, note = GOOD .. "Cheaper than what a vendor pays for it (" .. T.gold(sell) .. ").|r Check that the price is still up."} end
   for _, x in ipairs(P.origin(id, n, sell, quality, isGear)) do parts[#parts + 1] = x end
-  parts[#parts + 1] = {t = "list", title = "By person", right = "cheapest offer they saw, for one", cols = {{"Who", w = 220}, {"Price", w = 140}, {"Scanned", w = 140}, {"Last 7 days", w = 258, right = true}}, rows = rows}; return parts
+  parts[#parts + 1] = {t = "list", title = "By person", right = "cheapest offer, and the most up that day", cols = {{"Who", w = 220}, {"Price", w = 140}, {"Scanned", w = 140}, {"Last 7 days", w = 258, right = true}}, rows = rows}; return parts
 end
 local function ahRows(t, want)
   local f, rows = T.ahFind(t, 8), {}; local l = {all = f.all or 0}; for i, x in ipairs(f) do l[i] = x end
@@ -1145,7 +1164,6 @@ local function build()
   -- an item dragged into the search box, or shift-clicked while you type in it: its auction prices
   local function price(id) if not id then return end; box:SetText(""); box:ClearFocus(); q, stack = nil, {}; U.open(function() return P.ah(id) end) end
   local function drop() local kind, id = GetCursorInfo(); if kind == "item" and tonumber(id) then ClearCursor(); price(tonumber(id)) end end; box:SetScript("OnReceiveDrag", drop); box:SetScript("OnMouseUp", drop)
-  if hooksecurefunc and HandleModifiedItemClick then hooksecurefunc("HandleModifiedItemClick", function(link) if win:IsShown() and box:HasFocus() and IsModifiedClick("CHATLINK") and type(link) == "string" and not C.isSecret(link) then price(tonumber(link:match("item:(%d+)"))) end end) end
   local wait = false; box:SetScript("OnTextChanged", function(self, user) if not user or wait then return end; wait = true; C_Timer.After(0.25, function() wait = false; typed(self:GetText() or "") end) end)
   local logo = CreateFrame("Button", nil, win); logo:SetFrameLevel(win:GetFrameLevel() + 9); logo:SetSize(26, 26); logo:SetPoint("TOPLEFT", win, "TOPLEFT", 14, -12); local lt = logo:CreateTexture(nil, "ARTWORK"); lt:SetTexture(PATH .. "icon.tga"); lt:SetAllPoints(); local lh = logo:CreateTexture(nil, "HIGHLIGHT"); lh:SetTexture(PATH .. "icon.tga"); lh:SetAllPoints(); lh:SetBlendMode("ADD"); lh:SetAlpha(0.35); logo:RegisterForClicks("LeftButtonUp", "RightButtonUp"); win.logo = lt; logo:SetScript("OnClick", function(_, key) if key == "RightButton" then redMode(not pvp); U.draw() else U.leave(); U.switch() end end)
   logo:SetScript("OnEnter", function() GameTooltip:SetOwner(logo, "ANCHOR_LEFT"); GameTooltip:ClearLines(); GameTooltip:AddLine(ACCENT .. "Switch to " .. (simple() and "Terminal" or "Simple") .. "|r"); GameTooltip:AddLine(GRAY .. "Same pages, other look|r"); GameTooltip:Show() end); logo:SetScript("OnLeave", function() GameTooltip:Hide() end)

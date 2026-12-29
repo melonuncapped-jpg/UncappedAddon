@@ -29,6 +29,10 @@ function T.scanWeek(id)
   for _, d in ipairs(days) do local l, h, day = whole(d.minSeen), whole(d.maxSeen), whole(d.rawDay); if l and h and day and day >= from and l > 0 then lo, hi = math.min(lo or l, l), math.max(hi or h, h) end end
   return lo and math.floor(lo), hi and math.floor(hi)
 end
+-- how many were up on the day of the last scan: the most Auctionator saw that day
+function T.scanUp(id)
+  local db = Auctionator and Auctionator.Database; if not db or not db.GetPriceHistory then return end; local ok, days = pcall(db.GetPriceHistory, db, tostring(id)); local d = ok and type(days) == "table" and days[1]; local n = type(d) == "table" and whole(d.available); return n and n > 0 and math.floor(n) or nil
+end
 local function myWeek() local o = {}; for _, id in ipairs(MATS) do local lo, hi = T.scanWeek(id); if lo then o[#o + 1] = id .. "." .. lo .. "." .. hi end end; return table.concat(o, ",") end
 local weeks, askedWeek, toldWeek = {}, -9999, -9999      -- person -> {at, text}
 function T.askWeek() if GetTime() - askedWeek < 600 then return end; askedWeek = GetTime(); C.send("GUILD", "O;=H?") end

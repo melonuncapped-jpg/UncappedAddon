@@ -1,13 +1,13 @@
 -- Uncapped Addon: auction prices from the guild. Open an item from the search and every copy with Auctionator that is online answers with its own scans.
 -- Nothing is copied or stored: one item is asked for at a time, one short line comes back, and it is forgotten when you log out.
--- O;=G?;item = who has a price · O;=G;item;last price;days old;lowest;highest = the scan, and the last 7 days in it
+-- O;=G?;item = who has a price · O;=G;item;last price;days old;lowest;highest = the scan, and the last 7 days in it · O;=GA;item;how many were up (apart, because versions before 0.45 only know the first one)
 local _, T = ...
 local C = T.core
 local OLD = 1800
 local got, asked, gave, lastAsk = {}, {}, {}, -99      -- got[item][name] = {p, d, lo, hi, at}
 local function book() local ok, db = pcall(function() return Auctionator.Database.db end); return ok and type(db) == "table" and db or nil end
 function T.hasAuctionator() return book() ~= nil end
-local function mine(id) local p, d = T.scan(id); if not p then return end; local lo, hi = T.scanWeek(id); return {p = p, d = d, lo = lo, hi = hi} end
+local function mine(id) local p, d = T.scan(id); if not p then return end; local lo, hi = T.scanWeek(id); return {p = p, d = d, lo = lo, hi = hi, up = T.scanUp(id)} end
 -- names of what is in your own Auctionator list. The game only knows a name after the item was loaded once, and it drops requests when there are many.
 -- So they are asked for in rounds until they are all there, and kept (db.names), so it only happens once per PC
 local warm, index, state = false, nil, {n = 0, all = 0}
@@ -101,18 +101,19 @@ local function nameHeard(who, rest)
       if n > 0 then toldName[q] = GetTime(); C.send("GUILD", line) end end)
     return true end
   local list; q, list = rest:match("^=GN;([%w%s']+);(.+)$"); if not q then return rest:sub(1, 3) == "=GN" end; toldName[q] = GetTime(); if book() then return true end
-  C.db().names = C.db().names or {}; for id, pr, d, n in list:gmatch("(%d+):(%d+):(%d*):([^;:|]+)") do id, pr = tonumber(id), tonumber(pr); if pr > 0 and #n < 80 then C.db().names[id] = C.db().names[id] or n; got[id] = got[id] or {}; local old = got[id][who] or {}; got[id][who] = {n = who, p = pr, d = tonumber(d), lo = old.lo, hi = old.hi, at = GetTime()} end end
+  C.db().names = C.db().names or {}; for id, pr, d, n in list:gmatch("(%d+):(%d+):(%d*):([^;:|]+)") do id, pr = tonumber(id), tonumber(pr); if pr > 0 and #n < 80 then C.db().names[id] = C.db().names[id] or n; got[id] = got[id] or {}; local old = got[id][who] or {}; got[id][who] = {n = who, p = pr, d = tonumber(d), lo = old.lo, hi = old.hi, up = old.up, at = GetTime()} end end
   T.ahText = nil; C.refresh(); return true
 end
 function T.ahHeard(who, rest)
   if nameHeard(who, rest) or T.whereHeard(who, rest) then return end
   local ask = rest:match("^=GL%?;([%d%.]+)$"); if ask then if GetTime() - gaveList > 60 then gaveList = GetTime(); C_Timer.After(5, function() gaveList = GetTime() end) elseif GetTime() - gaveList > 5 then return end; giveList(ask); return end
-  local list = rest:match("^=GL;([%d%.,]+)$"); if list then for i, p, d in list:gmatch("(%d+)%.(%d+)%.(%d*)") do i, p = tonumber(i), tonumber(p); if p > 0 then got[i] = got[i] or {}; local old = got[i][who] or {}; got[i][who] = {n = who, p = p, d = tonumber(d), lo = old.lo, hi = old.hi, at = GetTime()} end end; C.refresh(); return end
+  local list = rest:match("^=GL;([%d%.,]+)$"); if list then for i, p, d in list:gmatch("(%d+)%.(%d+)%.(%d*)") do i, p = tonumber(i), tonumber(p); if p > 0 then got[i] = got[i] or {}; local old = got[i][who] or {}; got[i][who] = {n = who, p = p, d = tonumber(d), lo = old.lo, hi = old.hi, up = old.up, at = GetTime()} end end; C.refresh(); return end
   local id = tonumber(rest:match("^=G%?;(%d+)$"))
   if id then local t = GetTime(); if C.db().noah or not book() or InCombatLockdown() or t - (gave[id] or -999) < 60 then return end; if t - manyAt > 60 then many, manyAt = 0, t end; if many >= 20 then return end; local x = mine(id); if not x then return end
-    many = many + 1; gave[id] = t; C_Timer.After(0.3 + math.random() * 4.5, function() C.send("GUILD", ("O;=G;%d;%d;%s;%s;%s"):format(id, x.p, x.d or "", x.lo or "", x.hi or "")) end); return end
+    many = many + 1; gave[id] = t; C_Timer.After(0.3 + math.random() * 4.5, function() C.send("GUILD", ("O;=G;%d;%d;%s;%s;%s"):format(id, x.p, x.d or "", x.lo or "", x.hi or "")); if x.up then C_Timer.After(1.2, function() C.send("GUILD", ("O;=GA;%d;%d"):format(id, x.up)) end) end end); return end
+  local ai, an = rest:match("^=GA;(%d+);(%d+)$"); if ai then ai, an = tonumber(ai), tonumber(an); local g = got[ai] and got[ai][who]; if g and an > 0 and an < 1e6 then g.up = an; C.refresh() end; return end
   local i, p, d, lo, hi = rest:match("^=G;(%d+);(%d+);(%d*);(%d*);(%d*)$"); i, p, lo, hi = tonumber(i), tonumber(p), tonumber(lo), tonumber(hi); if not i or not p or p <= 0 or #rest > 90 then return end
-  got[i] = got[i] or {}; got[i][who] = {n = who, p = p, d = tonumber(d), lo = lo and hi and lo or nil, hi = lo and hi or nil, at = GetTime()}; C.refresh()
+  got[i] = got[i] or {}; got[i][who] = {n = who, p = p, d = tonumber(d), lo = lo and hi and lo or nil, hi = lo and hi or nil, at = GetTime(), up = got[i][who] and got[i][who].up}; C.refresh()
 end
 
 -- your watchlist: items you farm or want to buy. One list for all your characters, only on this PC

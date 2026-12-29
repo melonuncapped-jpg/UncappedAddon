@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.45.0 (test version), Dec 29, 2026
+- Shift-click any item in the window while you are typing in chat, and its link goes into your message.
+- Shift-click an item link in chat (or an item in your bags) while the window is open and you are not typing, and its page opens with prices and where it comes from. Shift + right click a chat link does it also while you are typing.
+- Prices: how many were up on the auction house, next to every scan.
+
 ## 0.44.2 (test version), Dec 29, 2026
 - Command center, Performance: damage and healers have their own lists, tanks and off-tanks are in a folded list, and healers aren't judged on fights where they did damage.
 - Command center, Parses: a raid night is split into tanks, healers, melee and ranged.
