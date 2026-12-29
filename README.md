@@ -94,4 +94,4 @@ When you win an item, somebody else didn't. A whole raid gave up its evening for
 - It never reads your whispers, your mail or what people write in chat. It only reads the game's own lines about loot and /roll.
 - It never clicks, trades or writes in chat for you. It only rolls when you press the Roll button. One exception: in a practice run the loot master's copy gives the item to whoever won the roll.
 - The pages decide who sees what, but there is no lock on files: somebody who opens their own addon file could also find flasks and parses of others in it.
-- It can't reach the internet. Nothing gets to the website unless someone picks the file there.
+- It can't reach the internet. Nothing gets from here to the website unless someone picks the file there. The website itself also reads Blizzard's armory and our public Warcraft Logs, for gear, professions and parses.

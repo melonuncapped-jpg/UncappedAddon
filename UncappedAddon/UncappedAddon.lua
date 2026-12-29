@@ -1,4 +1,4 @@
--- Uncapped Addon 0.46.0 (test version)
+-- Uncapped Addon 0.46.1 (test version)
 -- The guild addon of <Uncapped>. Works by itself, there is nothing to press.
 -- * In a raid it writes down bosses, pulls, who was there, drops, and who the loot was handed to. Dungeons are saved the same way, but only on this PC: they are never shared or sent.
 -- * Damage, healing and deaths per boss come from the game's own meter. Guild raids are shared with the guild (Nums.lua), dungeons stay on this PC.
@@ -11,7 +11,7 @@
 -- Always on for every character in <Uncapped>, unless it is turned off in the Me tab. Outside <Uncapped> the addon is closed.
 -- /uncapped = open the window. The new window is in Window.lua, recipes and the BiS list are in Book.lua. /uncapped old = the window from 0.15
 
-local ADDON, VERSION, PREFIX, GUILD = "UncappedAddon", "0.46.0", "UNCAPPED3", "Uncapped"
+local ADDON, VERSION, PREFIX, GUILD = "UncappedAddon", "0.46.1", "UNCAPPED3", "Uncapped"
 local db, whoami
 local _, T = ...; T = T or {}   -- shared with Book.lua and Window.lua: practice runs, rolls, kill counters, weekly quest. T.on() = we are in a practice run right now
 local say = function(t) print("|cffd7b8ff[Uncapped Addon]|r " .. t) end
@@ -546,7 +546,13 @@ local function shareCard()
 end
 local function plan(min, max) if planned then return end; planned = true; C_Timer.After(math.random(min, max), function() planned = false; shareCard() end) end
 local function core(t) return (t:gsub(";k=[^;]*", "")) end         -- a new boss kill alone is not worth a message
-local function changed() if active() and GetTime() - sentAt > 120 and core(myCard()) ~= core(sentText) then plan(5, 20) end end
+-- too soon after the last card? Then look again when two minutes are over, so nothing gets lost
+local function changed()
+  if not active() then return end; local left = 121 - (GetTime() - sentAt)
+  if left > 0 then if not T.waiting then T.waiting = true; C_Timer.After(left, function() T.waiting = nil; T.changed() end) end; return end
+  if core(myCard()) ~= core(sentText) then plan(5, 20) end
+end
+T.changed = changed
 
 local pieces, newer, toasts = {}, nil, {}
 local function verNum(v) local a, b, c = tostring(v):match("(%d+)%.(%d+)%.(%d+)"); return a and a * 10000 + b * 100 + c or 0 end

@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.46.1 (test version), Dec 29, 2026
+- Watchlist: an x at the end of every line takes the item off.
+- The title at the top (Overview, Who's in and so on) is clickable: it goes back to that page.
+- Weekly page: people in your group are always right, "all three done" says to hand it in, and the lists catch up faster when somebody picks up the quest.
+- Overview: the numbers on top count since the weekly reset, and This week says when the next one is.
+
 ## 0.46.0 (test version), Dec 29, 2026
 - Overview, My raid check: your last raids with the pulls where you had no flask, elixir or food.
 - What officers see about me: the same page officers open about you, with parses, deaths, flask and food, attendance and raid loot. Other raiders can't see it.
