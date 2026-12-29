@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.39.1 (test version), Dec 29, 2026
+- Damage and healing: the numbers stand in straight columns.
+- Bosses and loot: click a raid to fold it. It stays folded until you click it again.
+
 ## 0.39.0 (test version), Dec 29, 2026
 - Parses from Warcraft Logs, only our guild raids: your own in Overview, and a hall of fame with the orange and pink ones in Pumpers. New ones come in with a code, pasted in the search box.
 - Pumpers: a list for tanks.

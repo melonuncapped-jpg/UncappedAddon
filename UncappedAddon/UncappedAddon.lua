@@ -1,4 +1,4 @@
--- Uncapped Addon 0.39.0 (test version)
+-- Uncapped Addon 0.39.1 (test version)
 -- The guild addon of <Uncapped>. Works by itself, there is nothing to press.
 -- * In a raid it writes down bosses, pulls, who was there, drops, and who the loot was handed to. Dungeons are saved the same way, but only on this PC: they are never shared or sent.
 -- * Damage, healing and deaths per boss come from the game's own meter. Guild raids are shared with the guild (Nums.lua), dungeons stay on this PC.
@@ -11,7 +11,7 @@
 -- Always on for every character in <Uncapped>, unless it is turned off in the Me tab. Outside <Uncapped> the addon is closed.
 -- /uncapped = open the window. The new window is in Window.lua, recipes and the BiS list are in Book.lua. /uncapped old = the window from 0.15
 
-local ADDON, VERSION, PREFIX, GUILD = "UncappedAddon", "0.39.0", "UNCAPPED3", "Uncapped"
+local ADDON, VERSION, PREFIX, GUILD = "UncappedAddon", "0.39.1", "UNCAPPED3", "Uncapped"
 local db, whoami
 local _, T = ...; T = T or {}   -- shared with Book.lua and Window.lua: practice runs, rolls, kill counters, weekly quest. T.on() = we are in a practice run right now
 local say = function(t) print("|cffd7b8ff[Uncapped Addon]|r " .. t) end
@@ -1425,11 +1425,11 @@ local function meterRows(out, r, by, key, len, fold)
   local t, sum, was = {}, 0, {}; for _, p in ipairs(people(r)) do was[p.n] = p.c or true end; for n, x in pairs(by) do local v = x[key] or 0; if v > 0 and (was[n] or n == whoami) then t[#t + 1] = {n, v}; sum = sum + v end end; if #t == 0 then return 0 end
   table.sort(t, function(a, c) if a[2] ~= c[2] then return a[2] > c[2] end; return a[1] < c[1] end); len = math.max(1, len or 1); local few = not folds[fold] and #t > 11
   for i, x in ipairs(t) do if not few or i <= 10 or x[1] == whoami then local c = classOf(x[1], r) or was[x[1]]; local rgb = type(c) == "string" and RAID_CLASS_COLORS and RAID_CLASS_COLORS[c]; local share = x[2] / sum * 100
-    out[#out + 1] = {" " .. GRAY .. i .. "|r  " .. classIcon(type(c) == "string" and c or nil) .. " " .. named(x[1], r), right = GRAY .. (share < 1 and "<1" or ("%.0f"):format(share)) .. "%     |r" .. WHITE .. num(x[2] / len) .. "|r" .. GRAY .. "/s     |r" .. WHITE .. num(x[2]) .. "|r", who = x[1], bar = {x[2] / t[1][2], rgb and rgb.r or .5, rgb and rgb.g or .5, rgb and rgb.b or .5, me = x[1] == whoami}} end end
+    out[#out + 1] = {" " .. GRAY .. i .. "|r  " .. classIcon(type(c) == "string" and c or nil) .. " " .. named(x[1], r), right = GRAY .. (share < 1 and "<1" or ("%.0f"):format(share)) .. "%     |r" .. WHITE .. num(x[2] / len) .. "|r" .. GRAY .. "/s     |r" .. WHITE .. num(x[2]) .. "|r", rank = GRAY .. i .. "|r", nm = classIcon(type(c) == "string" and c or nil) .. " " .. named(x[1], r), tri = {GRAY .. (share < 1 and "<1" or ("%.0f"):format(share)) .. "%|r", WHITE .. num(x[2] / len) .. "|r" .. GRAY .. "/s|r", WHITE .. num(x[2]) .. "|r"}, who = x[1], bar = {x[2] / t[1][2], rgb and rgb.r or .5, rgb and rgb.g or .5, rgb and rgb.b or .5, me = x[1] == whoami}} end end
   if #t > 11 then out[#out + 1] = {ACCENT .. "   " .. (few and "Show all " .. #t or "Show 10") .. "|r", click = function() folds[fold] = few or nil; T.draw() end} end; return sum
 end
 local function meterPart(out, r, b, k, key, label, unit)
-  local at = #out + 1; out[at] = {ACCENT .. label .. "|r"}; local sum = meterRows(out, r, b.dm, key, b.len, "all" .. k .. key); if sum == 0 then table.remove(out, at) else out[at].right = GRAY .. num(sum / math.max(1, b.len or 1)) .. " " .. unit .. "     |r" .. WHITE .. num(sum) .. "|r" end
+  local at = #out + 1; out[at] = {ACCENT .. label .. "|r"}; local sum = meterRows(out, r, b.dm, key, b.len, "all" .. k .. key); if sum == 0 then table.remove(out, at) else out[at].right = GRAY .. num(sum / math.max(1, b.len or 1)) .. " " .. unit .. "     |r" .. WHITE .. num(sum) .. "|r"; out[at].tri = {"", GRAY .. num(sum / math.max(1, b.len or 1)) .. " " .. unit .. "|r", WHITE .. num(sum) .. "|r"} end
 end
 local function detail(r)
   if T.addNums then T.addNums(r) end; local out, used, votes = {}, {}, {}; for _, v in ipairs(r.open or {}) do votes[v.i] = votes[v.i] or {}; local d = votes[v.i]; if d[#d] and d[#d].tie then d[#d] = v else d[#d + 1] = v end end
