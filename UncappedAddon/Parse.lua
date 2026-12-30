@@ -27,7 +27,7 @@ local function keep(text, by)
 end
 local loaded
 function T.parseNights()
-  local db = C.db(); db.parse = db.parse or {}; if not loaded then loaded = true; for one in ((T.shippedParse or "") .. "@@@"):gmatch("(.-)@@@") do if one ~= "" then keep(one, "this version") end end end
+  local db = C.db(); db.parse = db.parse or {}; if not loaded then loaded = true; for one in ((T.shippedParse or "") .. "@@@"):gmatch("(.-)@@@") do if one ~= "" then keep(one, "this version") end end; if T.jeevesParse then for one in (T.jeevesParse() .. "@@@"):gmatch("(.-)@@@") do if one ~= "" then keep(one, "Jeeves") end end end end
   local o = {}; for _, x in ipairs(db.parse) do o[#o + 1] = read(x.text) end; return o
 end
 local function mayShare(n) if n == C.me() and C.isOfficer(n) then return true end; local x = T.roster()[n]; return x and (x.rank or 99) <= 3 end

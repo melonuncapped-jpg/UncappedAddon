@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.47.5 (test version), Dec 29, 2026
+- Under the hood: room for a tiny second addon that can bring the newest BiS list and parses along, so nobody has to paste them. It isn't out yet and nothing changes for you.
+
 ## 0.47.4 (test version), Dec 29, 2026
 - Notes: while the note box is open, shift-click an item anywhere (chat, bags or the addon's window) and its name goes into the note.
 - The note box can be moved, and it stays where you put it. Notes about people can be longer.
