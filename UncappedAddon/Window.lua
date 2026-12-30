@@ -97,7 +97,7 @@ if hooksecurefunc then
   for i = 1, 20 do local f = _G["ChatFrame" .. i]; if type(f) == "table" and f.HookScript then pcall(f.HookScript, f, "OnHyperlinkClick", function(_, link, shown, b) took(link, shown, b) end) end end
 end
 -- parts of the Overview somebody doesn't want: shift-click the title, or Settings. The weekly box also stops counting and sharing
-local BITS = {{"check", "My raid check"}, {"parse", "Your parses"}, {"watch", "Watchlist"}, {"cds", "Cooldowns"}, {"week", "This week"}, {"box", "Weekly box"}, {"loot", "My raid loot"}, {"ready", "Are you ready?"}}
+local BITS = {{"check", "My raid check"}, {"parse", "Your parses"}, {"watch", "Watchlist"}, {"cds", "Cooldowns"}, {"week", "This week"}, {"box", "Weekly box"}, {"used", "What I use up"}, {"loot", "My raid loot"}, {"ready", "Are you ready?"}}
 local function hidden(k) local h = C.db().hide; return h and h[k] or false end
 function T.hideBit(k) local db = C.db(); db.hide = db.hide or {}; db.hide[k] = not db.hide[k] or nil; local name = k; for _, x in ipairs(BITS) do if x[1] == k then name = x[2] end end
   C.say(db.hide[k] and "Hidden: " .. name .. "." .. (k == "box" and " Your boxes aren't written down or shared any more, and you don't see the others'." or k == "loot" and " Raid loot is still tracked for everyone, it's part of the loot rules." or "") .. " Settings brings it back." or name .. " is back."); if k == "box" then C.changed(); C_Timer.After(130, C.changed) end; U.draw() end
@@ -865,6 +865,7 @@ local function settings()
 s("Big window", "Shows more at once. Drag the corner at the bottom right to zoom", C.db().map.big and "on" or "off", function() U.big(not C.db().map.big) end)
   s("BiS on item tooltips", "Point at an item to see who it is BiS for", db.map.notip and "off" or "on", function() db.map.notip = not db.map.notip or nil end)
   s("My missing buffs", "at a ready check in a raid. Only you see it", db.map.nobuff and "off" or "on", function() db.map.nobuff = not db.map.nobuff or nil end)
+  s("Repair line", "says if you or the guild bank paid. Only you see it", db.map.norepair and "off" or "on", function() db.map.norepair = not db.map.norepair or nil end)
   s("Raid alerts", "1 hour and 15 minutes before a raid you signed up for", db.map.noalert and "off" or "on", function() db.map.noalert = not db.map.noalert or nil end)
   s("Who a drop is BiS for", "A pop-up in your own raid when a boss is looted", db.nodrops and "off" or "on", function() db.nodrops = not db.nodrops or nil end)
   s("Boss kills", "One chat line when another guild raid kills a boss", db.nokills and "off" or "on", function() db.nokills = not db.nokills or nil end)
@@ -1045,6 +1046,21 @@ function P.metAll()
   local parts = {{t = "hero", title = "People you ran with", sub = #l .. (#l == 1 and " person" or " people") .. " from your dungeons. Only on your PC, never shared."}}
   if #marked > 0 then parts[#parts + 1] = P.metRows(marked, 5000, "Marked by you") end; if #rest > 0 then parts[#parts + 1] = P.metRows(rest, 5000, "Everyone else") end; if #l == 0 then parts[2] = {t = "note", note = "Nobody yet. Everyone in your next dungeon shows up here."} end; return parts
 end
+-- potions, flasks, food and what they cost
+function T.usedRow()
+  local l, n, c = T.usedList(); local n1, c1 = T.usedIn(1); local n7, c7 = T.usedIn(7); local go = function() U.open(T.usedPage) end
+  local function row(name, k, gold) return {name = name, sub = k .. (k == 1 and " used" or " used"), r = WHITE .. T.gold(gold) .. "|r", click = go, cells = {WHITE .. name .. "|r", k .. " used", WHITE .. T.gold(gold) .. "|r"}} end
+  local rows = n == 0 and {{name = "Nothing yet", sub = "Counts from now on: potions, flasks, food, oils", plain = true, cells = {GRAY .. "nothing yet, counts from now on|r"}}} or {row("Tonight", n1, c1), row("Last 7 days", n7, c7), row("All together", n, c)}
+  if l[1] then local x = l[1]; local name = item(x.id, T.name(x.id) or "item " .. x.id); rows[#rows + 1] = {icon = T.itemIcon(x.id), name = name, sub = "your biggest one, " .. x.n .. "x", r = WHITE .. T.gold(x.c) .. "|r", click = go, cells = {name, x.n .. "x, your biggest one", WHITE .. T.gold(x.c) .. "|r"}} end
+  return {t = "list", title = "What I use up", right = "only on your PC", rows = rows}
+end
+function T.usedPage()
+  local l, n, c, no = T.usedList(); local rows = {}
+  for i, x in ipairs(l) do local name = item(x.id, T.name(x.id) or "item " .. x.id); local r = x.c > 0 and WHITE .. T.gold(x.c) .. "|r" or GRAY .. "no price|r"; rows[i] = {icon = T.itemIcon(x.id), name = name, sub = "used " .. x.n .. (x.n == 1 and " time" or " times") .. ", last " .. date2(x.t), r = r, link = "item:" .. x.id, cells = {name, x.n .. "x", GRAY .. date2(x.t) .. "|r", r}} end
+  if #rows == 0 then return {{t = "hero", title = "What I use up", sub = "Nothing yet. It counts from now on."}} end; local n1, c1 = T.usedIn(1); local n7, c7 = T.usedIn(7)
+  return {{t = "hero", title = "What I use up", sub = "Since " .. date2(T.uses().start) .. ". Only on your PC, never shared."}, {t = "nums", nums = {{T.gold(c1), "tonight"}, {T.gold(c7), "last 7 days"}, {T.gold(c), "all together"}, {tostring(n), "things used"}}}, {t = "list", title = "Most expensive first", right = "auction price when you used it", cols = {{"What", w = 330}, {"How often", w = 120}, {"Last", w = 150}, {"", w = 158, right = true}}, rows = rows},
+    {t = "note", h = 44, note = GRAY .. "Prices come from your last Auctionator scan, or a guildie's. What you made or got for free counts at that price too." .. (no > 0 and " " .. no .. " had no price that day, so the real total is a bit higher." or "") .. "|r"}}
+end
 -- the two lists that are only yours
 function P.yours()
   local _, full = T.specOf(C.me()); local rows, n = {}, #T.metList(); if full and T.bis() then local got, all = T.haveOf(full); rows[1] = {name = "Your BiS list", sub = full, r = WHITE .. got .. " of " .. all .. "|r", click = function() U.open(function() return P.bis(full) end) end, cells = {WHITE .. "Your BiS list|r", GRAY .. full .. "|r", GOLD .. got .. " of " .. all .. "|r"}} end
@@ -1092,6 +1108,7 @@ local ABOUT = {
     {"Your dungeons", "bosses, loot, rolls, damage and healing, and who was in the group. Only practice runs are shared"},
     {"People you ran with", "their names, your marks (cool, avoid, ninja looter), and your notes"},
     {"Raid details", "every /roll (only the winning one is shared with the drop), and who looted which green or blue"},
+    {"What you use up", "your potions, flasks, food and oils: how often, and what they cost at the auction house"},
     {"The rest", "your watchlist, your crafting cooldowns, and which items from the BiS list are in your bags or bank"}},
   {"Good to know",
     {"Your bags", "it looks for four things: items from the BiS list, loot from our raids, potions you used on a boss, and what came out of the weekly box. Nothing else in there is saved or sent"},
@@ -1208,7 +1225,7 @@ function P.me()
   local function bit(k, p) if not p or hidden(k) then return end; p.hide = k; p.tip = {WHITE .. (p.title or "") .. "|r", GRAY .. "Shift-click to hide this. Settings brings it back.|r"}; return p end
   local function two(a, b) if a and b then tops[#tops + 1] = {t = "cols", {a}, {b}} else tops[#tops + 1] = a or b end end
   tops[1] = bit("check", T.myCheck()); tops[#tops + 1] = bit("parse", parseRow()); tops[#tops + 1] = bit("watch", P.watch(6)); two(bit("cds", {t = "list", title = "Cooldowns", rows = cd}), bit("week", {t = "list", title = "This week", right = T.reset() and "resets in " .. T.wait(T.reset() - C.now()) or nil, rows = week}))
-  tops[#tops + 1] = bit("box", boxList()); tops[#tops + 1] = bit("loot", myLoot(4)); two(bit("ready", {t = "list", title = "Are you ready?", rows = readyRows()}), P.yours()); return {{t = "hero", title = me or "?", sub = (full and full .. ". " or "") .. "Your runs and cooldowns stay on your PC."}, {t = "nums", nums = nums}, unpack(tops)}
+  tops[#tops + 1] = bit("used", T.usedRow()); tops[#tops + 1] = bit("box", boxList()); tops[#tops + 1] = bit("loot", myLoot(4)); two(bit("ready", {t = "list", title = "Are you ready?", rows = readyRows()}), P.yours()); return {{t = "hero", title = me or "?", sub = (full and full .. ". " or "") .. "Your runs and cooldowns stay on your PC."}, {t = "nums", nums = nums}, unpack(tops)}
 end
 
 -- completely pointless

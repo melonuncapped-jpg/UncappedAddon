@@ -94,3 +94,58 @@ function T.bankRaids()
     o[#o + 1] = {raid = r.raid, start = r.start, n = n, items = z.items, mats = z.mats, guess = z.guess, put = put, gold = gold} end end
   table.sort(o, function(a, b) if a.start ~= b.start then return a.start > b.start end; return a.n < b.n end); return o
 end
+---------------------------------------------------------------- who paid the repair: you or the guild bank. One line in your own chat, never saved or sent
+-- The repair button itself says which of the two it is. A line only comes when the bill is really gone a moment later
+local bill, asked = 0, nil
+local function cost() local ok, c, can = pcall(GetRepairAllCost); if not ok or isSecret(c) or type(c) ~= "number" then return nil end; return c end
+local function coins(c) local g, s, k, o = math.floor(c / 10000), math.floor(c / 100) % 100, c % 100, {}; if g > 0 then o[#o + 1] = g .. "g" end; if s > 0 then o[#o + 1] = s .. "s" end; if k > 0 then o[#o + 1] = k .. "c" end; return table.concat(o, " ") end
+function T.repaired(guild)
+  local c = cost(); if not c or c == 0 then c = bill end; if c == 0 then return end
+  local mine = {guild = guild and true or false, c = asked and math.max(asked.c, c) or c}; asked = mine
+  C_Timer.After(1.2, function()
+    if asked ~= mine then return end; asked = nil; local left = cost(); if left and left > 0 then bill = left; return end; bill = 0   -- not paid, for example no guild bank money for your rank
+    if not C.db() or C.db().map.norepair then return end
+    C.say("repaired for " .. C.WHITE .. coins(mine.c) .. "|r, paid by " .. (mine.guild and "|cff7ee787the GUILD BANK|r" or C.WARN .. "YOU|r") .. ".")
+  end)
+end
+if hooksecurefunc and RepairAllItems and GetRepairAllCost then
+  pcall(hooksecurefunc, "RepairAllItems", function(guild) pcall(T.repaired, guild) end)
+  local f = CreateFrame("Frame"); pcall(f.RegisterEvent, f, "MERCHANT_SHOW"); f:SetScript("OnEvent", function() bill = cost() or 0 end)
+end
+---------------------------------------------------------------- what you use up: potions, flasks, food, oils, bandages. Only on this PC, never sent
+-- Something you can use is gone from your bags right after you cast or drank, and no shop, mail, trade, bank or profession window is open: that counts as used.
+-- The price is the newest one from the auction house at that moment. db.uses[character] = {start, all = {[item] = {n, copper, without a price, last}}, days = {[day] = {n, copper}}}
+local shops, had, cast, soon, late = {}, nil, nil, false, false
+local function day(t) return date("%Y-%m-%d", t - 6 * 3600) end          -- a raid night ends at 6 in the morning
+local function usable(id) local ok, _, _, _, _, _, class, sub = pcall(C_Item.GetItemInfoInstant, id); return ok and not isSecret(class) and (class == 0 or class == 7 and sub == 2) end
+local function pack()
+  local o = {}; for bag = 0, 4 do for slot = 1, C_Container.GetContainerNumSlots(bag) or 0 do local x = C_Container.GetContainerItemInfo(bag, slot)
+    if isSecret(x) then return nil end; if x then if isSecret(x.itemID) or isSecret(x.stackCount) then return nil end; if x.itemID and usable(x.itemID) then o[x.itemID] = (o[x.itemID] or 0) + (x.stackCount or 1) end end end end; return o
+end
+function T.uses() local db, me = C.db(), C.me(); if not db or not me then return nil end; db.uses = db.uses or {}; local u = db.uses[me] or {start = now(), all = {}, days = {}}; db.uses[me] = u; return u end
+local function used(id, n)
+  local u = T.uses(); if not u then return end; local p = T.newest(id); local x, d = u.all[id] or {n = 0, c = 0, u = 0}, day(now()); u.all[id] = x; local z = u.days[d] or {n = 0, c = 0}; u.days[d] = z
+  x.n, x.t, z.n = x.n + n, now(), z.n + n; if p then x.c = x.c + p * n; z.c = z.c + p * n else x.u = x.u + n end
+  for k in pairs(u.days) do if k < day(now() - 40 * 86400) then u.days[k] = nil end end
+end
+local function compare()
+  soon = false; local is = pack(); if not is then late = true; return end   -- the game hides the bags in some fights. Then it is compared after the fight
+  if had and cast and (late or GetTime() - cast < 2.5) and not next(shops) then for id, n in pairs(had) do local gone = n - (is[id] or 0); if gone > 0 and gone <= 20 then used(id, gone) end end end
+  had, cast, late = is, nil, false
+end
+-- copper of the last days, 1 = tonight
+function T.usedIn(days) local u, n, c = T.uses(), 0, 0; local from = day(now() - (days - 1) * 86400); for k, z in pairs(u and u.days or {}) do if k >= from then n, c = n + z.n, c + z.c end end; return n, c end
+function T.usedList() local u, l, n, c, no = T.uses(), {}, 0, 0, 0; for id, x in pairs(u and u.all or {}) do l[#l + 1] = {id = id, n = x.n, c = x.c, u = x.u, t = x.t}; n, c, no = n + x.n, c + x.c, no + x.u end; table.sort(l, function(a, b) if a.c ~= b.c then return a.c > b.c end; if a.n ~= b.n then return a.n > b.n end; return a.id < b.id end); return l, n, c, no end
+local e = CreateFrame("Frame"); pcall(e.RegisterUnitEvent, e, "UNIT_SPELLCAST_SUCCEEDED", "player")
+local OPEN = {MERCHANT_SHOW = "m", MAIL_SHOW = "p", TRADE_SHOW = "t", BANKFRAME_OPENED = "b", AUCTION_HOUSE_SHOW = "a", TRADE_SKILL_SHOW = "s", PLAYER_INTERACTION_MANAGER_FRAME_SHOW = "i"}
+local SHUT = {MERCHANT_CLOSED = "m", MAIL_CLOSED = "p", TRADE_CLOSED = "t", BANKFRAME_CLOSED = "b", AUCTION_HOUSE_CLOSED = "a", TRADE_SKILL_CLOSE = "s", PLAYER_INTERACTION_MANAGER_FRAME_HIDE = "i"}
+for k in pairs(OPEN) do pcall(e.RegisterEvent, e, k) end; for k in pairs(SHUT) do pcall(e.RegisterEvent, e, k) end; for _, k in ipairs({"BAG_UPDATE_DELAYED", "PLAYER_REGEN_DISABLED", "PLAYER_REGEN_ENABLED", "PLAYER_ENTERING_WORLD"}) do pcall(e.RegisterEvent, e, k) end
+local function later(s) if soon then return end; soon = true; C_Timer.After(s, function() local ok, err = pcall(compare); if not ok then soon = false; C.save("What I use up", "error", C.clean(err)) end end) end
+e:SetScript("OnEvent", function(_, event)
+  if OPEN[event] then if not next(shops) then pcall(compare) end; shops[OPEN[event]] = true
+  elseif SHUT[event] then local k = SHUT[event]; C_Timer.After(1, function() if next(shops) then had = nil; shops[k] = nil; later(0.1) end end)
+  elseif event == "UNIT_SPELLCAST_SUCCEEDED" then cast = GetTime()
+  elseif event == "PLAYER_REGEN_DISABLED" then shops = {}
+  elseif event == "PLAYER_ENTERING_WORLD" then had, shops = nil, {}; later(4)
+  else later(0.4) end
+end)
