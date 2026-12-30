@@ -148,7 +148,7 @@ local function readBis(text)
   local f = {}; for x in (body .. "~"):gmatch("([^~]*)~") do f[#f + 1] = x end; if #f ~= 6 then return nil end
   local b = {made = tonumber(f[2]) or 0, text = text, specs = {}, items = {}, who = {}}; for x in f[3]:gmatch("[^,]+") do b.specs[#b.specs + 1] = x end
   local places = {}; for x in (f[4] .. ";"):gmatch("([^;]*);") do local raid, boss = x:match("^(.-)%^(.*)$"); places[#places + 1] = {raid or x, boss or ""} end
-  for n, k in f[5]:gmatch("([^:,]+):(%d+)") do b.who[n] = b.specs[k + 1] end; b.link = {}; for n in f[5]:gmatch("([^:,]+):%d+%*") do b.link[n] = true end      -- * = connected to Discord on uncapped.win
+  for n, k in f[5]:gmatch("([^:,]+):(%d+)") do b.who[n] = b.specs[k + 1] end; b.link = {}; for n in f[5]:gmatch("([^:,]+):%d+%*") do b.link[n] = true end; b.off = {}; for n, k in f[5]:gmatch("([^:,]+):%d+%*?/(%d+)") do b.off[n] = b.specs[k + 1] end      -- /number = off-spec, * = connected to Discord on uncapped.win
   for id, p, list, side, why in f[6]:gmatch("(%w+):(%d+):(%w*)%+?(%w*)!?(%w*)") do local x, i = {place = places[p + 1] or {"", ""}, s = {}, y = {}}, 0; for k, t in (list .. side):gmatch("(%d+)(%a)") do local s = b.specs[k + 1] or "?"; x.s[s] = t; local y = why:sub(i * 2 + 1, i * 2 + 2); i = i + 1; if #y == 2 then x.y[s] = y end end; b.items[tonumber(id, 36)] = x end
   if next(b.items) then b.items[18422] = b.items[18422] or {place = {"Onyxia's Lair", "Onyxia"}, s = {}} end      -- the head itself is on nobody's list, what you get for it is
   return b
@@ -245,18 +245,13 @@ function T.learners(id)
   for _, n in ipairs(all) do if not has[n] then for _, j in ipairs(T.jobsOf(n)) do if j[1] == job then o[#o + 1] = n end end end end; table.sort(o); return o
 end
 -- who in my group is in line for a drop, by our loot rules: the highest spot that is there (BiS, Strong, Side grade), only people who don't have it. During a guild raid the ones with the fewest open wins tonight go first
-function T.inLine(id)
-  local w = T.wanted(id); if not w then return end; local live; for _, g in ipairs(T.guildRuns and T.guildRuns() or {}) do if g.live then live = g; break end end; local by = {}; if live then by = select(2, T.wins(live)) end
-  for _, k in ipairs({"b", "s", "g"}) do local l = {}
-    for _, n in ipairs(w[k]) do local got = false; if live then for _, x in ipairs(T.wonBy(n)) do if x.x.id == id and not x.x.de then got = true end end end; if not got then l[#l + 1] = n end end
-    if #l > 0 then local least; for _, n in ipairs(l) do local o = by[n] and by[n].open or 0; least = math.min(least or o, o) end; local go, wait = {}, {}; for _, n in ipairs(l) do local o = by[n] and by[n].open or 0; table.insert(o == least and go or wait, n) end; return go, wait, k, live ~= nil, w end end
-  return {}, {}, nil, live ~= nil, w
-end
+function T.inLine(id) return T.lineup(id), T.wanted(id) end
 function T.lineFor(id)
-  local go, wait, k, live, w = T.inLine(id); if not go then return end; local off = T.askOff(id, w)
-  if not k then if #off > 0 then return GOLD .. "Off-spec next, ask: |r" .. T.few(off, 8) .. GRAY .. "\n" .. (#w.w + #w.b + #w.s > 0 and "Every main spec here has it" or "It's on no main spec's list here") .. "|r" end; return GRAY .. (#w.w + #w.b + #w.s + #w.g > 0 and "Everybody here who wants it has it" or "It's on nobody's list here, main spec or off-spec") .. "|r" end
-  local t = GOLD .. "First in line here (" .. TIER[k] .. "): |r" .. T.few(go, 8); if #wait > 0 then t = t .. GRAY .. "\nAfter them, won something tonight: |r" .. T.few(wait, 6) end
-  if k == "g" and #off > 0 then t = GOLD .. "Off-spec first, ask: |r" .. T.few(off, 8) .. "\n" .. GRAY .. "All pass? Then |r" .. t end; return t
+  local s, w = T.inLine(id); if not w then return end; local ask = {}; for _, n in ipairs(T.askOff(id, w)) do if not T.offOf(n) and not T.isTrial(n) then ask[#ask + 1] = n end end      -- no off-spec on the roster: ask
+  local a, b = s[1], s[2]; local maybe = #ask > 0 and "\n" .. GRAY .. "No off-spec on the roster, ask: |r" .. T.few(ask, 8) or ""
+  if not a then if #ask > 0 then return GOLD .. "Off-spec next, ask: |r" .. T.few(ask, 8) .. GRAY .. "\nThey have no off-spec on the roster|r" end; return GRAY .. (#w.w + #w.b + #w.s + #w.g > 0 and "Everybody here who wants it has it" or "It's on nobody's list here, main spec or off-spec") .. "|r" end
+  local t = GOLD .. "First in line here (" .. a.name .. "): |r" .. T.few(a.go, 8); if #a.wait > 0 then t = t .. GRAY .. "\nAfter them, won something tonight: |r" .. T.few(a.wait, 6) end
+  if a.k > 6 then return t .. maybe end; if b then t = t .. GRAY .. "\nAll pass? Then " .. b.name .. ": |r" .. T.few(b.go, 6) end; return t
 end
 -- the people standing in my group who want it, for the loot master. Asked again after 3 seconds
 function T.hereLine(id)

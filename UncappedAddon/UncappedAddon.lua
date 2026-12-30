@@ -1,4 +1,4 @@
--- Uncapped Addon 0.55.0 (test version)
+-- Uncapped Addon 0.56.0 (test version)
 -- The guild addon of <Uncapped>. Works by itself, there is nothing to press.
 -- * In a raid it writes down bosses, pulls, who was there, drops, and who the loot was handed to. Dungeons are saved the same way, but only on this PC: they are never shared or sent.
 -- * Damage, healing and deaths per boss come from the game's own meter. Guild raids are shared with the guild (Nums.lua), dungeons stay on this PC.
@@ -11,7 +11,7 @@
 -- Always on for every character in <Uncapped>, unless it is turned off in the Me tab. Outside <Uncapped> the addon is closed.
 -- /uncapped = open the window. The new window is in Window.lua, recipes and the BiS list are in Book.lua. /uncapped old = the window from 0.15
 
-local ADDON, VERSION, PREFIX, GUILD = "UncappedAddon", "0.55.0", "UNCAPPED3", "Uncapped"
+local ADDON, VERSION, PREFIX, GUILD = "UncappedAddon", "0.56.0", "UNCAPPED3", "Uncapped"
 local db, whoami
 local _, T = ...; T = T or {}   -- shared with Book.lua and Window.lua: practice runs, rolls, kill counters, weekly quest. T.on() = we are in a practice run right now
 local say = function(t) print("|cffd7b8ff[Uncapped Addon]|r " .. t) end
@@ -698,8 +698,8 @@ local function checksum(t) local x = 7; for i = 1, #t do x = (x * 31 + t:byte(i)
 local function readList(text)
   text = text:gsub("[\r\n`]", ""):match("UNC1~.*%d") ; if not text then return nil, "That is not a list from uncapped.win." end
   local body, sum = text:match("^(.*)~(%d+)$"); if not body or checksum(body) ~= tonumber(sum) then return nil, "Part of the list is missing. Copy it again." end
-  local f = {}; for x in (body .. "~"):gmatch("([^~]*)~") do f[#f + 1] = x end; if #f ~= 9 then return nil, "This list is from another version." end
-  local l, names = {id = f[2], raid = f[3], title = f[4], pull = tonumber(f[5]) or 0, made = tonumber(f[6]) or 0, sum = sum, text = text, sr = {}, bis = {}}, {}
+  local f = {}; for x in (body .. "~"):gmatch("([^~]*)~") do f[#f + 1] = x end; if #f ~= 9 and #f ~= 10 then return nil, "This list is from another version." end
+  local l, names = {id = f[2], raid = f[3], title = f[4], pull = tonumber(f[5]) or 0, made = tonumber(f[6]) or 0, sum = sum, text = text, sr = {}, bis = {}, open = f[10] == "open" or nil}, {}      -- 10th part: open, or test = real raids, only for officers
   for n in f[7]:gmatch("[^,]+") do names[#names + 1] = n end
   for who, items in f[8]:gmatch("(%d+):([%d%.]+)") do local n = names[who + 1]; for i in items:gmatch("%d+") do i = tonumber(i); l.sr[i] = l.sr[i] or {}; table.insert(l.sr[i], n) end end
   if l.id:sub(1, 1) == "t" then            -- practice list: item:who.points instead of BiS. Item 0 = what a lost roll is worth
@@ -711,7 +711,7 @@ local function readList(text)
   return l
 end
 local same, asked, warned = {}, {}, {}                   -- same[raid id][name] = which list that person has
-local function announce(l) if l then send("GUILD", "S;" .. l.id .. ";" .. l.made .. ";" .. l.sum) end end
+local function announce(l) if not l then return end; local test = T.srIsTest(l); if test and not isOfficer(whoami) then return end; send(test and "OFFICER" or "GUILD", "S;" .. l.id .. ";" .. l.made .. ";" .. l.sum .. (test and ";t" or "")) end
 T.announce = announce
 -- everybody in the guild gets the list, the chat line is only for people on it or in the group
 function T.concerns(l)
@@ -720,6 +720,7 @@ function T.concerns(l)
   for _, u in ipairs(T.others()) do local n = short(UnitName(u)); if n and on[n] then return true end end; return false
 end
 local function keepList(l, by)
+  if T.srIsTest(l) and not isOfficer(whoami) then return false end
   local old = db.lists[l.id]; if old and old.made >= l.made then return false end
   l.by, l.got = by, now(); db.lists[l.id] = l; refresh()
   if old then                                     -- everybody sees what is different, so nothing changes quietly
@@ -727,14 +728,14 @@ local function keepList(l, by)
     local function walk(a, b, sign) for i, who in pairs(a) do for _, n in ipairs(who) do local found = false; for _, m in ipairs(b[i] or {}) do if m == n then found = true end end; if not found then diff[#diff + 1] = sign .. n .. " (" .. (C_Item.GetItemNameByID and C_Item.GetItemNameByID(i) or "item " .. i) .. ")" end end end end
     walk(l.sr, old.sr, "+"); walk(old.sr, l.sr, "-"); if #diff > 0 then say("changed soft reserves: " .. table.concat(diff, ", ", 1, math.min(#diff, 8)) .. (#diff > 8 and " and " .. #diff - 8 .. " more" or "")) end
   end
-  if by == whoami or T.concerns(l) then say("soft reserves for " .. l.raid .. (l.title ~= "" and " (" .. l.title .. ")" or "") .. " loaded by " .. by .. ", from " .. date("%a %H:%M", l.made) .. ". Check code " .. l.sum .. ".") end
+  if by == whoami or T.concerns(l) then say((T.srIsTest(l) and "TEST, only officers see it: " or "") .. "soft reserves for " .. l.raid .. (l.title ~= "" and " (" .. l.title .. ")" or "") .. " loaded by " .. by .. ", from " .. date("%a %H:%M", l.made) .. ". Check code " .. l.sum .. ".") end
   C_Timer.After(5, function() pcall(T.noteReserve) end); C_Timer.After(math.random(2, 20), function() announce(db.lists[l.id]) end); return true
 end
 local giving = false
 local function giveList(l)
   if giving or not l or not isOfficer(whoami) then return end; giving = true
   local parts, i = {}, 0; for k = 1, #l.text, 215 do parts[#parts + 1] = l.text:sub(k, k + 214) end
-  local function step() i = i + 1; local state = send("GUILD", ("L;%s;%d;%d;%d;%s"):format(l.id, l.made, i, #parts, parts[i])); if state == "busy" then i = i - 1; C_Timer.After(2.5, step); return end; if state ~= "ok" then giving = false; C_Timer.After(60, function() giveList(l) end); return end
+  local function step() i = i + 1; local state = send(T.srIsTest(l) and "OFFICER" or "GUILD", ("L;%s;%d;%d;%d;%s"):format(l.id, l.made, i, #parts, parts[i])); if state == "busy" then i = i - 1; C_Timer.After(2.5, step); return end; if state ~= "ok" then giving = false; C_Timer.After(60, function() giveList(l) end); return end
     if i < #parts then C_Timer.After(1.5, step) else giving = false end end
   step()
 end
@@ -742,7 +743,7 @@ local function pasteList(text)
   if not isOfficer(whoami) then return "Only officers can load a list." end
   local l, why = readList(text); if not l then return why end
   local old = db.lists[l.id]; if old and old.made >= l.made then return "You already have this one or a newer one." end
-  keepList(l, whoami); giveList(l); return "Loaded. Sending it to the guild."
+  keepList(l, whoami); giveList(l); return T.srIsTest(l) and "Soft reserve test loaded, only for officers. It changes nobody's place in line. See Command center, Loot." or "Loaded. Sending it to the guild."
 end
 T.pasteList = pasteList
 local function raidKey(n) n = (n or ""):lower(); return n:find("hyjal") and "h" or n:find("barrow") and "b" or n:find("onyxia") and "o" or n:find("blackrock spire") and "spire" or n:find("stratholme") and "strat" or n:gsub("%W", "") end
@@ -878,7 +879,7 @@ function T.list()
 end
 local function currentList()
   if T.list() then return T.list() end
-  local best, gap; for _, l in pairs(db.lists) do if not (rec and not dungeon) or raidKey(rec.raid) == raidKey(l.raid) then local g = math.abs(l.pull - now()); if not gap or g < gap then best, gap = l, g end end end
+  local best, gap; for _, l in pairs(db.lists) do if not T.srIsTest(l) and (not (rec and not dungeon) or raidKey(rec.raid) == raidKey(l.raid)) then local g = math.abs(l.pull - now()); if not gap or g < gap then best, gap = l, g end end end
   return best
 end
 ---------------------------------------------------------------- the roll window (practice runs only)
@@ -1242,12 +1243,12 @@ end
 local incoming = {}
 function onList(kind, who, rest)
   if kind == "S" then
-    local id, made, sum = rest:match("^(%w+);(%d+);(%d+)$"); made = tonumber(made); if not id then return end
+    local id, made, sum, test = rest:match("^(%w+);(%d+);(%d+)(;?t?)$"); made = tonumber(made); if not id or test == ";t" and not (isOfficer(whoami) and isOfficer(who)) then return end
     same[id] = same[id] or {}; same[id][who] = made .. ":" .. sum; refresh()
     local mine = db.lists[id]
     if mine and mine.made == made and mine.sum ~= sum and not warned[who .. id] then warned[who .. id] = true; say("|cffff4040WARNING:|r " .. who .. " has a soft reserve list that was changed. Theirs: " .. sum .. ", yours: " .. mine.sum .. ". Compare with uncapped.win.") end
     if (not mine or mine.made < made) and (asked[id] or -999) < GetTime() - 60 then
-      asked[id] = GetTime(); C_Timer.After(math.random(1, 8), function() local m, p = db.lists[id], incoming[id]; if (not m or m.made < made) and not (p and GetTime() - p.at < 10) then send("GUILD", "Q;" .. id .. ";" .. made) end end)
+      asked[id] = GetTime(); C_Timer.After(math.random(1, 8), function() local m, p = db.lists[id], incoming[id]; if (not m or m.made < made) and not (p and GetTime() - p.at < 10) then send(test == ";t" and "OFFICER" or "GUILD", "Q;" .. id .. ";" .. made) end end)
     elseif mine and mine.made > made then C_Timer.After(math.random(2, 15), function() announce(db.lists[id]) end) end
   elseif kind == "Q" then
     local id = rest:match("^(%w+);"); local l = db.lists[id or ""]

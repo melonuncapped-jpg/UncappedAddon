@@ -44,7 +44,7 @@ The guild addon of **Uncapped** (World of Warcraft: Forever).
 - **All guild raids in game:** officers copy the published raids from uncapped.win into the search box, the addon passes them on. Search them by item, boss, raid or raider.
 - **Search:** who can make an item or do an enchant, what it needs, if buying it is cheaper than crafting it, the BiS list, people, bosses and loot.
 - **Two looks:** Simple and Terminal. The logo switches.
-- **Copy a raid for the website:** open your raid under Past raids, press Copy for the website, and paste it on uncapped.win (Loot Log, Add a raid). It holds bosses, who was there and the loot, nothing else.
+- **Copy a raid for the website:** officers open Past raids, Copy to the website, and copy all the missing ones at once. For a single one open the raid, press Copy for the website, and paste it on uncapped.win (Loot Log, Add a raid). It holds bosses, who was there and the loot, nothing else.
 - **Minimap button:** click to open the window, drag to move it. Hide it in Settings.
 - **Raids:** saves bosses, pulls, who was in the raid, drops, and who each item was handed to (trades and disenchants).
   Your file also keeps /roll results, greens and blues, and the loot method. Those are not shared in game.
@@ -67,6 +67,7 @@ The guild addon of **Uncapped** (World of Warcraft: Forever).
 - **Repair line**: after a repair, one line in your own chat says what it cost and if you or the guild bank paid. It isn't saved or sent.
 - **Your own missing buffs**: at a ready check in a guild raid a pop-up shows only you what you miss and who to ask. It isn't saved or sent. Settings turns it off.
 - **Raid buffs** (Current raid, officers and the raid leader): who has Fortitude, Mark of the Wild, Intellect, Spirit and blessings on right now. Anybody in the raid can see that in the game too. It isn't saved.
+- **Soft reserve test**: when soft reserves are tried out for a real raid, only officers' copies get that list. They see what would have been different. It changes nobody's place in line.
 - **Flasks and food** (Next raid): who had a flask, elixirs and food on before each pull, in guild raids and practice runs. The addon looks between fights, because the game hides buffs in a fight. Officers see the raid, everyone else sees their own line. After a boss your copy also tells the raid which potions and runes you used and if your weapon had an oil or stone. It stays on the PCs in the raid, the website doesn't read it.
 - **Finished guild raids** (bosses, who was there, loot, trades) go to guild members who have this addon.
 - **Raiding right now:** while a guild raid is running, everyone else with the addon sees its progress: bosses down, wipes and the last pull. Sent after each pull, without names of who died or did what.

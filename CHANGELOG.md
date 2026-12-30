@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.56.0 (test version), Dec 30, 2026
+- Who's in line: the item page shows everybody in your group in the order of our loot rules, BiS, Strong, off-spec, Side grade, Trial
+- Off-specs come from the roster on uncapped.win. The line when you point at a drop knows them too
+- Past raids, for officers: "Copy to the website" shows which raids are missing on uncapped.win, with one button for all of them
+- For officers: soft reserves for a real raid can be loaded as a test. The Command center shows what would have been different. It changes nobody's place in line, and only officers get that list
+
 ## 0.55.0 (test version), Dec 30, 2026
 - Weekly box: the bonus items of everybody's box and what they were worth at the auction house. The price is locked in when the box is opened. The best box of the week is on top, and the scoreboard counts treasure and bonus together. Boxes from before get today's price, marked with ~.
 

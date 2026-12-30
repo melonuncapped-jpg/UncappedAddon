@@ -308,10 +308,19 @@ function U.ask(t) keep(); stack, off = {}, 0; q = t; box:SetText(t); U.draw() en
 -- a raid as text for uncapped.win (Loot Log, Add a raid). The same things the site reads from the file, nothing else: no damage, healing, deaths or potions
 local function lua(v) local t = type(v); if t == "table" then local o = {}; for k, x in pairs(v) do local e = lua(x); if e then o[#o + 1] = (type(k) == "number" and "[" .. k .. "]" or '["' .. tostring(k) .. '"]') .. "=" .. e end end; return "{" .. table.concat(o, ",") .. "}" elseif t == "number" or t == "boolean" then return tostring(v) elseif t == "string" then return '"' .. v:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|H(item:%d+)[^|]*|h(%[.-%])|h", "%1:%2"):gsub("|r", ""):gsub("|", ""):gsub("[\\\"]", "\\%1"):gsub("%c", " ") .. '"' end end
 local function some(x, keys) local o = {}; for k in keys:gmatch("%a+") do o[k] = x[k] end; return o end
-function T.siteText(r)
+function T.oneForSite(r)
   local m = some(r, "raid lockout size start"); m.bosses, m.loot, m.trail, m.lists = {}, {}, {}, r.lists; local function loot(l) local o = {}; for i, x in ipairs(l or {}) do o[i] = some(x, "i w r k h") end; return o end
   for i, b in ipairs(r.bosses or {}) do local x = some(b, "e name ok t len m"); x.here, x.loot = {}, loot(b.loot); for k, h in ipairs(b.here or {}) do x.here[k] = type(h) == "table" and some(h, "n c r") or h end; m.bosses[i] = x end
-  m.loot = loot(r.loot); for i, x in ipairs(r.trail or {}) do m.trail[i] = some(x, "i f w de t") end; return "UncappedAddonDB = " .. lua({raids = {m}})
+  m.loot = loot(r.loot); for i, x in ipairs(r.trail or {}) do m.trail[i] = some(x, "i f w de t") end; return m
+end
+function T.siteText(...) local o = {}; for i, r in ipairs({...}) do o[i] = T.oneForSite(r) end; return "UncappedAddonDB = " .. lua({raids = o}) end
+-- my own copies of guild raids that the website doesn't have, or has with fewer bosses down. The addon only knows the site as of the last text an officer pasted
+function T.notOnSite()
+  local o, db = {}, C.db(); if not C.isOfficer(C.me()) then return o end
+  for _, r in ipairs(db.raids or {}) do if r ~= C.rec() and not r.from and not r.practice and r.lockout and (r.guild or 0) >= 5 and #r.bosses > 0 and r.start > C.now() - 21 * 86400 then
+    local x = db.site and db.site[C.raidKey(r.raid) .. r.lockout]; local ok, y = pcall(C.unpackRaid, x); y = x and ok and y or nil
+    if not y or C.downOf(r) > C.downOf(y) then o[#o + 1] = {r = r, more = y and C.downOf(r) - C.downOf(y) or nil} end end end
+  table.sort(o, function(a, b) return a.r.start > b.r.start end); return o
 end
 local function mineRaid(r) if r.from then return false end; for _, x in ipairs(C.db().raids or {}) do if x == r then return true end end; return false end
 -- one run opens on the right
@@ -385,9 +394,7 @@ local function roomLoot(parts)
     rows[#rows + 1] = {name = who(p.n, p.c), sub = p.sr .. " of " .. p.srMax .. " on a reserve, " .. p.open .. " of 1 open win, " .. p.all .. (p.all == 1 and " item" or " items") .. " in all", r = st, wide = 180, click = openLoot(p.n), cells = {who(p.n, p.c), WHITE .. p.sr .. " of " .. p.srMax .. "|r", (p.full and WARN or WHITE) .. p.open .. " of 1|r", GRAY .. p.all .. "|r", st}} end end
   if #rows == 0 then rows[1] = {name = "Nobody won an item from their list yet", plain = true, cells = {GRAY .. "nobody won an item from their list yet|r"}} end
   parts[#parts + 1] = {t = "list", title = (g.live and "Win limits, live: " or "Win limits: ") .. g.raid .. ", " .. date("%b %d", g.start), right = "per raid: 2 SR (Onyxia 1) and 1 open win", cols = {{"Raider", w = 210}, {"On a reserve", w = 120}, {"Open win", w = 120}, {"Items", w = 90}, {"", w = 218, right = true}}, rows = rows}
-  local turn, seen, l = {}, {}, T.lootRows(g); for i = #l, 1, -1 do local x = l[i]; if not x.mat and not seen[x.id] and #turn < 8 then seen[x.id] = true; local go, wait, k, tier = T.turn(g, x.id); if #go > 0 then local a = (TIERS[tier] or "") .. GRAY .. ": |r" .. firsts(go, 5) .. (#wait == 0 and k > 0 and GOLD .. "  open again|r" or ""); local b = #wait > 0 and GRAY .. "waits: |r" .. firsts(wait, 4) or ""
-    turn[#turn + 1] = {icon = T.itemIcon(x.id), name = item(x.id, x.name), sub = a .. (b ~= "" and GRAY .. ", |r" .. b or ""), link = "item:" .. x.id, cells = {item(x.id, x.name), a, b}} end end end
-  if #turn > 0 then parts[#parts + 1] = {t = "note", h = 44, note = "Order: BiS, Strong, off-spec, Side grade, Trial, disenchant. BiS, Strong and Side grade all use up the 1 open win. On nobody's list = straight to disenchant. The addon doesn't know off-specs, so ask before a Side grade rolls."}; parts[#parts + 1] = {t = "list", title = "Round robin: who rolls if it drops again", right = "fewest open wins go first. All the same = open again", cols = {{"Item", w = 210}, {"Who rolls", w = 300}, {"", w = 248}}, rows = turn} end
+  T.lineParts(parts, g, item)
   local rr = {}; for i, x in ipairs(runs) do if i <= 12 then local s = T.tally(x); local nx, rest = s.mats[20725] or 0, {}; for id, n in pairs(s.mats) do if id ~= 20725 then rest[id] = n end end; local other, nb = matLine(rest), #s.boe
     rr[#rr + 1] = {name = x.raid, sub = date("%a, %b %d", x.start) .. ", " .. s.drops .. " drops, " .. s.de .. " disenchanted", r = WHITE .. nx .. " Nexus|r" .. GRAY .. ", " .. nb .. (nb == 1 and " BoE" or " BoEs") .. "|r", rsub = other, wide = 260, click = officerPage(function() return P.raidLoot(x.key) end), cells = {WHITE .. x.raid .. "|r", GRAY .. date("%b %d", x.start) .. "|r", WHITE .. s.drops .. "|r", WHITE .. s.de .. "|r", WHITE .. nx .. "|r", GRAY .. other .. "|r", WHITE .. nb .. "|r"}} end end
   parts[#parts + 1] = {t = "list", title = "Raid by raid", right = "click one for crystals, BoEs and greens", cols = {{"Raid", w = 170}, {"Date", w = 80}, {"Drops", w = 64, right = true}, {"DE", w = 50, right = true}, {"Nexus", w = 64, right = true}, {"Other mats", w = 250}, {"BoEs", w = 80, right = true}}, rows = rr}
@@ -574,6 +581,7 @@ function P.item(id)                          -- one item: which specs, and who t
     if #rows > 0 then parts[#parts + 1] = {t = "list", title = T.TIER[k] .. " for", cols = {{"Spec", w = 150}, {"Who", w = 210}, {"Why", w = 398}}, rows = rows} end end
   local _, mine = T.specOf(C.me()); local at = ({Cloak = "Back", ["One-hand"] = "Weapon", ["Main hand"] = "Weapon", ["Two-hand"] = "Weapon", Shield = "Off hand"})[T.slot(id)] or T.slot(id); local best = mine and T.enchFor(mine, at)
   if best then parts[#parts + 1] = {t = "list", title = "Your best enchant for it", rows = {{name = best, sub = mine .. ", by SixtySim", r = ACCENT .. "all slots|r", click = function() U.open(function() return T.enchPage(mine, true) end) end, cells = {WHITE .. best .. "|r", GRAY .. mine .. ", by SixtySim|r", ACCENT .. "all slots|r"}}}} end
+  T.itemLine(parts, id)
   if known then parts[#parts + 1] = {t = "note", h = 80, note = "How our list works: 3 of 5 sites = BiS, 2 = Strong, 1 = Side grade. Both sims pick the same item = BiS. Healers go by SixtySim, healing a group. One website alone never makes it BiS. The list is made before the raid and doesn't change during it, for anybody. Think it's wrong? Post it in Discord after the raid, with your link."} end
   if T.nobody(id) then table.insert(parts, 2, {t = "hero", title = WARN .. "NOBODY'S LIST|r", sub = "Not BiS, not Strong, not Side grade for any spec. By our loot rules it gets disenchanted."})
   elseif #parts == 1 then parts[2] = {t = "note", note = "Not on the list of any spec on uncapped.win."} end; return parts
@@ -949,7 +957,16 @@ function P.link()
 end
 -- the lists in the middle: a head, or a line with name, sub, r and click
 local function lines(l, list, why) for _, x in ipairs(list and list.rows or {}) do l[#l + 1] = {name = x.name, sub = strip(x.sub) .. (why and x.rsub and ", " .. strip(x.rsub) or ""), r = strip(x.r or ""), click = x.click, mine = x.mine} end end
-function M.raids() local l, al = {}, awayList(); if al then l[1] = {head = "Raiding right now"}; lines(l, al); l[#l + 1] = {head = "Past raids"} end; lines(l, runList(true, 5000), true); return l end
+function P.toSite()
+  local o, all = T.notOnSite(), {}; for i, x in ipairs(o) do all[i] = x.r end; if #o == 0 then return {{t = "hero", title = "The website has them all", sub = "Every guild raid this addon saved in the last 3 weeks is on uncapped.win"}} end
+  local how = "Press Ctrl+C. Then uncapped.win, Loot Log, Add a raid, and paste it there. Esc closes this."; local function go() T.link(T.siteText(unpack(all)), how) end
+  local rows = {}; for i, x in ipairs(o) do local r, n = x.r, 0; for _, b in ipairs(r.bosses) do n = n + #b.loot end; local why = x.more and x.more .. (x.more == 1 and " more boss" or " more bosses") .. " than there" or "not there yet"
+    rows[i] = {name = r.raid, sub = date("%a, %b %d", r.start) .. ", " .. C.downOf(r) .. " down, " .. n .. (n == 1 and " drop" or " drops"), r = GOLD .. why .. "|r", rsub = "copy only this one", wide = 200, click = function() T.link(T.siteText(r), how) end, cells = {WHITE .. r.raid .. "|r", GRAY .. date("%a, %b %d", r.start) .. "|r", WHITE .. C.downOf(r) .. " down, " .. n .. (n == 1 and " drop|r" or " drops|r"), GOLD .. why .. "|r", ACCENT .. "copy only this one|r"}} end
+  return {{t = "hero", title = #o == 1 and "1 raid for the website" or #o .. " raids for the website", sub = "The game can't send them by itself. Only officers see this", btn = {#o == 1 and "Copy it" or "Copy all " .. #o, go, 158}},
+    {t = "list", title = "What's missing there", right = "as far as the addon knows", cols = {{"Raid", w = 190}, {"Date", w = 120}, {"", w = 150}, {"", w = 140}, {"", w = 158, right = true}}, rows = rows},
+    {t = "note", h = 96, note = WHITE .. "1.|r " .. GRAY .. "Press the button, then Ctrl+C.|r\n" .. WHITE .. "2.|r " .. GRAY .. "On uncapped.win: Loot Log, Add a raid, paste it in the box.|r\n" .. WHITE .. "3.|r " .. GRAY .. "Use this raid, check who got what, Publish for everyone. Once for each raid.|r\n" .. WHITE .. "4.|r " .. GRAY .. "Copy for addon up there, paste it in the search box here. Then this list is empty.|r"}}
+end
+function M.raids() local l, al, up = {}, awayList(), #T.notOnSite(); if up > 0 then l[1] = {head = "For the website"}; l[2] = {name = "Copy to the website", sub = up == 1 and "1 raid isn't there yet" or up .. " raids aren't there yet", r = "", click = function() U.open(P.toSite, true) end}; if not al then l[3] = {head = "Past raids"} end end; if al then l[#l + 1] = {head = "Raiding right now"}; lines(l, al); l[#l + 1] = {head = "Past raids"} end; lines(l, runList(true, 5000), true); return l end
 function M.mine() local l = {}; lines(l, runList(false, 5000), true); return l end
 function M.met() local l = {}; for _, x in ipairs(T.metList()) do local n, m = x.n, x.m; l[#l + 1] = {name = C.classed(n, m.c), sub = m.note or (m.w or "") .. ", " .. date2(m.at), r = strip(T.metWord(m) or ""), click = function() U.open(function() return P.metOne(n) end) end} end; return l end
 function M.bosses() local l = {}; for _, raid in ipairs(T.RAIDS) do local j = T.journal(raid); if #j > 0 then local p = P.bosses(raid); local left, more = 0, 0; for _, o in ipairs(j) do local n, own, strong = T.countBis(o.ids); left, more = left + n - own, more + strong end
@@ -1140,6 +1157,7 @@ local ABOUT = {
     {"Performance", "who is often at the bottom in damage, healing or parses, who dies a lot, and who often has no flask. It needs several raids, one bad night never shows"},
     {"Attendance", "who came to our raids in the last 10 weeks, and which misses an officer excused"},
     {"Who plays what", "in a guild raid, officers' and the raid leader's copies look at the talents of people without the addon, like with Inspect. It stays on their PC until they log out. It's only there to notice a wrong spec on the roster"},
+    {"Soft reserve test", "when soft reserves are tried out for a real raid, only officers' copies get that list. They see what would have been different. It changes nobody's place in line"},
     {"Raid buffs", "who has Fortitude, Mark of the Wild, Intellect, Spirit and blessings on right now. Anybody in the raid can see that in the game too. It isn't saved"},
     {"Flasks and food", "who had them before each pull in guild raids. Everybody else only sees their own, with the pulls where something was missing"},
     {"Guild bank", "what was taken out"},

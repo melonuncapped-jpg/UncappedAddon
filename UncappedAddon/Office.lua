@@ -9,7 +9,7 @@ local _, T = ...
 local C = T.core
 local now, isSecret = C.now, C.isSecret
 -- Loot rules agreed Dec 29: every win without a reserve counts the same, BiS, Strong or Side grade (tier tokens too). One per raid, then the others in the same spot go first.
--- Spots: BiS, Strong, off-spec, Side grade (main spec only), Trial, disenchant. On nobody's list = straight to disenchant. The addon doesn't know off-specs, it only says so
+-- Spots: BiS, Strong, off-spec, Side grade (main spec only), Trial, disenchant. On nobody's list = straight to disenchant. The whole order is in Line.lua
 local OPEN = 1
 local function idOf(l) return tonumber(tostring(l.i):match("item:(%d+)")) end
 local function srMax(raid) return C.raidKey(raid) == "o" and 1 or 2 end
@@ -45,7 +45,7 @@ local function keep(who, id, kind, t, to, start)
 end
 -- the newest thing known about a drop after the raid
 function T.fateOf(who, id, start) local best; for _, x in pairs(store()[who] or {}) do if x.i == id and x.r == start and (not best or x.t > best.t) then best = x end end; return best end
-local function wears(n, id) local c = n == C.me() and C.unpackCard(C.myCard()) or C.db().mates[n]; for i in ((c and c.ge) or ""):gmatch("%d+:(%d+):?%d*") do if tonumber(i) == id then return true end end; return false end
+function T.wears(n, id) local c = n == C.me() and C.unpackCard(C.myCard()) or C.db().mates[n]; for i in ((c and c.ge) or ""):gmatch("%d+:(%d+):?%d*") do if tonumber(i) == id then return true end end; return false end
 -- everything one person won in our raids, newest first
 function T.wonBy(n)
   local o = {}; for _, g in ipairs(T.guildRuns()) do for _, x in ipairs(T.lootRows(g)) do if not x.mat and not x.fd and (x.now == n or x.de and x.won == n and x.now == n) then o[#o + 1] = {x = x, g = g, fate = T.fateOf(n, x.id, g.start)} end end end
@@ -55,7 +55,7 @@ end
 function T.stateOf(n, w)
   if w.x.de then return "disenchanted in the raid" end; local f = w.fate
   if f then local d = date("%b %d", f.t); if f.k == "v" then return "sold to a vendor, " .. d, "warn" elseif f.k == "d" then return "disenchanted, " .. d, "warn" else return "traded" .. (f.to and " to " .. f.to or "") .. ", " .. d end end
-  if w.x.sold then return "sold for the guild" end; if wears(n, w.x.id) then return "wears it", "good" end
+  if w.x.sold then return "sold for the guild" end; if T.wears(n, w.x.id) then return "wears it", "good" end
   if n == C.me() and T.have then local h = T.have(w.x.id); if h then return h == "worn" and "wears it" or "in your " .. h, "good" end end; return "won"
 end
 ---------------------------------------------------------------- marked for disenchant
@@ -78,10 +78,11 @@ function T.markDE(id, who, on)             -- on: true or 1 = for disenchant, 2 
   if not T.deSee() or not setMark(id, who, on, C.me()) then return end; local tries = 0
   local function go() tries = tries + 1; local to = T.runChannel() or C.member() == true and "GUILD" or nil; if to and C.send(to, "O;=I;" .. id .. ";" .. who .. ";" .. on) ~= "ok" and tries < 10 then C_Timer.After(5, go) end end; go()
 end
--- what I hold, isn't on my list, and nobody who was there still needs for their main spec
+-- what I hold, isn't on my list, and nobody who was there still needs, main spec or off-spec
+function T.names(r) local o = {}; for _, p in ipairs(C.people(r)) do o[#o + 1] = p.n end; return o end
 function T.leftWithMe()
   local run, live = T.lastRaid(); local o = {}; if not run or not T.deSee() or not T.specOf(C.me()) then return o end
-  for _, x in ipairs(T.lootRows({loot = run, r = run, raid = run.raid, start = run.start, live = live})) do if x.now == C.me() and not x.de and not x.fd and not x.kept and not x.mat and not x.sr and not x.sold and not T.tierFor(C.me(), x.id) and #(T.turn({loot = run, r = run, raid = run.raid, start = run.start, live = live}, x.id)) == 0 then o[#o + 1] = x end end; return o
+  for _, x in ipairs(T.lootRows({loot = run, r = run, raid = run.raid, start = run.start, live = live})) do if x.now == C.me() and not x.de and not x.fd and not x.kept and not x.mat and not x.sr and not x.sold and not T.tierFor(C.me(), x.id) and #T.lineup(x.id, {people = T.names(run), g = {loot = run, r = run, raid = run.raid, start = run.start, live = live}, drop = x}) == 0 then o[#o + 1] = x end end; return o
 end
 function T.markHeard(who, rest)
   local id, n, on = rest:match("^=I;(%d+);([^;]+);([012])$"); if not id or who == C.me() or not (T.member(who) or T.rankOf(who)) or not (C.isOfficer(who) or T.leads(who)) then return end; setMark(tonumber(id), n, tonumber(on), who)
@@ -98,7 +99,7 @@ end
 -- All of them have the same number = it is open for all of them again, however many that is
 function T.turn(g, id)
   local _, by = T.wins(g); local x = T.entry(id); local all, least = {}, nil; if not x then return {}, {}, 0 end; local spot = {b = {}, s = {}, g = {}}
-  for n, p in pairs(by) do local t = T.tierFor(n, id); if spot[t] then local _, full = T.specOf(n); if not wears(n, id) and not (x.piece and wears(n, x.piece[full])) then local got = false; for _, w in ipairs(T.wonBy(n)) do got = got or w.x.id == id and not w.x.de end; if not got then table.insert(spot[t], p) end end end end
+  for n, p in pairs(by) do local t = T.tierFor(n, id); if spot[t] then local _, full = T.specOf(n); if not T.wears(n, id) and not (x.piece and T.wears(n, x.piece[full])) then local got = false; for _, w in ipairs(T.wonBy(n)) do got = got or w.x.id == id and not w.x.de end; if not got then table.insert(spot[t], p) end end end end
   local tier = #spot.b > 0 and "b" or #spot.s > 0 and "s" or "g"; all = spot[tier]; for _, p in ipairs(all) do least = math.min(least or 99, p.open) end
   table.sort(all, function(a, b) return a.n < b.n end); local go, wait = {}, {}; for _, p in ipairs(all) do if p.open == least then go[#go + 1] = p else wait[#wait + 1] = p end end; return go, wait, least or 0, tier
 end
