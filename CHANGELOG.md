@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.47.6 (test version), Dec 29, 2026
+- Fixed: a character without a guild, or an officer of another guild, could open the officer pages. Now a character that isn't in Uncapped only sees the Links page.
+- A raid leader sees the Command center only while a raid of ours is running, not in any raid group.
+- No parses come with the addon any more. You get them from a guildmate's copy, in game.
+
 ## 0.47.5 (test version), Dec 29, 2026
 - Under the hood: room for a tiny second addon that can bring the newest BiS list and parses along, so nobody has to paste them. It isn't out yet and nothing changes for you.
 

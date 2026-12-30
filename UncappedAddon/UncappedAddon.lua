@@ -1,4 +1,4 @@
--- Uncapped Addon 0.47.5 (test version)
+-- Uncapped Addon 0.47.6 (test version)
 -- The guild addon of <Uncapped>. Works by itself, there is nothing to press.
 -- * In a raid it writes down bosses, pulls, who was there, drops, and who the loot was handed to. Dungeons are saved the same way, but only on this PC: they are never shared or sent.
 -- * Damage, healing and deaths per boss come from the game's own meter. Guild raids are shared with the guild (Nums.lua), dungeons stay on this PC.
@@ -11,7 +11,7 @@
 -- Always on for every character in <Uncapped>, unless it is turned off in the Me tab. Outside <Uncapped> the addon is closed.
 -- /uncapped = open the window. The new window is in Window.lua, recipes and the BiS list are in Book.lua. /uncapped old = the window from 0.15
 
-local ADDON, VERSION, PREFIX, GUILD = "UncappedAddon", "0.47.5", "UNCAPPED3", "Uncapped"
+local ADDON, VERSION, PREFIX, GUILD = "UncappedAddon", "0.47.6", "UNCAPPED3", "Uncapped"
 local db, whoami
 local _, T = ...; T = T or {}   -- shared with Book.lua and Window.lua: practice runs, rolls, kill counters, weekly quest. T.on() = we are in a practice run right now
 local say = function(t) print("|cffd7b8ff[Uncapped Addon]|r " .. t) end
@@ -680,11 +680,13 @@ end
 local OFFICER = 2                            -- guild ranks 0 to 2
 local ranks, ranksAt = {}, -999
 function T.rankOf(name)
+  if member() ~= true then return nil end                  -- ranks of another guild mean nothing here
   if GetTime() - ranksAt > 300 or (not ranks[name] and GetTime() - ranksAt > 15) then ranksAt = GetTime(); ranks = {}; for i = 1, GetNumGuildMembers() or 0 do local n, _, rank = GetGuildRosterInfo(i); n = short(n); if n and not isSecret(rank) then ranks[n] = rank end end end
   return ranks[name]
 end
 local function isOfficer(name)
-  if name == whoami then local _, _, i = GetGuildInfo("player"); return not isSecret(i) and i ~= nil and i <= OFFICER end
+  -- without a guild the game says rank 0, the same as a guild master, and another guild has officers too: first it has to be our guild
+  if name == whoami then if member() ~= true then return false end; local _, _, i = GetGuildInfo("player"); return not isSecret(i) and i ~= nil and i <= OFFICER end
   return (T.rankOf(name) or 99) <= OFFICER
 end
 T.officer = isOfficer
@@ -1529,6 +1531,7 @@ end
 function T.setView(r, boss) if view ~= r or boss then folds, ptop = boss and {[boss] = true} or {}, 0 end; view = r end
 function T.lines() return view and detail(view) or {} end
 function T.show(r, boss)
+  if member() ~= true then return end
   if T.ui and T.ui.run and T.ui.run(r, boss) then return end
   if not pane then
     pane = CreateFrame("Frame", "UncappedAddonRun", UIParent, "BackdropTemplate"); pane:SetSize(504, 74 + PROWS * 22); pane:SetFrameStrata("DIALOG"); pane:SetMovable(true); pane:SetClampedToScreen(true); pane:EnableMouse(true); pane:RegisterForDrag("LeftButton"); pane:SetScript("OnDragStart", pane.StartMoving); pane:SetScript("OnDragStop", pane.StopMovingOrSizing); tinsert(UISpecialFrames, "UncappedAddonRun"); T.flat(pane, 0.078, 0.071, 0.11, 0.98); pane:SetPoint("CENTER", 90, 0)
@@ -1769,6 +1772,7 @@ refresh = function() if T.ui and T.ui.refresh then T.ui.refresh() end; if pane a
 local function flat(f, r, g, b, a) f:SetBackdrop({bgFile = "Interface\\Buttons\\WHITE8X8", edgeFile = "Interface\\Buttons\\WHITE8X8", edgeSize = 1}); f:SetBackdropColor(r, g, b, a); f:SetBackdropBorderColor(0.184, 0.161, 0.259, 1) end
 T.flat = flat
 local function show()
+  if member() ~= true then say("this only works in <" .. GUILD .. ">."); return end
   if win then win:SetShown(not win:IsShown()); if win:IsShown() then open() end; return end
   win = CreateFrame("Frame", "UncappedAddonFrame", UIParent, "BackdropTemplate"); win:SetSize(760, 480); win:SetPoint("CENTER"); win:SetFrameStrata("HIGH"); win:SetMovable(true); win:SetClampedToScreen(true); win:EnableMouse(true); win:RegisterForDrag("LeftButton")
   win:SetScript("OnDragStart", win.StartMoving); win:SetScript("OnDragStop", win.StopMovingOrSizing); tinsert(UISpecialFrames, "UncappedAddonFrame"); flat(win, 0.078, 0.071, 0.11, 0.98)
@@ -1860,7 +1864,7 @@ function wake()
   greet(); pcall(T.mini)
   if not m and not T.again then C_Timer.After(20, function() T.again = true; pcall(wake) end) end                              -- the game is sometimes slow to say which guild you are in
   if m == false and T.again and db.on[whoami] then db.on[whoami] = nil; db.mates = {}; db.lists = {}; db.shared = {}; db.nums = {}; db.site = {}; db.siteMade, db.siteHave = nil, nil; db.recipes, db.bis, db.next, db.away = {}, nil, nil, nil end      -- this character left the guild: forget what the others shared. Characters that were never in it don't touch anything
-  if not (active()) then return end
+  refresh(); if not (active()) then return end
   pcall(T.unpackShipped); enterRaid(); T.startLooking(); if rec then C_Timer.After(15, function() pcall(T.noteReserve) end) end
   if not hello then hello = true; C_Timer.After(math.random(8, 15), function() if send("GUILD", "H;" .. VERSION) == "ok" then plan(5, 25); T.askNext(); for _, l in pairs(db.lists) do announce(l) end; offerRaids(20, 90); C_Timer.After(math.random(5, 40), function() send("GUILD", "N;" .. (db.siteMade or 0)); T.askSite(); if T.bookHello then T.bookHello() end end) end end)
     local function again() plan(5, 60); C_Timer.After(1200, again) end; C_Timer.After(1200, again) end

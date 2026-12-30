@@ -277,7 +277,13 @@ local function midList()
 end
 function U.draw()
   if not win or not win:IsShown() or mid.quiet then return end
+  if T.outside() then return T.drawOutside() end                -- not in our guild: the links and nothing else, whatever was asked for
   if tab ~= "mybis" or q or #stack > 0 then win.drop:Hide() end; midList(); PW = W - MENU - 1 - (mid.on and MID or 0); lay = {}; local parts = U.page(); total = 6 + (simple() and drawSimple(parts, 16, PW - 32, 6) or drawTerm(parts, 0, PW - 2, 0)); mid.title = parts[1] and parts[1].t == "hero" and parts[1].title or nil; U.chrome(); U.paint(); U.paintMid()
+end
+function T.outside() return C.member() ~= true end
+function T.drawOutside()
+  U.leave(); tab, q, stack, off, hist, fwd = "link", nil, {}, 0, {}, {}; mid.sel, mid.list, mid.on = nil, {}, false; box:SetText(""); box:ClearFocus(); win.drop:Hide(); if win.noteBox then win.noteBox:Hide() end
+  PW = W - MENU - 1; lay = {}; local parts = P.link(); total = 6 + (simple() and drawSimple(parts, 16, PW - 32, 6) or drawTerm(parts, 0, PW - 2, 0)); mid.title = "Links"; U.chrome(); U.paint(); U.paintMid()
 end
 local waiting
 function U.refresh() if win and win:IsShown() and not waiting then waiting = true; C_Timer.After(1, function() waiting = false; U.draw() end) end end
@@ -777,6 +783,7 @@ function P.runs()
 end
 -- Testing: officers only. A practice run from start to end: is everything ready, open the rolls, and does the loot end up with the winner
 function P.testing()
+  if not C.isOfficer(C.me()) and not T.on() then return {{t = "note", h = 60, note = "Only officers see this page, and the loot master during a practice run."}} end
   local l, run, dungeon = nil, C.rec(); if T.on() then l = T.list() end; local db = C.db()
   if not l then for _, x in pairs(db.lists) do if x.id:sub(1, 1) == "t" and (not l or x.made > l.made) then l = x end end end
   local r = run and dungeon and run or nil; if not (r and r.practice) then for i = #db.dungeons, 1, -1 do if db.dungeons[i].practice and (not l or db.dungeons[i].practice == l.id) then r = r or db.dungeons[i]; break end end end
@@ -838,7 +845,7 @@ function P.settings()
 end
 local function linkRow(name, sub, to, label) return {name = name, sub = sub, r = ACCENT .. (label or "Copy the link") .. "|r", click = function() T.link(to) end, cells = {WHITE .. name .. "|r", GRAY .. sub .. "|r", ACCENT .. (label or "copy the link") .. "|r"}} end
 function P.link()
-  local need, cols = T.needLink(), {{"", w = 260}, {"", w = 340}, {"", w = 158, right = true}}; local parts = {{t = "hero", title = need and "Connect your Discord" or "Links", sub = need and "You need it for soft reserves, which are coming soon. Two steps, once." or "Click one, then Ctrl+C and paste it in your browser."}}
+  local out = T.outside(); local need, cols = not out and T.needLink(), {{"", w = 260}, {"", w = 340}, {"", w = 158, right = true}}; local parts = {{t = "hero", title = need and "Connect your Discord" or "Links", sub = need and "You need it for soft reserves, which are coming soon. Two steps, once." or "Click one, then Ctrl+C and paste it in your browser."}}; if out then parts[2] = {t = "note", h = 26, note = C.member() == nil and "Waiting for the game to say which guild you are in..." or WARN .. "This addon only works in <Uncapped>.|r"} end
   if need then parts[2] = {t = "list", title = "Connect", cols = cols, rows = {linkRow("1. Join our Discord", "Skip this if you are in there already", "discord.gg/Yc4UFgWdTS"), linkRow("2. Connect on uncapped.win", "Log in with Discord and pick your character. An officer approves it", "uncapped.win/#me"), P.connect().rows[2]}} end
   local rows = {linkRow("Our website", "uncapped.win: BiS list, loot log, roster, rules", "uncapped.win"), linkRow("This addon on CurseForge", "Updates by itself with the CurseForge app", "www.curseforge.com/wow/addons/uncapped")}; if not need then table.insert(rows, 1, linkRow("Our Discord", "Raid sign-ups, news and voice", "discord.gg/Yc4UFgWdTS")) end
   parts[#parts + 1] = {t = "list", title = need and "More links" or nil, cols = cols, rows = rows}
@@ -1203,10 +1210,10 @@ function U.chrome()
   local s = simple(); local face, bold = s and "Regular" or "term", s and "SemiBold" or "term"
   body:ClearAllPoints(); body:SetPoint("TOPLEFT", win, "TOPLEFT", MENU + (mid.on and MID or 0), -TOP - 1); body:SetSize(PW, H - TOP - 9); win.midf:SetShown(mid.on)
   local label = ""; MENUS[2][2] = raiding() and "Current raid" or "Next raid"; for _, m in ipairs(LOW) do if m[1] == "link" then local need = T.needLink(); m[2], m.warn = need and "Connect Discord" or "Links", need end end; local function item2(b, m, y) local on = m[1] == tab and not q and not pvp; if on then label = m[2] end; b.key = m[1]; put(b, win, 8, y, MENU - 16, 30); b.bg.show(true); b.bg.set(0, 0, MENU - 16, 30, 8); b.on = on; b.bg.color(on and {0.235, 0.153, 0.4} or b.hot and FIELD or {0.063, 0.055, 0.09}); if not on and not b.hot then b.bg.show(false) end; b.mark:SetShown(on); font(b.t, on and bold or face, 12.5); b.t:SetText((on and WHITE or m.warn and GOLD or "|cffc6bfdb") .. m[2] .. "|r"); font(b.r, face, 11); local ok, n = pcall(menuText, m); b.r:SetText(GRAY .. (ok and n or "") .. "|r"); b.t:SetWidth(MENU - (ok and n ~= "" and 74 or 26)); b:Show() end
-  local y, k, h = TOP + 8, 0, 0; for _, b in ipairs(win.menu) do b:Hide() end; for _, h2 in ipairs(win.heads) do h2:SetText("") end; for _, m in ipairs(MENUS) do if m.head and m.who and not m.who() then h = h elseif m.head then h = h + 1; font(win.heads[h], bold, 10.5); win.heads[h]:SetText("|cff7d7694" .. m.head .. "|r"); put(win.heads[h], win.side, 18, y + 8, 120, 14); y = y + 26 elseif not m.who or m.who() then k = k + 1; item2(win.menu[k], m, y); y = y + 30 end end
-  y = H - 34; for i = #LOW, 1, -1 do local m = LOW[i]; if not m.who or m.who() then k = k + 1; y = y - 32; item2(win.menu[k], m, y) end end
-  local typing = box:HasFocus(); win.hint:SetShown(box:GetText() == "" and not typing); win.ring.show(typing); if typing then win.ring.set(W - win.right - 292, 9, 292, 32, 9); win.ring.color({0.56, 0.357, 0.84}) end; font(box, face, 13); font(win.hint, face, 13)
-  win.backb:SetAlpha(#hist > 0 and 1 or 0.3); font(win.backb.t, bold, 12.5); local sub = (#stack > 0 or q) and mid.title and strip(mid.title) or nil; font(win.crumb, bold, 13.5); U.topBar(); win.crumb:SetText(WHITE .. (pvp and "PvP" or q and "Search" or label) .. "|r" .. (sub and sub ~= label and GRAY .. "  ›  " .. sub .. "|r" or "")); win.crumbTo = q and "the search" or label; win.crumbb:SetShown(#stack > 0); win.crumbb:SetWidth(math.max(60, #(q and "Search" or label) * 8 + 12))
+  local y, k, h = TOP + 8, 0, 0; for _, b in ipairs(win.menu) do b:Hide() end; for _, h2 in ipairs(win.heads) do h2:SetText("") end; for _, m in ipairs(T.outside() and {} or MENUS) do if m.head and m.who and not m.who() then h = h elseif m.head then h = h + 1; font(win.heads[h], bold, 10.5); win.heads[h]:SetText("|cff7d7694" .. m.head .. "|r"); put(win.heads[h], win.side, 18, y + 8, 120, 14); y = y + 26 elseif not m.who or m.who() then k = k + 1; item2(win.menu[k], m, y); y = y + 30 end end
+  y = H - 34; for i = #LOW, 1, -1 do local m = LOW[i]; if (not m.who or m.who()) and (m[1] == "link" or not T.outside()) then k = k + 1; y = y - 32; item2(win.menu[k], m, y) end end
+  box:SetShown(not T.outside()); win.mag:SetShown(not T.outside()); local typing = box:HasFocus(); win.hint:SetShown(box:GetText() == "" and not typing and not T.outside()); win.ring.show(typing); if typing then win.ring.set(W - win.right - 292, 9, 292, 32, 9); win.ring.color({0.56, 0.357, 0.84}) end; font(box, face, 13); font(win.hint, face, 13)
+  win.backb:SetAlpha(#hist > 0 and 1 or 0.3); font(win.backb.t, bold, 12.5); local sub = (#stack > 0 or q) and mid.title and strip(mid.title) or nil; font(win.crumb, bold, 13.5); U.topBar(); win.field.show(not T.outside()); win.crumb:SetText(WHITE .. (pvp and "PvP" or q and "Search" or label) .. "|r" .. (sub and sub ~= label and GRAY .. "  ›  " .. sub .. "|r" or "")); win.crumbTo = q and "the search" or label; win.crumbb:SetShown(#stack > 0); win.crumbb:SetWidth(math.max(60, #(q and "Search" or label) * 8 + 12))
   local new = C.newer(); font(win.ver.t, face, 11); win.ver.t:SetText(new and WARN .. new .. " is out|r" or GRAY .. "v" .. C.VERSION .. ", in testing|r")
 end
 -- the lines in the middle, one frame each

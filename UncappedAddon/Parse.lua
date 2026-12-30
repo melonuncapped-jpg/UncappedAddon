@@ -1,5 +1,5 @@
 -- Parses from Warcraft Logs, only our own guild raids. A raider makes the code with the button from uncapped.win and pastes it in the search box, the copies pass it on.
--- Every release brings the newest ones along (ParseList.lua). One text per raid night:
+-- One text per raid night:
 -- UNP1~made~name,name~start^raid^boss=who.percent.h_who.percent.d|boss=...~checksum     h = healing parse, d = damage parse, t = damage parse of a tank
 -- In game (inside O;): =Y!;start.made,start.made = what I have, =Y?;start;made = send it, =Y;start;made;i;total;piece. Only raiders and officers are believed.
 local _, T = ...
