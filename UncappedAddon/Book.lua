@@ -271,6 +271,7 @@ local function onTooltip(tip, data)
   local id = type(data) == "table" and data.id or nil; if not id and tip.GetItem then local _, link = tip:GetItem(); if link and not isSecret(link) then id = tonumber(link:match("item:(%d+)")) end end; if not id or isSecret(id) then return end
   local odd = T.ODD[id] or T.LEARN[id] and "Recipe for " .. T.LEARN[id]; if odd then tip:AddLine(" "); tip:AddLine(STAR .. " " .. GOLD .. odd .. "|r", 1, 1, 1, true); if T.LEARN[id] then local t = T.hereLine(id); if t then tip:AddLine(t, 1, 1, 1, true) end end; return end
   local by, _, mine = T.bisLine(id); if not by then return end
+  if T.nobody(id) then tip:AddLine(" "); tip:AddLine(T.NOBODY, 1, 1, 1, true); if T.tipId ~= id then tip:AddLine(GRAY .. "By our loot rules it gets disenchanted|r", 1, 1, 1, true) end end
   if mine then tip:AddLine(mine == "b" and STAR .. " " .. GOLD .. "BiS FOR YOU|r" or GOLD .. TIER[mine] .. " for you|r") end; local got = T.haveText and T.haveText(id); if got then tip:AddLine(GOOD .. "You have it: |r" .. WHITE .. got .. "|r") end
   if HEAD[id] then tip:AddLine(GRAY .. "Quest: pick one of Tooth Pendant (melee, hunter), Blood Talisman (tank) or Dragonslayer's Signet (caster, healer)|r", 1, 1, 1, true) end
   if #by.b > 0 then tip:AddLine(" "); tip:AddLine(STAR .. " " .. GOLD .. "BiS FOR:|r " .. loud(by.b), 1, 1, 1, true) end; if #by.s > 0 then tip:AddLine(GRAY .. "Strong: " .. table.concat(by.s, ", ") .. "|r", 1, 1, 1, true) end
@@ -288,17 +289,23 @@ local function listSpec(n)                   -- the spec on uncapped.win. Not on
   local b = T.bis(); if b.who[n] then return b.who[n] end; local c = n == C.me() and C.unpackCard(C.myCard()) or C.db().mates[n]; if not c or not c.sp or not c.c then return end
   local want = (c.sp .. " " .. c.c):lower(); for _, s in ipairs(b.specs) do if s:lower() == want then return s end end
 end
+-- raid gear that is on no spec's list at all. Careful with what isn't loaded yet: a tier token without its name must never look like that
+function T.nobody(id)
+  local x, n = T.entry(id), T.name(id); if not x or not n or T.ODD[id] or T.LEARN[id] or HEAD[id] or T.slot(id) == "" or n:find("^Corrupted ") then return false end
+  for _, t in pairs(x.s) do if t ~= "p" then return false end end; for _, raid in ipairs(T.RAIDS) do if x.place[1] == raid then return true end end; return false
+end
+T.NOBODY = WARN .. "NOBODY'S LIST.|r " .. GRAY .. "Not BiS, Strong or Side grade for any spec|r"
 function T.wanted(id)                        -- names in the group: BiS, Strong, and who wears it already
   local x = T.entry(id); if not x then return end
-  local o, all = {b = {}, s = {}, g = {}, w = {}, q = 0}, {C.me()}; for _, u in ipairs(T.others()) do local n = C.short(UnitName(u)); if n and not isSecret(n) then all[#all + 1] = n end end
-  for _, n in ipairs(all) do local s = listSpec(n); local t = s and x.s[s]; if not s then o.q = o.q + 1 elseif t == "b" or t == "s" or t == "g" then if wears(n, id) or x.piece and wears(n, x.piece[s]) then if t == "b" then table.insert(o.w, n) end else table.insert(o[t], n) end end end
-  table.sort(o.b); table.sort(o.s); table.sort(o.g); return o
+  local o, all = {b = {}, s = {}, g = {}, w = {}, q = {}}, {C.me()}; for _, u in ipairs(T.others()) do local n = C.short(UnitName(u)); if n and not isSecret(n) then all[#all + 1] = n end end
+  for _, n in ipairs(all) do local s = listSpec(n); local t = s and x.s[s]; if not s then o.q[#o.q + 1] = n elseif t == "b" or t == "s" or t == "g" then if wears(n, id) or x.piece and wears(n, x.piece[s]) then if t == "b" then table.insert(o.w, n) end else table.insert(o[t], n) end end end
+  table.sort(o.b); table.sort(o.s); table.sort(o.g); o.none = T.nobody(id); return o
 end
 local function short3(l, max) local o = {}; for i, n in ipairs(l) do if i <= max then o[i] = n == C.me() and GOOD .. "you|r" or WHITE .. (n:match("^%S+") or n) .. "|r" end end; return table.concat(o, ", ") .. (#l > max and GRAY .. " +" .. #l - max .. "|r" or "") end
 T.few = short3
 local function forWhom(w, max)
   if #w.b > 0 then return GOLD .. "BiS: |r" .. short3(w.b, max) end; if #w.s > 0 then return ACCENT .. "Strong: |r" .. short3(w.s, max) end; if #w.g > 0 then return GRAY .. "Side grade: |r" .. short3(w.g, max) end
-  return GRAY .. (#w.w > 0 and "Everyone with it as BiS has it" or "On nobody's list here" .. (w.q > 0 and ", " .. w.q .. " without a spec" or "")) .. "|r"
+  if w.none then return T.NOBODY end; return GRAY .. (#w.w > 0 and "Everyone with it as BiS has it" or "Nobody here has it on their list" .. (#w.q > 0 and ". Spec not known: |r" .. short3(w.q, 5) or "|r"))
 end
 -- everybody on uncapped.win with this item on their list: spec -> names, and who wears it already
 function T.wantedBy(id)

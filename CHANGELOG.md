@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.49.1 (test version), Dec 29, 2026
+- Raid gear that isn't BiS, Strong or Side grade for any spec says so loud and clear in red: NOBODY'S LIST. On the item page, on the tooltip, in the search and in the drop lines.
+- Drop lines say by name whose spec isn't known, not only how many.
+
 ## 0.49.0 (test version), Dec 29, 2026
 - Current raid, Raid buffs: who misses Fortitude, Mark of the Wild, Intellect, Spirit, blessings, flask or food. For officers and the raid leader. It only asks for what the classes in the group can give.
 - Button "Tell the raid": writes the missing buffs in raid chat, one line per buff. Only when somebody presses it, never by itself.
