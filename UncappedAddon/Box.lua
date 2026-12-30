@@ -1,6 +1,7 @@
 -- The Undermine Satchel, the box you get for the weekly dungeon quest: what was in yours, and who got what.
 -- The addon is the judge: it writes down what comes out while the box is being opened. Nobody can type anything in, and nothing from before this version is known.
--- One treasure per box: Gold Nugget, Huge Quartz Gem, Silver Necklace or Gold Ring, plus some materials. On the card: bc = how often each of the four, bh = the last five (day:treasure), bw = this week's box
+-- One treasure per box: Gold Nugget, Huge Quartz Gem, Silver Necklace or Gold Ring, plus some materials. On the card: bc = how often each of the four, bh = the last five (day:treasure), bw = this week's box, bb = what all the materials were worth together, in copper
+-- The auction price of the materials is locked in when the box is opened: y[4] = copper for one, y[5] = 1 when it was only found later. It never changes after that
 local _, T = ...
 local C = T.core
 local SATCHEL = 271994
@@ -14,11 +15,21 @@ function T.boxes() return mine() end          -- newest first: {t = when, k = wh
 local function week() return T.reset() or 0 end
 local function sameWeek(a, b) return a and b and math.abs(a - b) < 7200 end
 function T.boxCount(l) local n = {0, 0, 0, 0}; for _, x in ipairs(l or mine()) do if n[x.k] then n[x.k] = n[x.k] + 1 end end; return n end
+local function gold2(l) local n = 0; for _, y in ipairs(l or {}) do n = n + (y[4] or 0) * (y[2] or 1) end; return n end
+-- locks the price of whatever has none yet. No price known: the guild is asked, and it tries again for a day
+local function lock(x, late)
+  local missing = false; for _, y in ipairs(x.i) do if not AT[(y[3] or ""):lower()] and not y[4] then local p = T.newest(y[1]); if p then y[4] = p; y[5] = late and 1 or nil else missing = true; T.askPrice(y[1]) end end end; return missing
+end
+function T.boxLock()             -- the newest boxes, once in a while
+  if off() then return end; local did; for i, x in ipairs(mine()) do if i <= 5 and C.now() - x.t < 8 * 86400 then local had = gold2(x.i); lock(x, C.now() - x.t > 600); did = did or gold2(x.i) ~= had end end; if did then C.refresh(); C.changed() end
+end
+C_Timer.After(75, function() pcall(T.boxLock) end); local function tick() C_Timer.After(600, tick); pcall(T.boxLock) end; C_Timer.After(600, tick)
 function T.boxCard(key)
   local l = mine(); if #l == 0 or off() then return end
   if key == "bc" then return table.concat(T.boxCount(l), ".") end
+  if key == "bb" then local n = 0; for _, x in ipairs(l) do n = n + gold2(x.i) end; return n > 0 and n or nil end
   if key == "bh" then local o = {}; for i = 1, math.min(5, #l) do o[i] = math.floor(l[i].t / 86400) .. ":" .. l[i].k end; return table.concat(o, ".") end
-  local x, u = l[1], week(); if not sameWeek(x.u, u) then return end; local o = {x.k}; for i, y in ipairs(x.i) do if i <= 6 and not AT[(y[3] or ""):lower()] then o[#o + 1] = y[1] .. ":" .. y[2] end end; return table.concat(o, ".")
+  local x, u = l[1], week(); if not sameWeek(x.u, u) then return end; local o = {x.k}; for i, y in ipairs(x.i) do if i <= 6 and not AT[(y[3] or ""):lower()] then o[#o + 1] = y[1] .. ":" .. y[2] .. (y[4] and ":" .. y[4] .. (y[5] and ":1" or "") or "") end end; return table.concat(o, ".")
 end
 -- everybody whose boxes this copy knows: {n, count = {4 numbers}, last = {{day, treasure}}, week = treasure of this week, mats = {{id, n}}}
 function T.boxBoard()
@@ -27,10 +38,11 @@ function T.boxBoard()
     local a, b, d, e = (c.bc or ""):match("^(%d+)%.(%d+)%.(%d+)%.(%d+)$"); if not a then return end
     local x = {n = n, count = {tonumber(a), tonumber(b), tonumber(d), tonumber(e)}, last = {}, mats = {}}; x.all, x.gold = 0, 0; for i, k in ipairs(x.count) do x.all = x.all + k; x.gold = x.gold + k * TREASURE[i][2] end
     for day, k in (c.bh or ""):gmatch("(%d+):([0-4])") do x.last[#x.last + 1] = {tonumber(day), tonumber(k)} end
-    if valid and c.bw then x.week = tonumber(c.bw:match("^([0-4])")); for id, k in c.bw:gmatch("%.(%d+):(%d+)") do x.mats[#x.mats + 1] = {tonumber(id), tonumber(k)} end end
+    if valid and c.bw then x.week = tonumber(c.bw:match("^([0-4])")); for id, k, rest in c.bw:gmatch("%.(%d+):(%d+)([:%d]*)") do local p, late = rest:match("^:(%d+):?(%d*)$"); id = tonumber(id); p = tonumber(p); local y = {id, tonumber(k), nil, p, p and late == "1" and 1 or nil}; if not p then p = T.newest(id); if p then y[4], y[5] = p, 1 end end; x.mats[#x.mats + 1] = y end end
+    x.bonus = tonumber(c.bb); x.mgold = gold2(x.mats); x.wgold = x.week and TREASURE[x.week][2] * 10000 + x.mgold or nil
     if x.all > 0 or #x.last > 0 then o[#o + 1] = x end
   end
-  add(C.me(), {bc = T.boxCard("bc"), bh = T.boxCard("bh"), bw = T.boxCard("bw")}, true)
+  add(C.me(), {bc = T.boxCard("bc"), bh = T.boxCard("bh"), bw = T.boxCard("bw"), bb = T.boxCard("bb")}, true)
   for n, c in pairs(off() and {} or C.db().mates) do if n ~= C.me() then add(n, c, c.wu and tonumber(c.wu) and tonumber(c.wu) > C.now()) end end
   table.sort(o, function(p, q) if p.gold ~= q.gold then return p.gold > q.gold end; return p.n < q.n end); return o
 end
@@ -52,8 +64,8 @@ local function opened()
   if off() then open, buf = nil, {}; return end; local sure = open and open.sure and GetTime() - open.at < 180; local l = open and GetTime() - open.at < 180 and open.l or {}; if not sure and not treasure(l) then l = {}; for _, x in ipairs(buf) do if GetTime() - x.at < 8 then put(l, x.link, x.n) end end end
   open, buf = nil, {}; local k = treasure(l) or sure and #l > 0 and 0 or nil; if not k then C.save("Weekly box", "odd", #l .. " items, no treasure"); return end
   table.sort(l, function(a, b) local x, y = AT[(a[3] or ""):lower()] or 0, AT[(b[3] or ""):lower()] or 0; if x ~= y then return x > y end; return a[1] < b[1] end)
-  local all = mine(); table.insert(all, 1, {t = C.now(), k = k, u = week(), i = l}); while #all > 104 do table.remove(all) end; C.save("Weekly box", "ok", TREASURE[k][1])
-  local n = T.boxCount(all)[k]; if k == 0 then C.say(C.GOLD .. "Weekly box:|r only materials this time.") else C.say(C.GOLD .. "Weekly box: " .. TREASURE[k][1] .. "!|r " .. (n == 1 and "Your first one" or "That is number " .. n) .. " since the addon keeps count.") end; C.refresh(); C.changed(); C_Timer.After(130, C.changed)
+  local all = mine(); table.insert(all, 1, {t = C.now(), k = k, u = week(), i = l}); if lock(all[1]) then C_Timer.After(9, function() pcall(T.boxLock) end) end; local worth = gold2(l); while #all > 104 do table.remove(all) end; C.save("Weekly box", "ok", TREASURE[k][1])
+  local n = T.boxCount(all)[k]; if k == 0 then C.say(C.GOLD .. "Weekly box:|r only materials this time" .. (worth > 0 and ", worth " .. T.gold(worth) or "") .. ".") else C.say(C.GOLD .. "Weekly box: " .. TREASURE[k][1] .. "!|r " .. (n == 1 and "Your first one" or "That is number " .. n) .. " since the addon keeps count." .. (worth > 0 and " The materials are worth " .. T.gold(worth) .. "." or "")) end; C.refresh(); C.changed(); C_Timer.After(130, C.changed)
 end
 local f = CreateFrame("Frame"); for _, e in ipairs({"LOOT_OPENED", "LOOT_READY", "CHAT_MSG_LOOT", "BAG_UPDATE_DELAYED", "PLAYER_ENTERING_WORLD"}) do if not (C_EventUtils and C_EventUtils.IsEventValid) or C_EventUtils.IsEventValid(e) then pcall(f.RegisterEvent, f, e) end end
 local function on(event, text)

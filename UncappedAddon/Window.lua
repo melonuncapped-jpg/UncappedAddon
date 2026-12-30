@@ -1124,7 +1124,7 @@ end
 local ABOUT = {
   {"Everybody in the guild with the addon sees",
     {"Your character", "class, spec and talent points per tree, level, item level (now and your best), gear, enchants, durability, professions, the recipes you know and what they need, raid lockouts, how often you killed each boss, and which addon version you have"},
-    {"Your weekly", "the weekly dungeon quest, which of its dungeons you did, and what came out of your weekly box. Turn the box off and you don't see the others' either"},
+    {"Your weekly", "the weekly dungeon quest, which of its dungeons you did, and what came out of your weekly box and what it was worth at the auction house. Turn the box off and you don't see the others' either"},
     {"Our raids", "bosses, who was there, who got which drop, trades and disenchants of raid drops, damage, healing and deaths. While a raid is running: bosses down and wipes"},
     {"Auction prices", "your last Auctionator price, how many were up and the last 7 days, for one item at a time when somebody asks. Turn it off and you only see your own"},
     {"Parses", "they come from our public Warcraft Logs, pasted by one of us. You see your own, and the orange and pink ones of everybody"},
@@ -1208,17 +1208,23 @@ local function boxList()
   else rows[#rows + 1] = {name = "Your score", sub = scoreText(T.boxCount(l)), r = GRAY .. #l .. (#l == 1 and " box|r" or " boxes|r"), tip = T.boxTip(), click = function() U.open(P.box) end, cells = {WHITE .. "Your score|r", GRAY .. #l .. (#l == 1 and " box|r" or " boxes|r"), scoreText(T.boxCount(l)), ACCENT .. "scoreboard|r"}} end
   return {t = "list", title = "Weekly box", right = "point at one to see who got what this week", cols = {{"Treasure", w = 150}, {"Opened", w = 96}, {"", w = 422}, {"", w = 90, right = true}}, rows = rows}
 end
-local BCOLS = {{"Raider", w = 140}, {"This week", w = 130}, {"Nugget", w = 62, right = true}, {"Quartz", w = 62, right = true}, {"Necklace", w = 70, right = true}, {"Ring", w = 50, right = true}, {"Worth", w = 64, right = true}, {"Last five", w = 180, right = true}}
+local BCOLS = {{"Raider", w = 134}, {"Nugget", w = 58, right = true}, {"Quartz", w = 56, right = true}, {"Necklace", w = 68, right = true}, {"Ring", w = 42, right = true}, {"Treasure", w = 70, right = true}, {"Bonus", w = 74, right = true}, {"All", w = 76, right = true}, {"Last five", w = 184, right = true}}
 local SHORT = {[0] = "0g", "10g", "20g", "40g", "100g"}
 function P.box()
   local b = T.boxBoard(); local all, parts = {0, 0, 0, 0}, {}; for _, x in ipairs(b) do for i = 1, 4 do all[i] = all[i] + x.count[i] end end
   parts[1] = {t = "hero", title = "Weekly box", sub = "What came out of everybody's Undermine Satchel. The addon writes it down, nobody can type it in."}; if #b == 0 or hidden("box") then parts[2] = {t = "note", h = 44, note = hidden("box") and "You turned this off, so yours isn't shared and you don't see the others'. Settings turns it on." or "Nobody opened one with this version yet. Boxes from before can't be seen."}; return parts end
   parts[2] = {t = "nums", nums = {{tostring(all[4]), "Gold Rings, 100g"}, {tostring(all[3]), "Silver Necklaces, 40g"}, {tostring(all[2]), "Huge Quartz Gems, 20g"}, {tostring(all[1]), "Gold Nuggets, 10g"}}}
-  local rows = {}; for i, x in ipairs(b) do local last = {}; for j, y in ipairs(x.last) do last[j] = VAL[y[2]] .. SHORT[y[2]] .. "|r" end; local n = C.classed(x.n, C.classOf(x.n)); local c = {n, x.week and VAL[x.week] .. T.TREASURE[x.week][1] .. "|r" or GRAY .. "not yet|r"}; for k = 1, 4 do c[#c + 1] = (x.count[k] > 0 and VAL[k] or GRAY) .. x.count[k] .. "|r" end; c[7] = GOLD .. x.gold .. "g|r"; c[8] = table.concat(last, GRAY .. " · |r")
+  local rows = {}; for i, x in ipairs(b) do local last = {}; for j, y in ipairs(x.last) do last[j] = VAL[y[2]] .. SHORT[y[2]] .. "|r" end; local n = C.classed(x.n, C.classOf(x.n)); local c = {n}; for k = 1, 4 do c[#c + 1] = (x.count[k] > 0 and VAL[k] or GRAY) .. x.count[k] .. "|r" end; local sum = (x.bonus or x.mgold or 0) + x.gold * 10000; c[6] = GOLD .. x.gold .. "g|r"; c[7] = (x.bonus or (x.mgold or 0) > 0) and WHITE .. T.gold(x.bonus or x.mgold) .. "|r" or GRAY .. "-|r"; c[8] = GOLD .. T.gold(sum) .. "|r"; c[9] = table.concat(last, GRAY .. " · |r")
     local tip = {n}; for _, y in ipairs(x.last) do tip[#tip + 1] = {GRAY .. date("%b %d", y[1] * 86400 + 43200) .. "|r", VAL[y[2]] .. T.TREASURE[y[2]][1] .. "|r"} end; if #x.mats > 0 then tip[#tip + 1] = GRAY .. "This week with " .. mats(x.mats) .. "|r" end
-    rows[i] = {name = n, cells = c, s = {x.n, x.week or 0, x.count[1], x.count[2], x.count[3], x.count[4], x.gold, x.all}, tip = tip} end
-  parts[3] = {t = "list", table = true, key = "box", title = "Scoreboard", right = "click a column to sort, point at a name for the days", cols = BCOLS, rows = rows}
-  local bad; for _, x in ipairs(b) do if x.count[1] > 1 and (not bad or x.count[1] > bad.count[1]) then bad = x end end; if bad then parts[4] = {t = "note", h = 30, note = "Nugget collector: " .. bad.n .. ", " .. bad.count[1] .. " Gold Nuggets."} end; return parts
+    rows[i] = {name = n, cells = c, s = {x.n, x.count[1], x.count[2], x.count[3], x.count[4], x.gold, x.bonus or x.mgold or 0, sum, x.all}, tip = tip} end
+  local w = {}; for _, x in ipairs(b) do if x.week then w[#w + 1] = x end end; table.sort(w, function(p, q) if p.wgold ~= q.wgold then return p.wgold > q.wgold end; return p.n < q.n end)
+  local wr = {}; for i, x in ipairs(w) do local n = C.classed(x.n, C.classOf(x.n)); local tr = VAL[x.week] .. T.TREASURE[x.week][1] .. "|r"; local pics, tip, late = {}, {n, {tr, GOLD .. T.TREASURE[x.week][2] .. "g|r"}}, false
+    for _, y in ipairs(x.mats) do local nm = T.name(y[1]) or "item " .. y[1]; pics[#pics + 1] = WHITE .. y[2] .. "x|r |T" .. T.itemIcon(y[1]) .. ":15:15:0:0:64:64:5:59:5:59|t"; late = late or y[5]; tip[#tip + 1] = {WHITE .. y[2] .. "x " .. nm .. "|r", y[4] and GOLD .. T.gold(y[4] * y[2]) .. "|r" .. GRAY .. (y[2] > 1 and ", " .. T.gold(y[4]) .. " each" or "") .. (y[5] and ", priced later" or "") .. "|r" or GRAY .. "no price|r"} end
+    local bonus = x.mgold > 0 and WHITE .. (late and "~" or "") .. T.gold(x.mgold) .. "|r" or GRAY .. "-|r"; local sum = GOLD .. (late and "~" or "") .. T.gold(x.wgold) .. "|r"
+    wr[i] = {name = n .. (i == 1 and #w > 1 and GOLD .. "  best box|r" or ""), sub = T.TREASURE[x.week][1] .. (#x.mats > 0 and " and " .. mats(x.mats) or ""), r = sum, rsub = x.mgold > 0 and "bonus " .. (late and "~" or "") .. T.gold(x.mgold) or nil, wide = 130, tip = tip, plain = true, cells = {n, tr, #pics > 0 and table.concat(pics, "  ") or GRAY .. "nothing|r", bonus, sum}} end
+  if #wr > 0 then parts[#parts + 1] = {t = "list", title = "This week's boxes", right = "auction price when it was opened, ~ = priced later", cols = {{"Raider", w = 150}, {"Treasure", w = 140}, {"Bonus items", w = 270}, {"Bonus", w = 98, right = true}, {"Box", w = 100, right = true}}, rows = wr} end
+  parts[#parts + 1] = {t = "list", table = true, key = "box", title = "Scoreboard", right = "click a column to sort, point at a name for the days", cols = BCOLS, rows = rows}
+  local bad; for _, x in ipairs(b) do if x.count[1] > 1 and (not bad or x.count[1] > bad.count[1]) then bad = x end end; if bad then parts[#parts + 1] = {t = "note", h = 30, note = "Nugget collector: " .. bad.n .. ", " .. bad.count[1] .. " Gold Nuggets."} end; return parts
 end
 -- who has the weekly, who doesn't, who is done
 local function weekGroups(who, spots)
