@@ -305,11 +305,11 @@ function T.nobody(id)
 end
 -- why an item is on the list for a spec: which of the five sites pick it, and what the sims say. The site sends it (bislist.js, WHY). short = for the tooltip
 local FIVE = {"Wowhead", "Icy Veins", "BisBeard", "WoWForeverBiSList", "Kovarel"}
-local SIMS = {["1"] = "both sims pick it", ["2"] = "both sims pick another one", ["3"] = "the sites split, this one sims higher", ["4"] = "the sites split, the other one sims higher", ["5"] = "nothing in this slot is on 3 lists, so 2 is enough", ["6"] = "the best one that isn't PvP", ["7"] = "wins in the sim when you heal a group"}
+local SIMS = {["1"] = "both sims pick it", ["2"] = "both sims pick another one", ["3"] = "the sites split, this one sims higher", ["4"] = "the sites split, the other one sims higher", ["5"] = "nothing in this slot is on 3 lists, so 2 is enough", ["6"] = "the best one that isn't PvP", ["7"] = "SixtySim: best when you heal a group, or level with it", ["8"] = "SixtySim: close to the best when you heal a group", ["9"] = "SixtySim: clearly behind the best when you heal a group"}
 function T.whyFor(id, spec, short)
   local x = T.entry(id); if not x or not x.s[spec] then return nil end; local y = x.y and x.y[spec]; if x.piece and x.piece[spec] then local p = (T.bis().items or {})[x.piece[spec]]; y = p and p.y and p.y[spec] end
   if not y or x.s[spec] == "p" then return nil end; local mask, l = tonumber(y:sub(1, 1), 36) or 0, {}; for i, n in ipairs(FIVE) do if math.floor(mask / 2 ^ (i - 1)) % 2 == 1 then l[#l + 1] = n end end
-  local sim = SIMS[y:sub(2, 2)]; if short then return #l .. " of 5" .. (({["1"] = " + both sims", ["3"] = " + sim", ["5"] = ", best in the slot", ["6"] = ", best without PvP", ["7"] = " + sim"})[y:sub(2, 2)] or "") end
+  local sim = SIMS[y:sub(2, 2)]; if short then return #l .. " of 5" .. (({["1"] = " + both sims", ["3"] = " + sim", ["5"] = ", best in the slot", ["6"] = ", best without PvP", ["7"] = ", best in the healer sim"})[y:sub(2, 2)] or "") end
   return "on " .. #l .. " of 5 sites" .. (#l > 0 and ": " .. table.concat(l, ", ") or "") .. (sim and ". " .. sim:sub(1, 1):upper() .. sim:sub(2) or "")
 end
 -- one short line: what this item is for the person who has it. "BiS" for the raid spec, else the best other spec of the class, else who it is for

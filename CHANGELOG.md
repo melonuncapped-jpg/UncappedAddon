@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.51.1 (test version), Dec 30, 2026
+- New lists for all healers. They go by SixtySim now, healing a group.
+
 ## 0.51.0 (test version), Dec 30, 2026
 - Why an item is on our list: the item page says for every spec which of the five sites pick it and what the sims say, the tooltip has the short version. Plus how the list works, in four sentences.
 
