@@ -1092,7 +1092,7 @@ local ABOUT = {
   {"Only officers and raid leaders see (the Command center)",
     {"What they see about you", "you see the same page: Overview, My raid check. Nobody but you and officers can open it"},
     {"Everybody added up", "most of the raid numbers are in our public Warcraft Logs too, one raid at a time. Officers see them added up over many raids, for everybody, next to flasks, attendance and loot. The logs alone don't show it like that"},
-    {"For disenchant", "when an officer or the raid leader marks a raid drop for disenchant, the raid's copies hear which item and who holds it. Then it doesn't count as a win for that person"},
+    {"For disenchant", "when an officer or the raid leader marks a raid drop for disenchant, the raid's copies hear which item and who holds it. After the raid it goes to the guild's copies instead. Then it doesn't count as a win for that person"},
     {"Raid loot afterwards", "if something you won in our raids was later traded, sold to a vendor or disenchanted. Your copy tells an officer's copy. Only items from our own raids, never from a pug. You see your own list in Overview"},
     {"Performance", "who is often at the bottom in damage, healing or parses, who dies a lot, and who often has no flask. It needs several raids, one bad night never shows"},
     {"Attendance", "who came to our raids in the last 10 weeks, and which misses an officer excused"},
