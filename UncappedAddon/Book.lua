@@ -243,12 +243,24 @@ function T.learners(id)
   local all = {C.me()}; for _, u in ipairs(T.others()) do local n = C.short(UnitName(u)); if n and not isSecret(n) then all[#all + 1] = n end end
   for _, n in ipairs(all) do if not has[n] then for _, j in ipairs(T.jobsOf(n)) do if j[1] == job then o[#o + 1] = n end end end end; table.sort(o); return o
 end
+-- who in my group is in line for a drop, by our loot rules: the highest spot that is there (BiS, Strong, Side grade), only people who don't have it. During a guild raid the ones with the fewest open wins tonight go first
+function T.inLine(id)
+  local w = T.wanted(id); if not w then return end; local live; for _, g in ipairs(T.guildRuns and T.guildRuns() or {}) do if g.live then live = g; break end end; local by = {}; if live then by = select(2, T.wins(live)) end
+  for _, k in ipairs({"b", "s", "g"}) do local l = {}
+    for _, n in ipairs(w[k]) do local got = false; if live then for _, x in ipairs(T.wonBy(n)) do if x.x.id == id and not x.x.de then got = true end end end; if not got then l[#l + 1] = n end end
+    if #l > 0 then local least; for _, n in ipairs(l) do local o = by[n] and by[n].open or 0; least = math.min(least or o, o) end; local go, wait = {}, {}; for _, n in ipairs(l) do local o = by[n] and by[n].open or 0; table.insert(o == least and go or wait, n) end; return go, wait, k, live ~= nil, w end end
+  return {}, {}, nil, live ~= nil, w
+end
+function T.lineFor(id)
+  local go, wait, k, live, w = T.inLine(id); if not go then return end; if not k then return GRAY .. (#w.w + #w.b + #w.s + #w.g > 0 and "Everybody here who wants it has it" or "Nobody here has it on their list") .. "|r" end
+  local t = GOLD .. "First in line here (" .. TIER[k] .. "): |r" .. T.few(go, 8); if #wait > 0 then t = t .. GRAY .. "\nAfter them, won something tonight: |r" .. T.few(wait, 6) end
+  if k == "g" then t = t .. GRAY .. "\nOff-specs go before a Side grade, ask first|r" end; return t
+end
 -- the people standing in my group who want it, for the loot master. Asked again after 3 seconds
 function T.hereLine(id)
   local n = GetNumGroupMembers(); if isSecret(n) or not n or n < 2 then return end; T.hereKept = T.hereKept or {}; local k = T.hereKept[id]; if k and GetTime() - k.at < 3 then return k.t end
   local t; if T.LEARN[id] then local l = T.learners(id); t = #l > 0 and WHITE .. "Can learn it here: |r" .. T.few(l, 8) or GRAY .. "Nobody here is known to have the profession|r"
-  else local w = T.wanted(id); if w then
-    if #w.b > 0 then t = GOLD .. "Here with BiS: |r" .. T.few(w.b, 8) elseif #w.s > 0 then t = WHITE .. "Nobody here has it as BiS. Strong: |r" .. T.few(w.s, 8) elseif #w.g > 0 then t = WHITE .. "Nobody here has it as BiS or Strong. Side grade: |r" .. T.few(w.g, 8) else t = GRAY .. (#w.w > 0 and "Everybody here who wants it has it" or "Nobody here has it on their list") .. "|r" end end end
+  else t = T.lineFor(id) end
   T.hereKept[id] = {at = GetTime(), t = t}; return t
 end
 -- the BiS line has to be seen in a hurry, in the middle of a raid: a star, capitals, and every spec in its class color

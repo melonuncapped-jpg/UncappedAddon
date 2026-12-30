@@ -1,7 +1,7 @@
 # Changelog
 
-## 0.47.9 (test version), Dec 29, 2026
-- In a group, item tooltips say who of the people there has it as BiS (or Strong), and doesn't have it yet.
+## 0.48.0 (test version), Dec 29, 2026
+- In a group, item tooltips say by name who is first in line, by our loot rules: BiS, then Strong, then Side grade, only people who don't have it. In a guild raid, whoever already won something that night comes after the others.
 - Drops that aren't gear have a line too: spell books, quest items, the mount, and for recipes who in the group could learn it.
 
 ## 0.47.8 (test version), Dec 29, 2026
