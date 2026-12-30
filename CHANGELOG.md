@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.53.1 (test version), Dec 30, 2026
+- Who can craft: a click on a name always opens the profile now, with the recipes of that profession in it. Before, some names opened a recipe list instead.
+- Clicking a name opens the profile on the sign-up list (also people who aren't in the guild), Specs, Raid buffs, and the guild bank for raiders. For officers a click there still writes the note.
+
 ## 0.53.0 (test version), Dec 30, 2026
 - Best enchants for every spec and slot, by SixtySim: My BiS, "Best enchants for this spec". Click one for who in the guild can make it. The item page says the best enchant for that slot too. Or type "enchants" in the search box.
 - Next raid: point at a name on the sign-up list to see the spec, click it for gear and more.
