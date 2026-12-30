@@ -1488,7 +1488,8 @@ local function detail(r)
   end
   if dropsIn(r.loot) > 0 then out[#out + 1] = {head = true, ACCENT .. "Trash|r"}; items(r.loot) end
   if r.small then local c, order = {}, {}; for _, x in ipairs(r.small) do local n = x.w or "?"; if not c[n] then c[n] = {0, 0}; order[#order + 1] = n end; c[n][x.q - 1] = c[n][x.q - 1] + 1 end; table.sort(order, function(a, b) return c[a][1] + c[a][2] > c[b][1] + c[b][2] end)
-    out[#out + 1] = {head = true, ACCENT .. "Greens and blues|r", right = GRAY .. #r.small .. " picked up|r"}; for _, n in ipairs(order) do out[#out + 1] = {"   " .. named(n, r), right = "|cff1eff00" .. c[n][1] .. " green|r   |cff0070dd" .. c[n][2] .. " blue|r", who = n} end end
+    out[#out + 1] = {head = true, ACCENT .. "Greens and blues|r", right = GRAY .. #r.small .. " picked up|r"}; for _, n in ipairs(order) do out[#out + 1] = {"   " .. named(n, r), right = "|cff1eff00" .. c[n][1] .. " green|r   |cff0070dd" .. c[n][2] .. " blue|r", who = n}
+      for q = 3, 2, -1 do for _, x in ipairs(r.small) do if (x.w or "?") == n and x.q == q then out[#out + 1] = {"        " .. icon(x.i) .. pretty(x.i), link = x.i} end end end end end
   local group = people(r); if #group > 0 then
     local ROLE = {TANK = 1, HEALER = 2, DAMAGER = 3}; table.sort(group, function(a, b) local x, y = ROLE[a.r] or 4, ROLE[b.r] or 4; if x ~= y then return x < y end; return a.n < b.n end)
     local down = 0; for _, b in ipairs(r.bosses) do if b.ok then down = down + 1 end end
