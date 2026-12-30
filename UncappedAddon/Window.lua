@@ -850,9 +850,9 @@ function P.link()
   local rows = {linkRow("Our website", "uncapped.win: BiS list, loot log, roster, rules", "uncapped.win"), linkRow("This addon on CurseForge", "Updates by itself with the CurseForge app", "www.curseforge.com/wow/addons/uncapped")}; if not need then table.insert(rows, 1, linkRow("Our Discord", "Raid sign-ups, news and voice", "discord.gg/Yc4UFgWdTS")) end
   parts[#parts + 1] = {t = "list", title = need and "More links" or nil, cols = cols, rows = rows}
   local function send(name, sub, text) return {name = name, sub = sub, r = ACCENT .. "Copy the message|r", click = function() T.link(text, "Press Ctrl+C, then paste it to your friend with Ctrl+V: whisper, guild chat or Discord. Esc closes this.") end, cells = {WHITE .. name .. "|r", GRAY .. sub .. "|r", ACCENT .. "copy the message|r"}} end
-  parts[#parts + 1] = {t = "list", title = "Send it to a friend", cols = cols, rows = {      -- one chat line each, 255 letters at most
+  if not out then parts[#parts + 1] = {t = "list", title = "Send it to a friend", cols = cols, rows = {      -- one chat line each, 255 letters at most
     send("Invite to the guild", "Raid nights, Discord and website in one message", "Come raid with <Uncapped>! Tue and Wed, 8 PM server time. Discord: https://discord.gg/Yc4UFgWdTS  Website: https://uncapped.win"),
-    send("Get the addon", "For guildies who don't have it yet", "Our guild addon: next raid, BiS list, who can craft what. Get it here: https://www.curseforge.com/wow/addons/uncapped")}}
+    send("Get the addon", "For guildies who don't have it yet", "Our guild addon: next raid, BiS list, who can craft what. Get it here: https://www.curseforge.com/wow/addons/uncapped")}} end
   parts[#parts + 1] = {t = "note", h = 60, note = WHITE .. "Stay safe: |r" .. GRAY .. "only get this addon from CurseForge or our GitHub. Never install a zip somebody sends you. It has no installer, and it never asks for your password.|r"}; return parts
 end
 -- the lists in the middle: a head, or a line with name, sub, r and click
