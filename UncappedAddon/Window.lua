@@ -1205,7 +1205,7 @@ local MENUS = {{head = "RAID"}, {"runs", "Next raid"}, {"bosses", "Bosses and lo
 local LOW = {{"link", "Links"}, {"settings", "Settings"}}
 -- in a guild raid or practice run right now
 local function raiding() local run, dungeon = C.rec(); return run ~= nil and (not dungeon or T.on()) or false end
-local function menuText(m) if m[1] == "runs" then local r = T.nextRaids()[1]; return raiding() and GOOD .. "live|r" or r and date("%a", r.pull) or "" elseif m[1] == "guild" then return tostring((online())) elseif m[1] == "me" then local n = 0; for _, x in ipairs(T.cooldowns()) do if x.ready then n = n + 1 end end; return n > 0 and n .. " ready" or "" elseif m[1] == "mybis" then local _, full = T.specOf(C.me()); if full and T.bis() then local got, all = T.haveOf(full); return all - got > 0 and all - got .. " left" or "" end end; return "" end
+local function menuText(m) if m[1] == "runs" then local r = T.nextRaids()[1]; return raiding() and GOOD .. "LIVE|r" or r and date("%a", r.pull) or "" elseif m[1] == "guild" then return tostring((online())) elseif m[1] == "me" then local n = 0; for _, x in ipairs(T.cooldowns()) do if x.ready then n = n + 1 end end; return n > 0 and n .. " ready" or "" elseif m[1] == "mybis" then local _, full = T.specOf(C.me()); if full and T.bis() then local got, all = T.haveOf(full); return all - got > 0 and all - got .. " left" or "" end end; return "" end
 function U.chrome()
   local s = simple(); local face, bold = s and "Regular" or "term", s and "SemiBold" or "term"
   body:ClearAllPoints(); body:SetPoint("TOPLEFT", win, "TOPLEFT", MENU + (mid.on and MID or 0), -TOP - 1); body:SetSize(PW, H - TOP - 9); win.midf:SetShown(mid.on)

@@ -2,6 +2,7 @@
 
 ## 0.47.7 (test version), Dec 29, 2026
 - Outside the guild the Links page only has the links, not the messages for friends.
+- The menu says LIVE while a raid is running.
 - Missing enchants: head, legs, neck and off hand count now. Before, it said "all done" without looking at them.
 
 ## 0.47.6 (test version), Dec 29, 2026
