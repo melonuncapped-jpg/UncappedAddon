@@ -1,4 +1,4 @@
--- Uncapped Addon 0.53.1 (test version)
+-- Uncapped Addon 0.53.2 (test version)
 -- The guild addon of <Uncapped>. Works by itself, there is nothing to press.
 -- * In a raid it writes down bosses, pulls, who was there, drops, and who the loot was handed to. Dungeons are saved the same way, but only on this PC: they are never shared or sent.
 -- * Damage, healing and deaths per boss come from the game's own meter. Guild raids are shared with the guild (Nums.lua), dungeons stay on this PC.
@@ -11,7 +11,7 @@
 -- Always on for every character in <Uncapped>, unless it is turned off in the Me tab. Outside <Uncapped> the addon is closed.
 -- /uncapped = open the window. The new window is in Window.lua, recipes and the BiS list are in Book.lua. /uncapped old = the window from 0.15
 
-local ADDON, VERSION, PREFIX, GUILD = "UncappedAddon", "0.53.1", "UNCAPPED3", "Uncapped"
+local ADDON, VERSION, PREFIX, GUILD = "UncappedAddon", "0.53.2", "UNCAPPED3", "Uncapped"
 local db, whoami
 local _, T = ...; T = T or {}   -- shared with Book.lua and Window.lua: practice runs, rolls, kill counters, weekly quest. T.on() = we are in a practice run right now
 local say = function(t) print("|cffd7b8ff[Uncapped Addon]|r " .. t) end
@@ -587,8 +587,10 @@ function T.paste(text)
   for part in (text .. "@@@"):gmatch("(.-)@@@") do
     local ok, m
     if part:find("UNW1@", 1, true) then ok, m = pcall(T.pasteSite, part) elseif part:find("UNB1~", 1, true) then ok, m = pcall(T.pasteBis, part) elseif part:find("UNN1~", 1, true) then ok, m = pcall(T.pasteNext, part) elseif part:find("UNP1~", 1, true) then ok, m = pcall(T.pasteParse, part) elseif part:find("UNC1~", 1, true) then ok, m = pcall(T.pasteList, part) end
-    if ok ~= nil then m = ok and m or "that didn't work: " .. clean(m); if m and not (m:find("^You already") and #out > 0) then out[#out + 1] = m end end
+    if ok ~= nil then m = ok and m or "that didn't work: " .. clean(m); if m and not (m:find("^You already") and #out > 0) then local seen; for _, x in ipairs(out) do seen = seen or x == m end; if not seen then out[#out + 1] = m end end end
   end
+  local list, first = {}, nil; for i = #out, 1, -1 do local one = out[i]:match("^Parses loaded: (.+)%.$"); if one then table.insert(list, 1, one); first = i; table.remove(out, i) end end      -- one line for all the nights
+  if first then table.insert(out, math.min(first, #out + 1), "Parses loaded, " .. #list .. (#list == 1 and " raid: " or " raids: ") .. table.concat(list, ", ") .. ". Passing them on to the guild.") end
   return #out > 0 and table.concat(out, " ") or "That is not a text from uncapped.win."
 end
 ---------------------------------------------------------------- the small pop-up: boss kills with their drops, and a newer version. It never says who won something

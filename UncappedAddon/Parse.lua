@@ -36,9 +36,10 @@ local function have() T.parseNights(); local o = {}; for _, x in ipairs(C.db().p
 local function say() local l = {}; for k, x in pairs(have()) do l[#l + 1] = k .. "." .. x.made end; table.sort(l, function(a, b) return a > b end); while #l > 9 do table.remove(l) end; if #l > 0 then toldAt = GetTime(); C.send("GUILD", "O;=Y!;" .. table.concat(l, ",")) end end
 function T.offerParse(min, max) if not mayShare(C.me()) then return end; local from = GetTime(); C_Timer.After(math.random(min, max), function() if toldAt < from then say() end end) end
 function T.pasteParse(text)
+  text = text:gsub("||", "|")                  -- the game doubles every | that is pasted into a text box
   if not mayShare(C.me()) then return "Only raiders and officers can load parses." end; text = text:match("UNP1~.*~%d+"); if not text or not read(text) then return "Part of the parses is missing. Copy the code again." end; T.parseNights()
   local new, x = keep(text, C.me()); if not new then return "You already have the parses of that raid." end
-  toldAt = -999; T.offerParse(1, 2); C.refresh(); return "Parses loaded: " .. x.raid .. ", " .. date("%b %d", x.start) .. ". Passing them on to the guild."
+  toldAt = -999; T.offerParse(1, 2); C.refresh(); return "Parses loaded: " .. x.raid .. " " .. date("%b %d", x.start) .. "."
 end
 local function hand(key, m, tries)
   local x = have()[key]; if not x or x.made ~= m then return end; if handing then if tries < 20 then C_Timer.After(8, function() hand(key, m, tries + 1) end) end; return end

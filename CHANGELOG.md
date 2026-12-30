@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.53.2 (test version), Dec 30, 2026
+- Pasting parses works for every raid now. Before, only nights with one boss got through, the rest said "Part of the parses is missing".
+- The answer after pasting is one short line for all the parses.
+
 ## 0.53.1 (test version), Dec 30, 2026
 - Who can craft: a click on a name always opens the profile now, with the recipes of that profession in it. Before, some names opened a recipe list instead.
 - Clicking a name opens the profile on the sign-up list (also people who aren't in the guild), Specs, Raid buffs, and the guild bank for raiders. For officers a click there still writes the note.
