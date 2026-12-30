@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.52.1 (test version), Dec 30, 2026
+- After the raid: Next raid shows "Your last raid", so Who got what and For DE still work for a day.
+- Officers: "All for DE" marks everything you hold that nobody who was there needs for their main spec.
+
 ## 0.52.0 (test version), Dec 30, 2026
 - Current raid, Specs: what everybody really plays, from their talent points, next to the spec on the roster. For officers and the raid leader. People with the addon share their talents, the others are looked at like with Inspect.
 - Ready check: a pop-up tells you which buffs you miss (Fortitude, Mark, Intellect, Spirit, blessing, flask, food) and who to ask. Only you see it, Settings turns it off. Officers get the missing buffs of the whole raid in their own chat.

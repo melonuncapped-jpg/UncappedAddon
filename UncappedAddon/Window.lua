@@ -774,7 +774,7 @@ local function nextParts(parts, skip)
 end
 -- the drops of the raid that runs right now, newest first, and who has each one (a trade moves it). Only for somebody who opens this page, never a chat line
 function T.gotRows(run)
-  local all, o = T.lootRows({loot = run, r = run, raid = run.raid, start = run.start, live = true}), {}
+  local all, o = T.lootRows({loot = run, r = run, raid = run.raid, start = run.start, live = run == C.rec()}), {}
   for i, x in ipairs(all) do if not x.mat then x.at = i; o[#o + 1] = x end end; table.sort(o, function(a, b) if a.t ~= b.t then return a.t > b.t end; return a.at < b.at end)
   for i, x in ipairs(o) do local name, who = C.icon(x.link) .. C.pretty(x.link), x.de and ACCENT .. "disenchanted|r" or x.fd and ACCENT .. "for disenchant|r" or x.now and C.classed(x.now, C.classOf(x.now)) or GRAY .. "not seen yet|r"
     o[i] = {name = name, sub = x.boss, link = x.link, r = who, rsub = x.fd and x.now and "with " .. x.now or not x.de and x.now and T.fitText(x.now, x.id) or nil, wide = 170, btn = T.canMark(x) and {x.fd and "Undo" or "For DE", function() T.markDE(x.id, x.now, not x.fd); U.draw() end} or nil, cells = {name, GRAY .. x.boss .. "|r", who .. (T.canMark(x) and ACCENT .. (x.fd and " undo" or " DE?") .. "|r" or "")}} end
@@ -784,9 +784,11 @@ function T.smallRows(run)
   local rows = {}; for q = 3, 2, -1 do for i = #(run.small or {}), 1, -1 do local x = run.small[i]; if x.q == q then local name, who = C.icon(x.i) .. C.pretty(x.i), x.w and C.classed(x.w, C.classOf(x.w)) or GRAY .. "not seen|r"; rows[#rows + 1] = {name = name, link = x.i, r = who, wide = 180, cells = {name, "", who}} end end end
   return #rows > 0 and {t = "list", title = "Greens and blues", right = "blues first", cols = {{"Item", w = 330}, {"", w = 250}, {"Who", w = 178, right = true}}, rows = rows} or nil
 end
-function P.tonight()
-  local run = C.rec(); local rows = run and T.gotRows(run) or {}; if #rows == 0 then return {{t = "note", h = 34, note = "Nothing has dropped yet."}} end
-  return {{t = "hero", title = "Who got what", sub = run.raid .. ", " .. #rows .. (#rows == 1 and " item" or " items") .. " so far. Seen by your addon, trades included." .. (T.deSee() and " For DE = you only hold it, it doesn't count as a win." or "")}, {t = "list", title = "Newest first", cols = {{"Item", w = 330}, {"Boss", w = 250}, {"Who", w = 178, right = true}}, rows = rows}, T.smallRows(run)}
+function T.tonightPage()
+  local run, live = T.lastRaid(); local rows = run and T.gotRows(run) or {}; local left = run and T.leftWithMe() or {}
+  if #left > 1 then local n = {}; for i, x in ipairs(left) do n[i] = x.name end; table.insert(rows, 1, {name = ACCENT .. #left .. " you hold that nobody there needs|r", sub = "Going by our list, main specs. Undo works on each one", wide = 170, tip = {WHITE .. "All of these get marked|r", unpack(n)}, btn = {"All for DE", function() for _, x in ipairs(left) do T.markDE(x.id, x.now, true) end; U.draw() end}, cells = {ACCENT .. #left .. " you hold, nobody needs them|r", "", ACCENT .. "all for DE|r"}}) end
+  if #rows == 0 then return {{t = "note", h = 34, note = "Nothing has dropped yet."}} end
+  return {{t = "hero", title = "Who got what", sub = run.raid .. (live and ", so far. Seen" or ", " .. date("%a, %b %d", run.start) .. ". Seen by your addon, trades included." .. (T.deSee() and " For DE = you only hold it, it doesn't count as a win." or ""))}, {t = "list", title = "Newest first", cols = {{"Item", w = 330}, {"Boss", w = 250}, {"Who", w = 178, right = true}}, rows = rows}, T.smallRows(run)}
 end
 function P.runs()
   local parts, l, run, dungeon, me = {}, T.current(), nil, nil, C.me(); run, dungeon = C.rec(); local live = run and not dungeon or T.on()
@@ -817,11 +819,13 @@ function P.runs()
           if #three > 0 then rows[#rows + 1] = {name = "Top " .. k[2]:lower(), sub = table.concat(three, GRAY .. ", |r"), r = now2 and C.classed(now2.n, C.classOf(now2.n)) or nil, rsub = now2 and "last pull " .. C.num(now2.p) .. "/s" or nil, wide = 140, click = function() U.run(run) end, cells = {"Top " .. k[2]:lower(), table.concat(three, GRAY .. ", |r"), ""}} end
           local _, other = T.tops(run, k[1] == "d" and "h" or "d"); if mine and mine.v > (other and other.v or 0) then rows[#rows + 1] = {name = "You, " .. k[2]:lower(), sub = "#" .. place .. " tonight", r = WHITE .. C.num(mine.p) .. "/s|r", rsub = m2 and "last pull " .. C.num(m2.p) .. "/s" or nil, mine = true, wide = 140, click = function() U.run(run) end, cells = {"You, " .. k[2]:lower(), WHITE .. C.num(mine.p) .. "/s|r" .. GRAY .. ", #" .. place .. " tonight|r", ""}} end end
         if #rows > 0 then b[#b + 1] = {t = "list", title = "Tonight's tops", right = "per second, all pulls", cols = {{"", w = 110}, {"", w = 330}, {"", w = 20}}, rows = rows} end end
-      local got = run and T.gotRows(run) or {}; if #got > 0 then local few = {}; for i = 1, math.min(#got, 12) do few[i] = got[i] end; local small = #(run.small or {}); if #got > 12 or small > 0 then local more = ACCENT .. (#got > 12 and "See all " .. #got .. (small > 0 and ", and " .. small .. " greens and blues" or "") or "See " .. small .. (small == 1 and " green or blue" or " greens and blues")) .. "|r"; few[#few + 1] = {name = more, click = function() U.open(P.tonight) end, cells = {more, "", ""}} end
+      local got = run and T.gotRows(run) or {}; if #got > 0 then local few = {}; for i = 1, math.min(#got, 12) do few[i] = got[i] end; local small = #(run.small or {}); if #got > 12 or small > 0 then local more = ACCENT .. (#got > 12 and "See all " .. #got .. (small > 0 and ", and " .. small .. " greens and blues" or "") or "See " .. small .. (small == 1 and " green or blue" or " greens and blues")) .. "|r"; few[#few + 1] = {name = more, click = function() U.open(T.tonightPage) end, cells = {more, "", ""}} end
         b[#b + 1] = {t = "list", title = "Who got what", right = #got .. (#got == 1 and " item" or " items"), cols = {{"Item", w = 190}, {"Boss", w = 110}, {"Who", w = 160, right = true}}, rows = few} end
       parts[#parts + 1] = #a > 0 and {t = "cols", a, b} or b[1]; if #a == 0 then parts[#parts + 1] = b[2] end
     end
   end
+  local was, on2 = T.lastRaid(); if was and not on2 and not live then local n, left = #T.gotRows(was), #T.leftWithMe()
+    parts[#parts + 1] = {t = "list", title = "Your last raid", cols = {{"Your last raid", w = 270}, {"", w = 348}, {"", w = 140, right = true}}, rows = {{name = "Who got what", sub = was.raid .. ", " .. n .. " items", r = left > 0 and GOLD .. left .. " to mark for DE|r" or ACCENT .. "open|r", click = function() U.open(T.tonightPage) end, cells = {WHITE .. "Who got what|r", was.raid .. ", " .. n .. " items", left > 0 and GOLD .. left .. " to mark for DE|r" or ACCENT .. "open|r"}}}} end
   if not live then local al = awayList(); if al then parts[#parts + 1] = al end end; nextParts(parts, live); return parts
 end
 -- Testing: officers only. A practice run from start to end: is everything ready, open the rolls, and does the loot end up with the winner
