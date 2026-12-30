@@ -675,6 +675,14 @@ local function table3(kind, title, cols) return function() local l = C.build[kin
   return {{t = "hero", title = title, sub = sub}, {t = "list", cols = cols, rows = rows}} end end
 local srPage = table3("sr", "Soft reserves", {{"Item", w = 270}, {"BiS goes first", w = 250}, {"Reserved by", w = 238}})
 local eatPage = table3("eat", "Flasks and food", {{"Raider", w = 180}, {"Flask", w = 180}, {"Food", w = 80}, {"Elixirs", w = 318}})
+function P.buffs()
+  local l, bless = T.buffCheck(); local rows, fine, far = {}, 0, 0
+  for i, p in ipairs(l) do if p.far then far = far + 1 elseif #p.no == 0 then fine = fine + 1 end; local miss = {}; for k, w in ipairs(p.no) do miss[k] = w == "Blessing" and (bless > 1 and "Blessing (" .. p.bless .. " of " .. bless .. ")" or "Blessing") or w end
+    local v = p.far and GRAY .. "too far away or dead|r" or #miss == 0 and GOOD .. "all there|r" or WARN .. table.concat(miss, ", ") .. "|r"; local name = C.classed(p.n, p.c); rows[i] = {name = name, r = v, wide = 480, plain = true, cells = {name, v}} end
+  if #rows == 0 then rows[1] = {name = "Nobody here yet", plain = true, cells = {GRAY .. "nobody here yet|r", ""}} end
+  return {{t = "hero", title = "Raid buffs", sub = fine .. " of " .. #l - far .. " have everything" .. (far > 0 and ", " .. far .. " too far away or dead" or "") .. ". It looks between fights.", btn = {"Tell the raid", T.tellBuffs, 110}},
+    {t = "note", h = 44, note = "The button writes the missing buffs in " .. (IsInRaid() and "raid" or "party") .. " chat, so everybody sees them. It only asks for what the classes here can give. One blessing per paladin, two are enough."}, {t = "list", title = "Who misses what", cols = {{"Raider", w = 200}, {"Missing", w = 558}}, rows = rows}}
+end
 local rollPage = table3("roll", "Rolls", {{"Item", w = 270}, {"Reserved by", w = 200}, {"Rolls", w = 288}})
 -- bosses and their loot: what is BiS for you, what you have, who reserved it
 local GEM = "|TInterface\\TargetingFrame\\UI-RaidTargetingIcon_3:13:13:0:0|t "      -- Strong. The star is BiS
@@ -781,6 +789,7 @@ function P.runs()
     local left = {"Your reserves", "Others on it", rows = {}}; for _, m in ipairs(mine) do left.rows[#left.rows + 1] = {cells = {m[1], m[2] == 0 and GOOD .. "only you|r" or WHITE .. m[2] .. "|r"}, link = "item:" .. m[3]} end; if #mine == 0 then left.rows[1] = {cells = {GRAY .. (l and "nothing reserved|r" or "no list loaded|r")}} end; left.rows[#left.rows + 1] = {cells = {ACCENT .. "see everyone|r"}, click = function() U.open(srPage) end}
     local ready = {"Ready check", "", rows = {}}; local function add2(a, b, fn, tip) ready.rows[#ready.rows + 1] = {cells = {WHITE .. a .. "|r", b}, click = fn, tip = tip} end
     if T.watching() then
+      if C.isOfficer(me) or T.deSee() then local bad = 0; for _, p in ipairs((T.buffCheck())) do for _, w in ipairs(p.no) do if w ~= "Food" and w ~= "Flask" then bad = bad + 1; break end end end; add2("Raid buffs", bad == 0 and GOOD .. "all there|r" or WARN .. bad .. (bad == 1 and " raider misses some|r" or " raiders miss some|r"), function() U.open(P.buffs) end) end
       local seen, fl, food, miss, only, el = 0, 0, 0, {}, 0, 0; for i = 1, GetNumGroupMembers() do local n = IsInRaid() and C.short((GetRaidRosterInfo(i))) or i == GetNumGroupMembers() and me or C.short(UnitName("party" .. i)); if n then local x = T.ate[n]; if x then seen = seen + 1; if x.f then only = only + 1 end; if #x.e > 0 then el = el + 1 end; if x.f or #x.e > 0 then fl = fl + 1 end; if x.d then food = food + 1 end end; if l and not have[n] then miss[#miss + 1] = n end end end
       if C.isOfficer(me) then add2("Flask / elixirs", WHITE .. only .. " / " .. el .. "|r" .. (fl < seen and WARN .. "   " .. seen - fl .. " neither|r" or ""), function() U.open(eatPage) end); add2("Food", WHITE .. food .. " of " .. seen .. "|r", function() U.open(eatPage) end) else local x = T.ate[me]; add2("Your flask or elixir", x and (x.f and GOOD .. "flask|r" or #x.e > 0 and GOOD .. (#x.e == 1 and "1 elixir|r" or #x.e .. " elixirs|r") or WARN .. "no|r") or GRAY .. "?|r"); add2("Your food", x and (x.d and GOOD .. "yes|r" or WARN .. "no|r") or GRAY .. "?|r") end
       if l and C.isOfficer(me) then add2("No soft reserves", #miss == 0 and GOOD .. "nobody|r" or WARN .. #miss .. (#miss == 1 and " raider|r" or " raiders|r"), nil, #miss > 0 and miss or nil) end
@@ -1048,6 +1057,7 @@ local ABOUT = {
     {"Raid loot afterwards", "if something you won in our raids was later traded, sold to a vendor or disenchanted. Your copy tells an officer's copy. Only items from our own raids, never from a pug. You see your own list in Overview"},
     {"Performance", "who is often at the bottom in damage, healing or parses, who dies a lot, and who often has no flask. It needs several raids, one bad night never shows"},
     {"Attendance", "who came to our raids in the last 10 weeks, and which misses an officer excused"},
+    {"Raid buffs", "who has Fortitude, Mark of the Wild, Intellect, Spirit and blessings on right now. Anybody in the raid can see that in the game too. It isn't saved"},
     {"Flasks and food", "who had them before each pull in guild raids. Everybody else only sees their own, with the pulls where something was missing"},
     {"Guild bank", "what was taken out"},
     {"The guild list", "an officer's copy saves it from the game for the website: name, rank, level, class, last online, professions. No notes, no zones"}},
@@ -1066,7 +1076,7 @@ local ABOUT = {
   {"Good to know",
     {"Your bags", "it looks for four things: items from the BiS list, loot from our raids, potions you used on a boss, and what came out of the weekly box. Nothing else in there is saved or sent"},
     {"Never", "your whispers, what people write in chat, or your mail. It only reads the game's own lines about loot and /roll"},
-    {"It doesn't act for you", "no clicking, trading or writing in chat. One exception: in a practice run the loot master's copy gives the item to whoever won the roll"},
+    {"It doesn't act for you", "no clicking, trading or writing in chat. Two exceptions: in a practice run the loot master's copy gives the item to whoever won the roll, and when an officer or the raid leader presses Tell the raid, the missing buffs go to raid chat"},
     {"No locks on files", "the pages decide who sees what. But somebody who opens their own addon file on their PC could also find flasks and parses of others in it"},
     {"The website", "gets nothing from this addon by itself, only what somebody uploads there by hand: bosses, who was there, drops and who has them. The site also reads Blizzard's armory and our public Warcraft Logs, those are open to everybody"},
     {"Turn it all off", "Settings, This character. Then it saves nothing and sends nothing"}},

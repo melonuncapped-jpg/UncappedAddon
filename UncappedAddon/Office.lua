@@ -218,3 +218,34 @@ local function remind()
   T.addToast({title = C.GOLD .. "Bring the logs in|r", text = C.GRAY .. what .. "\nClick to see the three steps.|r", lines = 2, time = 20, click = function() T.openLogs() end})
 end
 local function tick() C_Timer.After(60, tick); pcall(remind) end; C_Timer.After(90, tick)
+---------------------------------------------------------------- raid buffs: who misses what, and a button that tells the raid
+-- Only asks for what this group can give: no priest = nobody misses Fortitude. One blessing per paladin, so one paladin = one blessing each.
+-- {n, c, no = {what is missing}, far = can't tell} for everybody, how many paladins, who can give what
+local MANA = {WARRIOR = false, ROGUE = false}
+local GIVES = {{"Fortitude", "PRIEST", "priests"}, {"Mark of the Wild", "DRUID", "druids"}, {"Intellect", "MAGE", "mages", true}, {"Spirit", "PRIEST", "priests", true}}
+function T.buffCheck(fresh)
+  local o, has, some, num = {}, {}, {}, GetNumGroupMembers(); if isSecret(num) or not num then return o, 0 end; fresh = fresh and not InCombatLockdown()
+  for i = 1, num do if fresh then T.lookAt(i) end; local unit = IsInRaid() and "raid" .. i or i == num and "player" or "party" .. i; local n = IsInRaid() and C.short((GetRaidRosterInfo(i))) or unit == "player" and C.me() or C.short(UnitName(unit))
+    if n then local _, c = UnitClass(unit); if isSecret(c) or type(c) ~= "string" then c = C.classOf(n) end; local x = T.ate[n]; o[#o + 1] = {n = n, c = c, x = x, no = {}, far = x == nil}; if c then has[c] = (has[c] or 0) + 1 end; for k in pairs(x and x.b or {}) do some[k] = true end end end
+  local bless = math.min(2, has.PALADIN or 0)
+  for _, p in ipairs(o) do local x, b = p.x, p.x and p.x.b or {}; if x then
+    for _, g in ipairs(GIVES) do if has[g[2]] and not b[g[1]] and (not g[4] or MANA[p.c] == nil) and (g[1] ~= "Spirit" or some.Spirit) then p.no[#p.no + 1] = g[1] end end      -- Spirit is a talent: only when somebody in the group has it on
+    local n = 0; for k in pairs(b) do if k:sub(1, 1) == "+" then n = n + 1 end end; if n < bless then p.no[#p.no + 1] = "Blessing"; p.bless = n end
+    if not x.f and #x.e == 0 then p.no[#p.no + 1] = "Flask" end; if not x.d then p.no[#p.no + 1] = "Food" end end end
+  table.sort(o, function(a, d) local x, y = a.far and -1 or #a.no, d.far and -1 or #d.no; if x ~= y then return x > y end; return a.n < d.n end); return o, bless
+end
+-- the lines for raid chat, one per buff, short enough for the game
+function T.buffLines(l)
+  local by, first, seen, out = {}, {}, 0, {}; for _, p in ipairs(l) do local f = p.n:match("^%S+"); first[f] = (first[f] or 0) + 1; if not p.far then seen = seen + 1 end end
+  for _, p in ipairs(l) do local f = p.n:match("^%S+"); for _, w in ipairs(p.no) do by[w] = by[w] or {}; table.insert(by[w], first[f] == 1 and f or p.n) end end
+  local function add(w, label) local x = by[w]; if not x then return end; table.sort(x); local text = label .. ": " .. (#x == seen and seen > 2 and "everybody" or table.concat(x, ", ")); if #text > 230 then text = label .. ": " .. #x .. " of " .. seen .. " miss it" end; out[#out + 1] = text end
+  for _, g in ipairs(GIVES) do add(g[1], "Missing " .. g[1] .. " (" .. g[3] .. ")") end; add("Blessing", "Missing a blessing (paladins)"); add("Flask", "No flask or elixir"); add("Food", "No food buff"); return out
+end
+local toldAt
+function T.tellBuffs()                       -- only ever runs when an officer or the raid leader presses the button
+  if not T.deSee() and not C.isOfficer(C.me()) then return end; if InCombatLockdown() then return C.say("not during a fight. Try again right after.") end
+  if toldAt and GetTime() - toldAt < 20 then return C.say("you just told them. Wait " .. math.ceil(20 - (GetTime() - toldAt)) .. " seconds.") end
+  local lines, to = T.buffLines((T.buffCheck(true))), IsInRaid() and "RAID" or "PARTY"; if #lines == 0 then return C.say("nobody in sight misses anything, so nothing was sent.") end
+  local write = C_ChatInfo and C_ChatInfo.SendChatMessage or SendChatMessage; toldAt = GetTime(); local ok, err = true, nil; for _, t in ipairs(lines) do if ok then ok, err = pcall(write, t, to) end end
+  if not ok then C.save("Raid buffs, telling the raid", "error", C.clean(err)); C.say("the game didn't let the addon write in raid chat. Open the list and call it out.") end; C.refresh()
+end

@@ -60,6 +60,7 @@ The guild addon of **Uncapped** (World of Warcraft: Forever).
 - **Sharing:** your class, spec, level, gear, enchants, professions, the recipes you know and what they need, durability, raid lockouts, dungeon and raid boss kills, the weekly dungeon quest and what came out of your weekly satchels go to guild members who have this addon. In a raid it also shares trades and disenchants of items that dropped in that raid. It also shows which addon version you have.
 - **Guild list** (officers only): an officer's copy writes the guild list into its own file: name, rank, level, class, when somebody was last online, professions. It is for uncapped.win. No notes and no zones, and it isn't sent in game.
 - **Soft reserves** (Next raid): the soft reserve list from uncapped.win. An officer pastes it once, everyone gets it.
+- **Raid buffs** (Current raid, officers and the raid leader): who has Fortitude, Mark of the Wild, Intellect, Spirit and blessings on right now. Anybody in the raid can see that in the game too. It isn't saved.
 - **Flasks and food** (Next raid): who had a flask, elixirs and food on before each pull, in guild raids and practice runs. The addon looks between fights, because the game hides buffs in a fight. Officers see the raid, everyone else sees their own line. After a boss your copy also tells the raid which potions and runes you used and if your weapon had an oil or stone. It stays on the PCs in the raid, the website doesn't read it.
 - **Finished guild raids** (bosses, who was there, loot, trades) go to guild members who have this addon.
 - **Raiding right now:** while a guild raid is running, everyone else with the addon sees its progress: bosses down, wipes and the last pull. Sent after each pull, without names of who died or did what.
@@ -92,6 +93,6 @@ When you win an item, somebody else didn't. A whole raid gave up its evening for
 ## What it never does
 
 - It never reads your whispers, your mail or what people write in chat. It only reads the game's own lines about loot and /roll.
-- It never clicks, trades or writes in chat for you. It only rolls when you press the Roll button. One exception: in a practice run the loot master's copy gives the item to whoever won the roll.
+- It never clicks, trades or writes in chat for you. It only rolls when you press the Roll button. Two exceptions: in a practice run the loot master's copy gives the item to whoever won the roll, and when an officer or the raid leader presses "Tell the raid", the missing buffs go to raid chat.
 - The pages decide who sees what, but there is no lock on files: somebody who opens their own addon file could also find flasks and parses of others in it.
 - It can't reach the internet. Nothing gets from here to the website unless someone picks the file there. The website itself also reads Blizzard's armory and our public Warcraft Logs, for gear, professions and parses.

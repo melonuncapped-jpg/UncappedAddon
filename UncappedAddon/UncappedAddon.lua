@@ -1,4 +1,4 @@
--- Uncapped Addon 0.48.1 (test version)
+-- Uncapped Addon 0.49.0 (test version)
 -- The guild addon of <Uncapped>. Works by itself, there is nothing to press.
 -- * In a raid it writes down bosses, pulls, who was there, drops, and who the loot was handed to. Dungeons are saved the same way, but only on this PC: they are never shared or sent.
 -- * Damage, healing and deaths per boss come from the game's own meter. Guild raids are shared with the guild (Nums.lua), dungeons stay on this PC.
@@ -11,7 +11,7 @@
 -- Always on for every character in <Uncapped>, unless it is turned off in the Me tab. Outside <Uncapped> the addon is closed.
 -- /uncapped = open the window. The new window is in Window.lua, recipes and the BiS list are in Book.lua. /uncapped old = the window from 0.15
 
-local ADDON, VERSION, PREFIX, GUILD = "UncappedAddon", "0.48.1", "UNCAPPED3", "Uncapped"
+local ADDON, VERSION, PREFIX, GUILD = "UncappedAddon", "0.49.0", "UNCAPPED3", "Uncapped"
 local db, whoami
 local _, T = ...; T = T or {}   -- shared with Book.lua and Window.lua: practice runs, rolls, kill counters, weekly quest. T.on() = we are in a practice run right now
 local say = function(t) print("|cffd7b8ff[Uncapped Addon]|r " .. t) end
@@ -945,6 +945,8 @@ end
 local EAT = {}
 for id in ("17626 17627 17628 17629 1293740 1293741 1293742 1293743"):gmatch("%d+") do EAT[tonumber(id)] = "f" end
 for id in ("3593 10667 10668 10669 10692 10693 11328 11334 11348 11349 11371 11390 11396 11405 11474 16323 16325 16326 16327 16329 17038 17535 17537 17538 17539 21920 22790 24361 24363 25722 25804 1250918 1250920 1250925 1250926 1250928 1250931 1250932 1250940 1250941 1250948 1250972 1250978 1250979 1250981 1250984 1250985 1250986 1250989 1310077"):gmatch("%d+") do EAT[tonumber(id)] = "e" end
+T.BUFF = {["Power Word: Fortitude"] = "Fortitude", ["Prayer of Fortitude"] = "Fortitude", ["Mark of the Wild"] = "Mark of the Wild", ["Gift of the Wild"] = "Mark of the Wild", ["Arcane Intellect"] = "Intellect", ["Arcane Brilliance"] = "Intellect", ["Divine Spirit"] = "Spirit", ["Prayer of Spirit"] = "Spirit"}
+T.BLESS = {Kings = true, Might = true, Wisdom = true, Sanctuary = true, Light = true}
 T.ate = {}
 function T.watching() return rec ~= nil and (not dungeon or T.on()) end
 function T.buffs(unit)                       -- nil = can't tell. Never guess: somebody far away or dead must not look like somebody without food
@@ -955,6 +957,7 @@ function T.buffs(unit)                       -- nil = can't tell. Never guess: s
     if look(a) == "hidden" or isSecret(a.spellId) or isSecret(a.name) then return end
     local kind, name = EAT[a.spellId], tostring(a.name)
     if kind == "f" or not kind and name:find("^Flask of") then o.f = name elseif kind == "e" or not kind and name:find("Elixir") then o.e[#o.e + 1] = name elseif name:find("^Well Fed") and not name:find("XP") then o.d = true end
+    o.b = o.b or {}; local buff, bless = T.BUFF[name], name:match("^Blessing of (%a+)") or name:match("^Greater Blessing of (%a+)"); if buff then o.b[buff] = true elseif bless and T.BLESS[bless] then o.b["+" .. bless] = true end
     if unit == "player" and rec then rec.mybuffs = rec.mybuffs or {}; rec.mybuffs[name] = a.spellId end
   end
   table.sort(o.e); return o

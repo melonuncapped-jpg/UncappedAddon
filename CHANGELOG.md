@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.49.0 (test version), Dec 29, 2026
+- Current raid, Raid buffs: who misses Fortitude, Mark of the Wild, Intellect, Spirit, blessings, flask or food. For officers and the raid leader. It only asks for what the classes in the group can give.
+- Button "Tell the raid": writes the missing buffs in raid chat, one line per buff. Only when somebody presses it, never by itself.
+
 ## 0.48.1 (test version), Dec 29, 2026
 - Current raid: "Who got what" shows every drop of tonight, newest first, with the boss and who has it. Trades count.
 - Greens and blues show the items now, not only how many.
