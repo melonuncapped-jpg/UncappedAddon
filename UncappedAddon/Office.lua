@@ -307,3 +307,22 @@ end
 local e2 = CreateFrame("Frame"); pcall(e2.RegisterEvent, e2, "INSPECT_READY"); e2:SetScript("OnEvent", function(_, _, guid) pcall(looked, guid) end)
 function T.lookRound() if T.lookingOn then return end; T.lookingOn = true; local function go() C_Timer.After(3, go); if C.db() and C.me() and C.active() then pcall(lookNext) end end; go() end
 C_Timer.After(20, T.lookRound)
+---------------------------------------------------------------- your own missing buffs, when a ready check starts. Only you see it
+local WHO = {Fortitude = "ask a priest", ["Mark of the Wild"] = "ask a druid", Intellect = "ask a mage", Spirit = "ask a priest", Blessing = "ask a paladin"}
+function T.myBuffs()                         -- list of what I miss right now
+  if not T.watching() or InCombatLockdown() then return nil end; for i = 1, GetNumGroupMembers() do local n = IsInRaid() and C.short((GetRaidRosterInfo(i))) or i == GetNumGroupMembers() and C.me(); if n == C.me() then T.lookAt(i) end end
+  for _, p in ipairs((T.buffCheck())) do if p.n == C.me() then return not p.far and p.no or nil end end; return nil
+end
+function T.readyMe()
+  if C.db().map.nobuff then return end; local l = T.myBuffs(); if not l or #l == 0 then return end
+  local o = {}; for i, w in ipairs(l) do o[i] = C.WARN .. w .. "|r" .. (WHO[w] and C.GRAY .. ", " .. WHO[w] .. "|r" or "") end
+  T.addToast({key = "ready", title = C.WHITE .. "Ready check: you're missing|r", text = table.concat(o, "\n"), lines = #o, icon = 135987, time = 12}, true); C.say("ready check, you're missing: " .. table.concat(l, ", ") .. ". Only you see this.")
+end
+local e3 = CreateFrame("Frame"); pcall(e3.RegisterEvent, e3, "READY_CHECK"); e3:SetScript("OnEvent", function() if not C.db() or not C.me() or not C.active() then return end; C_Timer.After(0.3, function() local ok, err = pcall(T.readyMe); if not ok then C.save("Ready check, my buffs", "error", C.clean(err)) end end) end)
+---------------------------------------------------------------- tonight's tops: the best three, and your own place. Never who is last
+-- key "d" or "h". Per second over the kills and wipes somebody was in. last = only the last pull
+function T.tops(run, key, last)
+  local by, l = {}, {}; for i, b in ipairs(run.bosses or {}) do if b.dm and (b.len or 0) >= 20 and (not last or i == #run.bosses) then for n, x in pairs(b.dm) do local t = by[n] or {n = n, v = 0, s = 0}; by[n] = t; t.v = t.v + (x[key] or 0); t.s = t.s + b.len end end end
+  for _, t in pairs(by) do if t.v > 0 and t.s > 0 then t.p = t.v / t.s; l[#l + 1] = t end end; table.sort(l, function(a, b) if a.p ~= b.p then return a.p > b.p end; return a.n < b.n end)
+  local mine, place; for i, t in ipairs(l) do if t.n == C.me() then mine, place = t, i end end; return l, mine, place
+end

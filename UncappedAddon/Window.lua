@@ -811,6 +811,12 @@ function P.runs()
     if live then
       local a, b = {}, {}; if run then for _, name in ipairs(T.RAIDS) do if T.sameRaid(run.raid, name) and #T.journal(name) > 0 then local x = P.bosses(name)[2]; x.title = "Bosses and your BiS here"; x.cols = {{"Boss", w = 200}, {"", w = 130}, {"BiS", w = 90, right = true}, {"Strong", w = 90, right = true}}; a[1] = x end end end
       if simple() then local rows = {}; for i, r in ipairs(ready.rows) do rows[i] = {name = strip(r.cells[1]), r = r.cells[2], click = r.click, tip = r.tip} end; b[1] = {t = "list", title = "Ready check", rows = rows} end
+      if run then local rows = {}
+        for _, k in ipairs({{"d", "Damage"}, {"h", "Healing"}}) do local l, mine, place = T.tops(run, k[1]); local l2, m2 = T.tops(run, k[1], true); local three, now2 = {}, l2[1]
+          for i = 1, math.min(3, #l) do three[i] = C.classed(l[i].n:match("^%S+") or l[i].n, C.classOf(l[i].n)) .. " " .. WHITE .. C.num(l[i].p) .. "|r" end
+          if #three > 0 then rows[#rows + 1] = {name = "Top " .. k[2]:lower(), sub = table.concat(three, GRAY .. ", |r"), r = now2 and C.classed(now2.n, C.classOf(now2.n)) or nil, rsub = now2 and "last pull " .. C.num(now2.p) .. "/s" or nil, wide = 140, click = function() U.run(run) end, cells = {"Top " .. k[2]:lower(), table.concat(three, GRAY .. ", |r"), ""}} end
+          local _, other = T.tops(run, k[1] == "d" and "h" or "d"); if mine and mine.v > (other and other.v or 0) then rows[#rows + 1] = {name = "You, " .. k[2]:lower(), sub = "#" .. place .. " tonight", r = WHITE .. C.num(mine.p) .. "/s|r", rsub = m2 and "last pull " .. C.num(m2.p) .. "/s" or nil, mine = true, wide = 140, click = function() U.run(run) end, cells = {"You, " .. k[2]:lower(), WHITE .. C.num(mine.p) .. "/s|r" .. GRAY .. ", #" .. place .. " tonight|r", ""}} end end
+        if #rows > 0 then b[#b + 1] = {t = "list", title = "Tonight's tops", right = "per second, all pulls", cols = {{"", w = 110}, {"", w = 330}, {"", w = 20}}, rows = rows} end end
       local got = run and T.gotRows(run) or {}; if #got > 0 then local few = {}; for i = 1, math.min(#got, 12) do few[i] = got[i] end; local small = #(run.small or {}); if #got > 12 or small > 0 then local more = ACCENT .. (#got > 12 and "See all " .. #got .. (small > 0 and ", and " .. small .. " greens and blues" or "") or "See " .. small .. (small == 1 and " green or blue" or " greens and blues")) .. "|r"; few[#few + 1] = {name = more, click = function() U.open(P.tonight) end, cells = {more, "", ""}} end
         b[#b + 1] = {t = "list", title = "Who got what", right = #got .. (#got == 1 and " item" or " items"), cols = {{"Item", w = 190}, {"Boss", w = 110}, {"Who", w = 160, right = true}}, rows = few} end
       parts[#parts + 1] = #a > 0 and {t = "cols", a, b} or b[1]; if #a == 0 then parts[#parts + 1] = b[2] end
@@ -858,6 +864,7 @@ local function settings()
   s("Look", "The logo at the top does the same", simple() and "Simple" or "Terminal", function() U.switch() end)
 s("Big window", "Shows more at once. Drag the corner at the bottom right to zoom", C.db().map.big and "on" or "off", function() U.big(not C.db().map.big) end)
   s("BiS on item tooltips", "Point at an item to see who it is BiS for", db.map.notip and "off" or "on", function() db.map.notip = not db.map.notip or nil end)
+  s("My missing buffs", "at a ready check in a raid. Only you see it", db.map.nobuff and "off" or "on", function() db.map.nobuff = not db.map.nobuff or nil end)
   s("Raid alerts", "1 hour and 15 minutes before a raid you signed up for", db.map.noalert and "off" or "on", function() db.map.noalert = not db.map.noalert or nil end)
   s("Who a drop is BiS for", "A pop-up in your own raid when a boss is looted", db.nodrops and "off" or "on", function() db.nodrops = not db.nodrops or nil end)
   s("Boss kills", "One chat line when another guild raid kills a boss", db.nokills and "off" or "on", function() db.nokills = not db.nokills or nil end)

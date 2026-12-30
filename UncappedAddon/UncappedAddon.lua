@@ -593,10 +593,10 @@ function T.paste(text)
 end
 ---------------------------------------------------------------- the small pop-up: boss kills with their drops, and a newer version. It never says who won something
 -- one at a time, never during a fight
-function T.addToast(x, first) if first then table.insert(toasts, 1, x) else toasts[#toasts + 1] = x end; T.toast() end
+function T.addToast(x, first) if x.key then for i = #toasts, 1, -1 do if toasts[i].key == x.key then table.remove(toasts, i) end end; if T.toasting and T.shown and T.shown.key == x.key then T.toasting = false end end; if first then table.insert(toasts, 1, x) else toasts[#toasts + 1] = x end; T.toast() end
 function T.toast()
   if T.toasting or #toasts == 0 then return end; if InCombatLockdown() then C_Timer.After(5, T.toast); return end
-  local x = table.remove(toasts, 1); T.toasting = true; local f = T.toaster
+  local x = table.remove(toasts, 1); T.toasting = true; T.shown = x; local f = T.toaster
   if not f then
     f = CreateFrame("Frame", "UncappedAddonPop", UIParent); T.toaster = f; f:SetSize(340, 60); if db.pop then f:SetPoint("TOP", UIParent, "BOTTOMLEFT", db.pop.x, db.pop.y) else f:SetPoint("TOP", 0, -190) end; f:SetMovable(true); f:SetClampedToScreen(true); f:RegisterForDrag("LeftButton"); f:SetFrameStrata("HIGH"); f:EnableMouse(true); local K = T.look; f.card = K.card(f)
     f.icon = f:CreateTexture(nil, "ARTWORK"); f.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92); K.put(f.icon, f, 14, 14, 36, 36); f.a, f.b = K.text(f, "SemiBold", 13.5), K.text(f, "Regular", 12); K.put(f.a, f, 62, 13, 264, 17); f.b:SetPoint("TOPLEFT", 62, -32); f.b:SetWidth(264); f.b:SetWordWrap(true); f.b:SetSpacing(3)
@@ -605,7 +605,7 @@ function T.toast()
     f:SetScript("OnMouseUp", function(self) if self.moved then return end; self:Hide(); if self.click then self.click() end end)
   end
   f.click = x.click; f.icon:SetTexture(x.icon or T.look.logo); f.a:SetText(x.title); f.b:SetText(x.text); local h = math.max(64, 46 + 16 * (x.lines or 1)); f:SetHeight(h); f.card(340, h); f:Show()
-  C_Timer.After(x.time or 8, function() f:Hide(); C_Timer.After(0.6, function() T.toasting = false; T.toast() end) end)
+  C_Timer.After(x.time or 8, function() if T.shown ~= x then return end; f:Hide(); C_Timer.After(0.6, function() if T.shown == x then T.toasting = false; T.toast() end end) end)
 end
 ---------------------------------------------------------------- boss news: a guild raid killed a boss, everybody else gets one line with the drops
 -- B;boss ID;fight seconds;pull;size;leader;boss name;item.item. One copy in the raid sends it, about a minute after the kill, so the loot is known
@@ -1027,6 +1027,8 @@ function T.ready()
   for i = 1, GetNumGroupMembers() do T.lookAt(i); local n = IsInRaid() and short((GetRaidRosterInfo(i))) or i == GetNumGroupMembers() and whoami or short(UnitName("party" .. i)); local x = n and T.ate[n]
     if n and not x then far = far + 1 elseif x then if not x.f and #x.e == 0 then none[#none + 1] = n end; if not x.d then food[#food + 1] = n end end end
   table.sort(none); table.sort(food); refresh()
+  local buff, order = {}, {}; if T.buffCheck then for _, p in ipairs((T.buffCheck())) do for _, w in ipairs(p.no) do if w ~= "Food" and w ~= "Flask" then if not buff[w] then buff[w] = {}; order[#order + 1] = w end; table.insert(buff[w], p.n:match("^%S+") or p.n) end end end end
+  if #order > 0 then for i, w in ipairs(order) do table.sort(buff[w]); order[i] = w .. ": " .. (#buff[w] > 6 and #buff[w] .. " people" or table.concat(buff[w], ", ")) end; say("missing buffs (only you see this). " .. table.concat(order, ". ") .. ". To tell the raid: Current raid, Raid buffs.") end
   if #none + #food == 0 then return say("ready check: everybody " .. (far > 0 and "in sight " or "") .. "has food and a flask or elixir." .. (far > 0 and " " .. far .. " too far away or dead." or "")) end
   say("ready check (only you see this)." .. (#none > 0 and " No flask or elixir: " .. table.concat(none, ", ") .. "." or "") .. (#food > 0 and " No food: " .. table.concat(food, ", ") .. "." or "") .. (far > 0 and " Too far away or dead: " .. far .. "." or ""))
 end

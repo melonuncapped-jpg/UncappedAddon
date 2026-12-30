@@ -2,6 +2,8 @@
 
 ## 0.52.0 (test version), Dec 30, 2026
 - Current raid, Specs: what everybody really plays, from their talent points, next to the spec on the roster. For officers and the raid leader. People with the addon share their talents, the others are looked at like with Inspect.
+- Ready check: a pop-up tells you which buffs you miss (Fortitude, Mark, Intellect, Spirit, blessing, flask, food) and who to ask. Only you see it, Settings turns it off. Officers get the missing buffs of the whole raid in their own chat.
+- Current raid, Tonight's tops: the best three in damage and healing, the best one of the last pull, and your own place.
 - Current raid: buttons for tonight's numbers and for the parses.
 - Anara Chillwind and Sylvestris Dusksong show as down after the kill.
 - Somebody who isn't on the roster counts with the spec they play, so tooltips know what they need.
