@@ -233,17 +233,37 @@ local function guildLines(tip, id, mine)
   for _, k in ipairs({"b", "s", "g"}) do line(k == "b" and GOLD or k == "s" and ACCENT or GRAY, (mine and BETTER[k] < at and "Ahead of you, " or mine == k and "Same as you, " or "") .. TIER[k], w[k]) end; line(GOOD, "Has it", w.has)
   local l = T.current(); if l and x and T.sameRaid(l.raid, x.place[1]) then local sr = l.sr[id] or {}; tip:AddLine(GOOD .. "Reserved: |r" .. (#sr > 0 and WHITE .. names(sr, 8) or GRAY .. "nobody yet") .. "|r", 1, 1, 1, true) end
 end
+-- raid drops that aren't gear: what they are and who they are for. They are on nobody's BiS list, so without this they drop and nobody knows
+T.ODD = {[16665] = "Spell book, only for Hunters", [18705] = "Quest item, only for Hunters", [266436] = "For Priests, Shamans and Druids", [280603] = "A mount. It's on nobody's list", [17966] = "An 18 slot bag. It's on nobody's list", [275985] = "Quest item, gives a little reputation"}
+for _, id in ipairs({277172, 277174, 277175, 277178, 277179}) do T.ODD[id] = "Quest item. All five shards go to one player" end
+T.LEARN = {}; for job, ids in pairs({E = "279295 279296 279297 279298 279299 279300", T = "279315 279316 279317 279318 279319 279320", L = "279301 279302 279303 279304 279305 279306 279307", B = "279308 279309 279310 279311 279312 279313 279314", G = "18291 279321 279322"}) do for id in ids:gmatch("%d+") do T.LEARN[tonumber(id)] = LETTER[job] end end
+-- who in my group could learn a recipe: has the profession, and isn't known to have it already
+function T.learners(id)
+  local job, o, has = T.LEARN[id], {}, {}; local name = (T.name(id) or ""):gsub("^%a+: ", ""); for r, m in pairs(T.makers()) do if name ~= "" and T.recipeName(r) == name then for _, n in ipairs(m) do has[n] = true end end end
+  local all = {C.me()}; for _, u in ipairs(T.others()) do local n = C.short(UnitName(u)); if n and not isSecret(n) then all[#all + 1] = n end end
+  for _, n in ipairs(all) do if not has[n] then for _, j in ipairs(T.jobsOf(n)) do if j[1] == job then o[#o + 1] = n end end end end; table.sort(o); return o
+end
+-- the people standing in my group who want it, for the loot master. Asked again after 3 seconds
+function T.hereLine(id)
+  local n = GetNumGroupMembers(); if isSecret(n) or not n or n < 2 then return end; T.hereKept = T.hereKept or {}; local k = T.hereKept[id]; if k and GetTime() - k.at < 3 then return k.t end
+  local t; if T.LEARN[id] then local l = T.learners(id); t = #l > 0 and WHITE .. "Can learn it here: |r" .. T.few(l, 8) or GRAY .. "Nobody here is known to have the profession|r"
+  else local w = T.wanted(id); if w then
+    if #w.b > 0 then t = GOLD .. "Here with BiS: |r" .. T.few(w.b, 8) elseif #w.s > 0 then t = WHITE .. "Nobody here has it as BiS. Strong: |r" .. T.few(w.s, 8) elseif #w.g > 0 then t = WHITE .. "Nobody here has it as BiS or Strong. Side grade: |r" .. T.few(w.g, 8) else t = GRAY .. (#w.w > 0 and "Everybody here who wants it has it" or "Nobody here has it on their list") .. "|r" end end end
+  T.hereKept[id] = {at = GetTime(), t = t}; return t
+end
 -- the BiS line has to be seen in a hurry, in the middle of a raid: a star, capitals, and every spec in its class color
 local STAR = "|TInterface\\TargetingFrame\\UI-RaidTargetingIcon_1:16:16:0:-1|t"
 local function loud(l) local o = {}; for i, s in ipairs(l) do o[i] = C.classed(s:upper(), (s:match("(%a+)$") or ""):upper()) end; return table.concat(o, GRAY .. ", |r") end
 local function onTooltip(tip, data)
   local db = C.db(); if not db or db.map.notip and not T.tipId or not db.bis or not C.active() then return end
   local id = type(data) == "table" and data.id or nil; if not id and tip.GetItem then local _, link = tip:GetItem(); if link and not isSecret(link) then id = tonumber(link:match("item:(%d+)")) end end; if not id or isSecret(id) then return end
+  local odd = T.ODD[id] or T.LEARN[id] and "Recipe for " .. T.LEARN[id]; if odd then tip:AddLine(" "); tip:AddLine(STAR .. " " .. GOLD .. odd .. "|r", 1, 1, 1, true); if T.LEARN[id] then local t = T.hereLine(id); if t then tip:AddLine(t, 1, 1, 1, true) end end; return end
   local by, _, mine = T.bisLine(id); if not by then return end
   if mine then tip:AddLine(mine == "b" and STAR .. " " .. GOLD .. "BiS FOR YOU|r" or GOLD .. TIER[mine] .. " for you|r") end; local got = T.haveText and T.haveText(id); if got then tip:AddLine(GOOD .. "You have it: |r" .. WHITE .. got .. "|r") end
   if HEAD[id] then tip:AddLine(GRAY .. "Quest: pick one of Tooth Pendant (melee, hunter), Blood Talisman (tank) or Dragonslayer's Signet (caster, healer)|r", 1, 1, 1, true) end
   if #by.b > 0 then tip:AddLine(" "); tip:AddLine(STAR .. " " .. GOLD .. "BiS FOR:|r " .. loud(by.b), 1, 1, 1, true) end; if #by.s > 0 then tip:AddLine(GRAY .. "Strong: " .. table.concat(by.s, ", ") .. "|r", 1, 1, 1, true) end
   if (T.tipId == id or #by.b + #by.s == 0) and #by.g > 0 then tip:AddLine(GRAY .. "Side grade: " .. table.concat(by.g, ", ") .. "|r", 1, 1, 1, true) end
+  if T.tipId ~= id and (#by.b + #by.s + #by.g > 0) then local t = T.hereLine(id); if t then tip:AddLine(t, 1, 1, 1, true) end end
   if T.tipId == id then guildLines(tip, id, mine ~= "p" and mine or nil) end
 end
 if TooltipDataProcessor and TooltipDataProcessor.AddTooltipPostCall and Enum and Enum.TooltipDataType then pcall(TooltipDataProcessor.AddTooltipPostCall, Enum.TooltipDataType.Item, function(tip, data) if tip == GameTooltip or tip == ItemRefTooltip then pcall(onTooltip, tip, data) end end)
@@ -263,6 +283,7 @@ function T.wanted(id)                        -- names in the group: BiS, Strong,
   table.sort(o.b); table.sort(o.s); table.sort(o.g); return o
 end
 local function short3(l, max) local o = {}; for i, n in ipairs(l) do if i <= max then o[i] = n == C.me() and GOOD .. "you|r" or WHITE .. (n:match("^%S+") or n) .. "|r" end end; return table.concat(o, ", ") .. (#l > max and GRAY .. " +" .. #l - max .. "|r" or "") end
+T.few = short3
 local function forWhom(w, max)
   if #w.b > 0 then return GOLD .. "BiS: |r" .. short3(w.b, max) end; if #w.s > 0 then return ACCENT .. "Strong: |r" .. short3(w.s, max) end; if #w.g > 0 then return GRAY .. "Side grade: |r" .. short3(w.g, max) end
   return GRAY .. (#w.w > 0 and "Everyone with it as BiS has it" or "On nobody's list here" .. (w.q > 0 and ", " .. w.q .. " without a spec" or "")) .. "|r"

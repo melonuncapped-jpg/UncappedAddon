@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.47.9 (test version), Dec 29, 2026
+- In a group, item tooltips say who of the people there has it as BiS (or Strong), and doesn't have it yet.
+- Drops that aren't gear have a line too: spell books, quest items, the mount, and for recipes who in the group could learn it.
+
 ## 0.47.8 (test version), Dec 29, 2026
 - Item tooltips: who it is BiS for is much louder, with a star, capitals and class colors.
 - Head of Onyxia: shows who it is BiS for, from the three rewards you can pick.
