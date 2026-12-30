@@ -1,7 +1,8 @@
 # Changelog
 
-## Next version
+## 0.47.7 (test version), Dec 29, 2026
 - Outside the guild the Links page only has the links, not the messages for friends.
+- Missing enchants: head, legs, neck and off hand count now. Before, it said "all done" without looking at them.
 
 ## 0.47.6 (test version), Dec 29, 2026
 - Fixed: a character without a guild, or an officer of another guild, could open the officer pages. Now a character that isn't in Uncapped only sees the Links page.

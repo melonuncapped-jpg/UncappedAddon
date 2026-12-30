@@ -1,4 +1,4 @@
--- Uncapped Addon 0.47.6 (test version)
+-- Uncapped Addon 0.47.7 (test version)
 -- The guild addon of <Uncapped>. Works by itself, there is nothing to press.
 -- * In a raid it writes down bosses, pulls, who was there, drops, and who the loot was handed to. Dungeons are saved the same way, but only on this PC: they are never shared or sent.
 -- * Damage, healing and deaths per boss come from the game's own meter. Guild raids are shared with the guild (Nums.lua), dungeons stay on this PC.
@@ -11,7 +11,7 @@
 -- Always on for every character in <Uncapped>, unless it is turned off in the Me tab. Outside <Uncapped> the addon is closed.
 -- /uncapped = open the window. The new window is in Window.lua, recipes and the BiS list are in Book.lua. /uncapped old = the window from 0.15
 
-local ADDON, VERSION, PREFIX, GUILD = "UncappedAddon", "0.47.6", "UNCAPPED3", "Uncapped"
+local ADDON, VERSION, PREFIX, GUILD = "UncappedAddon", "0.47.7", "UNCAPPED3", "Uncapped"
 local db, whoami
 local _, T = ...; T = T or {}   -- shared with Book.lua and Window.lua: practice runs, rolls, kill counters, weekly quest. T.on() = we are in a practice run right now
 local say = function(t) print("|cffd7b8ff[Uncapped Addon]|r " .. t) end
@@ -502,9 +502,11 @@ function T.weekly()
 end
 function T.turnedIn(id) if not isSecret(id) and db.weekids[id] then db.week[whoami] = T.reset() or now() + 86400 end end
 local function weekText(c) if not c or not c.w or (c.wu and tonumber(c.wu) and tonumber(c.wu) <= now()) then return end; return c.w end
-local ENCHANT = {5, 8, 9, 10, 15, 16}        -- chest, feet, wrist, hands, back, weapon
+local ENCHANT = {1, 2, 5, 7, 8, 9, 10, 15, 16, 17}      -- slots that can have an enchant in Forever. Head and legs = Arcanums, neck and off hand are new. Shoulders have none yet
 -- which of them have no enchant, from the gear on somebody's card
-function T.bare(c) local NAME, on, o = {[5] = "Chest", [8] = "Boots", [9] = "Bracers", [10] = "Gloves", [15] = "Cloak", [16] = "Weapon"}, {}, {}; for s, _, e in (c and c.ge or ""):gmatch("(%d+):(%d+):?(%d*)") do on[tonumber(s)] = e == "" and "" or e end; for _, s in ipairs(ENCHANT) do if on[s] and (on[s] == "" or on[s] == "0") then o[#o + 1] = NAME[s] end end; return o end
+function T.bare(c) local NAME, on, o = {[1] = "Head", [2] = "Neck", [7] = "Legs", [17] = "Off hand", [5] = "Chest", [8] = "Boots", [9] = "Bracers", [10] = "Gloves", [15] = "Cloak", [16] = "Weapon"}, {}, {}; for s, _, e in (c and c.ge or ""):gmatch("(%d+):(%d+):?(%d*)") do on[tonumber(s)] = e == "" and "" or e end; for _, s in ipairs(ENCHANT) do if on[s] and (on[s] == "" or on[s] == "0") then o[#o + 1] = NAME[s] end end; return o end
+-- how many are missing, counted here: a card from an older version doesn't know every slot
+function T.bareN(c) if not c then return nil end; if (tonumber(c.l) or 60) < 60 or not c.ge then return tonumber(c.me) end; return #T.bare(c) end
 -- AUTO = true: everybody hears about a new version as soon as somebody has it.
 -- false: it stays quiet until an officer sends it out in the settings. Until then the card says the last version that went out (v), and the real one in tv.
 local AUTO = true
