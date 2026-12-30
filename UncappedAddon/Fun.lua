@@ -63,6 +63,35 @@ function T.funMine() local s, c, o = stats(), own(), {}; for i, x in ipairs(L) d
 local PVP = {"honorable", "killing blow", "battleground", "duel", "arena", "warsong", "arathi", "alterac", "darkspear", "opposite faction", "other players"}
 function T.pvpMine() local o = {}; for _, x in ipairs(stats().all or {}) do local low = x[1]:lower(); for _, w in ipairs(PVP) do if low:find(w, 1, true) then o[#o + 1] = x; break end end end; return o end
 
+---------------------------------------------------------------- how often you beat this place. The game counts the last boss of every dungeon on its own Statistics page, since the character's first day
+-- raids without such a counter: our own records, so only since the addon. Nothing of this is saved or sent
+local ALSO = {["the temple of atal'hakkar"] = "sunken temple", ["temple of atal'hakkar"] = "sunken temple"}
+local function plain(n) n = tostring(n or ""):lower():gsub("^the ", ""); return ALSO[n] or ALSO["the " .. n] or n end
+local spots, spotsAt = {}, -999
+local function counters()                    -- every last boss the game counts, also those at zero
+  if GetTime() - spotsAt < 60 or not GetStatisticsCategoryList then return spots end; spotsAt = GetTime(); local o = {}
+  for _, cat in ipairs(GetStatisticsCategoryList()) do for i = 1, GetCategoryNumAchievements(cat) or 0 do local id, name = GetAchievementInfo(cat, i)
+    if id and not isSecret(name) and type(name) == "string" then local boss, place = name:match("^(.-) [kK]ills? %((.+)%)$"); if boss then local v = GetStatistic(id); if not isSecret(v) then o[#o + 1] = {n = place, boss = boss, c = tonumber((tostring(v or ""):gsub("%D", ""))) or 0} end end end end end
+  spots = o; return o
+end
+function T.beaten(zero)                      -- {n = "Scholomance", boss = "Darkmaster Gandling", c = 15}, most first
+  local o = {}; for _, x in ipairs(counters()) do if x.c > 0 or zero then o[#o + 1] = x end end
+  for _, raid in ipairs(T.RAIDS or {}) do local got = false; for _, y in ipairs(o) do got = got or plain(y.n) == plain(raid) end
+    if not got then local c = 0; for _, r in ipairs(T.runs(true)) do if T.sameRaid(r.raid, raid) and r.down > 0 and not r.from then c = c + 1 end end; if c > 0 then o[#o + 1] = {n = raid, c = c, own = true} end end end
+  table.sort(o, function(a, b) if a.c ~= b.c then return a.c > b.c end; return a.n < b.n end); return o
+end
+function T.beatenHere(name)                  -- a place can have two counters: Upper and Lower Blackrock Spire
+  local o, p = {}, plain(name); for _, x in ipairs(T.beaten(true)) do local q = plain(x.n); if q == p or q == "upper " .. p or q == "lower " .. p or p:find(q, 1, true) == 1 then o[#o + 1] = x end end; return o
+end
+local function times(c) return c == 0 and "never" or c == 1 and "once" or c == 2 and "twice" or c .. " times" end
+function T.visitText(name)
+  local l, o = T.beatenHere(name), {}; if #l == 0 then return end; local any = false; for _, x in ipairs(l) do any = any or x.c > 0 end; if not any then return "You haven't beaten " .. name .. " on this character yet. Good luck!" end
+  if l[1].own then return (l[1].c == 1 and "One guild raid" or l[1].c .. " guild raids") .. " in " .. l[1].n .. " so far, counted since you have the addon." end
+  for i, x in ipairs(l) do o[i] = x.n .. " " .. times(x.c) end; return "You have beaten " .. table.concat(o, ", ") .. "."
+end
+local saidAt = {}
+function T.visit(name) if C.db().map.novisit or saidAt[name] and GetTime() - saidAt[name] < 3600 then return end; saidAt[name] = GetTime(); local t = T.visitText(name); if t then C.say(t) end end
+
 ---------------------------------------------------------------- everybody's
 local told, asked = -9999, -9999
 local function tell() if C.db().nofun or not C.active() or GetTime() - told < 600 then return end; told = GetTime(); local text = ""

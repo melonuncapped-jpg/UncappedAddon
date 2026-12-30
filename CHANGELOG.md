@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.61.0 (test version), Dec 30, 2026
+- When you enter a dungeon or raid, one line in your own chat says how often you beat it. It comes from the game's Statistics page (how often the last boss died). Settings turns it off
+- Overview: "Places you beat", with the whole list
+
 ## 0.60.0 (test version), Dec 30, 2026
 - Loot order: Side grade goes before off-spec now. BiS, Strong, Side grade, off-spec, Trial, disenchant
 

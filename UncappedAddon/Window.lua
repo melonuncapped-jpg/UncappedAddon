@@ -97,7 +97,7 @@ if hooksecurefunc then
   for i = 1, 20 do local f = _G["ChatFrame" .. i]; if type(f) == "table" and f.HookScript then pcall(f.HookScript, f, "OnHyperlinkClick", function(_, link, shown, b) took(link, shown, b) end) end end
 end
 -- parts of the Overview somebody doesn't want: shift-click the title, or Settings. The weekly box also stops counting and sharing
-local BITS = {{"check", "My raid check"}, {"parse", "Your parses"}, {"watch", "Watchlist"}, {"cds", "Cooldowns"}, {"week", "This week"}, {"box", "Weekly box"}, {"used", "What I use up"}, {"loot", "My raid loot"}, {"ready", "Are you ready?"}}
+local BITS = {{"check", "My raid check"}, {"parse", "Your parses"}, {"watch", "Watchlist"}, {"cds", "Cooldowns"}, {"week", "This week"}, {"beaten", "Places you beat"}, {"box", "Weekly box"}, {"used", "What I use up"}, {"loot", "My raid loot"}, {"ready", "Are you ready?"}}
 local function hidden(k) local h = C.db().hide; return h and h[k] or false end
 function T.hideBit(k) local db = C.db(); db.hide = db.hide or {}; db.hide[k] = not db.hide[k] or nil; local name = k; for _, x in ipairs(BITS) do if x[1] == k then name = x[2] end end
   C.say(db.hide[k] and "Hidden: " .. name .. "." .. (k == "box" and " Your boxes aren't written down or shared any more, and you don't see the others'." or k == "loot" and " Raid loot is still tracked for everyone, it's part of the loot rules." or "") .. " Settings brings it back." or name .. " is back."); if k == "box" then C.changed(); C_Timer.After(130, C.changed) end; U.draw() end
@@ -921,6 +921,7 @@ s("Big window", "Shows more at once. Drag the corner at the bottom right to zoom
   s("BiS on item tooltips", "Point at an item to see who it is BiS for", db.map.notip and "off" or "on", function() db.map.notip = not db.map.notip or nil end)
   s("My missing buffs", "at a ready check in a raid. Only you see it", db.map.nobuff and "off" or "on", function() db.map.nobuff = not db.map.nobuff or nil end)
   s("Repair line", "says if you or the guild bank paid. Only you see it", db.map.norepair and "off" or "on", function() db.map.norepair = not db.map.norepair or nil end)
+  s("How often I was here", "one line in your own chat when you enter a dungeon or raid", db.map.novisit and "off" or "on", function() db.map.novisit = not db.map.novisit or nil end)
   s("Raid alerts", "1 hour and 15 minutes before a raid you signed up for", db.map.noalert and "off" or "on", function() db.map.noalert = not db.map.noalert or nil end)
   s("Who a drop is BiS for", "A pop-up in your own raid when a boss is looted", db.nodrops and "off" or "on", function() db.nodrops = not db.nodrops or nil end)
   s("Boss kills", "One chat line when another guild raid kills a boss", db.nokills and "off" or "on", function() db.nokills = not db.nokills or nil end)
@@ -1292,6 +1293,12 @@ function P.weekly()
   parts[2] = {t = "list", title = "The three dungeons", cols = {{"Where", w = 190}, {"Boss", w = 190}, {"", w = 278}, {"You", w = 100, right = true}}, rows = rows}; local sh = v ~= "done" and shareRow(); if sh then parts[#parts + 1] = {t = "list", title = "Your group", cols = {{"", w = 250}, {"", w = 408}, {"", w = 100, right = true}}, rows = {sh}} end
   for _, x in ipairs(weekGroups(who, spots)) do parts[#parts + 1] = x end; for _, x in ipairs(weekInfo()) do parts[#parts + 1] = x end; return parts
 end
+-- every dungeon and raid you beat, and how often
+function P.beaten()
+  local l, rows, all = T.beaten(), {}, 0; for i, x in ipairs(l) do if not x.own then all = all + x.c end; local sub = x.own and "raids with the guild, since you have the addon" or x.boss; rows[i] = {name = x.n, sub = sub, r = GOLD .. x.c .. "|r", plain = true, cells = {WHITE .. x.n .. "|r", GRAY .. sub .. "|r", GOLD .. x.c .. "|r"}} end
+  if #rows == 0 then rows[1] = {name = "Nothing yet", plain = true, cells = {GRAY .. "nothing yet|r", "", ""}} end
+  return {{t = "hero", title = "Places you beat", sub = all .. " dungeons and raids finished on this character. From the game's own Statistics page: how often the last boss died."}, {t = "list", cols = {{"Place", w = 300}, {"Last boss", w = 358}, {"Times", w = 100, right = true}}, rows = rows}}
+end
 function P.me()
   local me, w = C.me(), T.week(); local name, best = T.fastest(); local c = C.unpackCard(C.myCard()); local cds, rows, side = T.cooldowns(), {}, {"Cooldowns", "", rows = {}}
   local function add2(a, b) side.rows[#side.rows + 1] = {cells = {WHITE .. a .. "|r", b}} end
@@ -1309,7 +1316,8 @@ function P.me()
   local function bit(k, p) if not p or hidden(k) then return end; p.hide = k; p.tip = {WHITE .. (p.title or "") .. "|r", GRAY .. "Shift-click to hide this. Settings brings it back.|r"}; return p end
   local function two(a, b) if a and b then tops[#tops + 1] = {t = "cols", {a}, {b}} else tops[#tops + 1] = a or b end end
   tops[1] = bit("check", T.myCheck()); tops[#tops + 1] = bit("parse", parseRow()); tops[#tops + 1] = bit("watch", P.watch(6)); two(bit("cds", {t = "list", title = "Cooldowns", rows = cd}), bit("week", {t = "list", title = "This week", right = T.reset() and "resets in " .. T.wait(T.reset() - C.now()) or nil, rows = week}))
-  tops[#tops + 1] = bit("used", T.usedRow()); tops[#tops + 1] = bit("box", boxList()); tops[#tops + 1] = bit("loot", myLoot(4)); two(bit("ready", {t = "list", title = "Are you ready?", rows = readyRows()}), P.yours()); return {{t = "hero", title = me or "?", sub = (full and full .. ". " or "") .. "Your runs and cooldowns stay on your PC."}, {t = "nums", nums = nums}, unpack(tops)}
+  tops[#tops + 1] = bit("used", T.usedRow()); tops[#tops + 1] = bit("box", boxList()); tops[#tops + 1] = bit("loot", myLoot(4)); local bl = T.beaten(); if bl[1] then local run = C.rec(); local here = run and T.beatenHere(run.raid)[1]; if here and here.c == 0 then here = nil end; local x = here or bl[1]; local go = function() U.open(P.beaten) end; local sub = here and "where you are right now" or "the one you beat most"; tops[#tops + 1] = bit("beaten", {t = "list", title = "Places you beat", rows = {{name = x.n, sub = sub, r = GOLD .. x.c .. "x|r", click = go, cells = {WHITE .. x.n .. "|r", GRAY .. sub .. "|r", GOLD .. x.c .. "x|r"}}, {name = ACCENT .. "See all|r", r = GRAY .. #bl .. "|r", click = go, cells = {ACCENT .. "see all|r", "", GRAY .. #bl .. "|r"}}}}) end
+  two(bit("ready", {t = "list", title = "Are you ready?", rows = readyRows()}), P.yours()); return {{t = "hero", title = me or "?", sub = (full and full .. ". " or "") .. "Your runs and cooldowns stay on your PC."}, {t = "nums", nums = nums}, unpack(tops)}
 end
 
 -- completely pointless

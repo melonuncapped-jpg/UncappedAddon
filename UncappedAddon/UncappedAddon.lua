@@ -1,4 +1,4 @@
--- Uncapped Addon 0.60.0 (test version)
+-- Uncapped Addon 0.61.0 (test version)
 -- The guild addon of <Uncapped>. Works by itself, there is nothing to press.
 -- * In a raid it writes down bosses, pulls, who was there, drops, and who the loot was handed to. Dungeons are saved the same way, but only on this PC: they are never shared or sent.
 -- * Damage, healing and deaths per boss come from the game's own meter. Guild raids are shared with the guild (Nums.lua), dungeons stay on this PC.
@@ -11,7 +11,7 @@
 -- Always on for every character in <Uncapped>, unless it is turned off in the Me tab. Outside <Uncapped> the addon is closed.
 -- /uncapped = open the window. The new window is in Window.lua, recipes and the BiS list are in Book.lua. /uncapped old = the window from 0.15
 
-local ADDON, VERSION, PREFIX, GUILD = "UncappedAddon", "0.60.0", "UNCAPPED3", "Uncapped"
+local ADDON, VERSION, PREFIX, GUILD = "UncappedAddon", "0.61.0", "UNCAPPED3", "Uncapped"
 local db, whoami
 local _, T = ...; T = T or {}   -- shared with Book.lua and Window.lua: practice runs, rolls, kill counters, weekly quest. T.on() = we are in a practice run right now
 local say = function(t) print("|cffd7b8ff[Uncapped Addon]|r " .. t) end
@@ -284,12 +284,12 @@ local function enterRaid()
   if rec and rec.raid == name and rec.diff == diff then return end
   leave(); dungeon = kind == "party" or name:lower():find("blackrock spire", 1, true) ~= nil
   if dungeon then
-    local last = db.dungeons[#db.dungeons]; if last and last.raid == name and now() - last.last < 1800 then rec = last else rec = {raid = name, diff = diff, size = size, start = now(), bosses = {}, loot = {}, trail = {}, me = whoami}; db.dungeons[#db.dungeons + 1] = rec; say("is recording " .. name .. (T.on() and "." or " for you. Dungeons stay on your PC.")); while #db.dungeons > 40 do T.keepShort(table.remove(db.dungeons, 1)) end end
+    local last = db.dungeons[#db.dungeons]; if last and last.raid == name and now() - last.last < 1800 then rec = last else rec = {raid = name, diff = diff, size = size, start = now(), bosses = {}, loot = {}, trail = {}, me = whoami}; db.dungeons[#db.dungeons + 1] = rec; C_Timer.After(4, function() pcall(T.visit, name) end); say("is recording " .. name .. (T.on() and "." or " for you. Dungeons stay on your PC.")); while #db.dungeons > 40 do T.keepShort(table.remove(db.dungeons, 1)) end end
     rec.last = now(); return
   end
   local last = db.raids[#db.raids]   -- after a /reload before the first kill
   if last and last.raid == name and last.diff == diff and not last.lockout and now() - last.start < 6 * 3600 then rec = last end
-  if not rec then rec = {raid = name, diff = diff, size = size, start = now(), bosses = {}, loot = {}, trail = {}, me = whoami}; db.raids[#db.raids + 1] = rec; say("is recording " .. name .. "."); while #db.raids > 20 do T.keepShort(table.remove(db.raids, 1), true) end end
+  if not rec then rec = {raid = name, diff = diff, size = size, start = now(), bosses = {}, loot = {}, trail = {}, me = whoami}; db.raids[#db.raids + 1] = rec; C_Timer.After(4, function() pcall(T.visit, name) end); say("is recording " .. name .. "."); while #db.raids > 20 do T.keepShort(table.remove(db.raids, 1), true) end end
   learnLockout(); if RequestRaidInfo then pcall(RequestRaidInfo) end
 end
 local function whoIsHere(boss, tries)
