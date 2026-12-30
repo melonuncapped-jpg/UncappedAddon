@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.54.0 (test version), Dec 30, 2026
+- Statistics: "Water cooler", who trades away the most conjured water. Counts from this version on.
+
 ## 0.53.2 (test version), Dec 30, 2026
 - Pasting parses works for every raid now. Before, only nights with one boss got through, the rest said "Part of the parses is missing".
 - The answer after pasting is one short line for all the parses.

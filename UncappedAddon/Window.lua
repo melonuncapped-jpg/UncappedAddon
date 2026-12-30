@@ -1115,7 +1115,7 @@ local ABOUT = {
     {"Auction prices", "your last Auctionator price, how many were up and the last 7 days, for one item at a time when somebody asks. Turn it off and you only see your own"},
     {"Parses", "they come from our public Warcraft Logs, pasted by one of us. You see your own, and the orange and pink ones of everybody"},
     {"Guild bank deposits", "from the game's own bank log, read when an officer opens the guild bank"},
-    {"Pointless numbers", "from your Statistics page, plus steps, jumps and emotes counted here. You can stop sharing on that page"},
+    {"Pointless numbers", "from your Statistics page, plus steps, jumps, emotes and conjured waters you trade away, counted here. You can stop sharing on that page"},
     {"If you fill it in", "who your raider is, when you play an alt. It never fills itself in"},
     {"When you search", "the item goes to the guild's copies, to ask for its price, where it drops or what a recipe needs. They don't see why you ask"}},
   {"Only officers and raid leaders see (the Command center)",
@@ -1273,7 +1273,7 @@ function P.fun()
   T.funAsk(); local db, rows, n = C.db(), awards(false), 1; for _ in pairs(db.fun or {}) do n = n + 1 end
   local parts = {{t = "hero", title = "Statistics", sub = "Completely pointless. " .. n .. (n == 1 and " person" or " people") .. " so far", btn = {db.nofun and "Share mine" or "Stop sharing mine", function() db.nofun = not db.nofun or nil; U.draw() end, 138}}}
   parts[2] = #rows > 0 and {t = "list", title = "The guild's champions of nothing", right = "point at one for the top 10", cols = AWARDS, rows = rows} or {t = "note", h = 40, note = "Nothing yet. Go hug somebody."}
-  parts[3] = {t = "note", h = 60, note = "From the game's own Statistics page. Steps, jumps, kisses and other emotes are counted since you have this version, and steps are a guess."}; return parts
+  parts[3] = {t = "note", h = 60, note = "From the game's own Statistics page. Steps, jumps, emotes and traded waters are counted here, since you have the version that can. Steps are a guess."}; return parts
 end
 local PUMP = {{"", w = 30}, {"Who", w = 220}, {"Where", w = 330}, {"", w = 120, right = true}}
 function P.pumpers()

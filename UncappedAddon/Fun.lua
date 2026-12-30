@@ -31,6 +31,7 @@ local L = {
   {"Always hungry", "food eaten", "food eaten"}, {"Always thirsty", "drinks finished", "beverages consumed"}, {"Boo-boo kit", "bandages used", "bandages used"}, {"Potion problem", "healing potions drunk", "healing potions used", "health potions consumed"}, {"Saved by the light", "times redeemed by paladins", "redeemed by paladins"}, {"Priest's favorite", "times resurrected by priests", "resurrected by priests"},
   {"Warmonger", "honorable kills", "total honorable kills", pvp = true}, {"Last hit", "killing blows", "total killing blows", pvp = true}, {"Duel champion", "duels won", "duels won", pvp = true}, {"Good sport", "duels lost", "duels lost", pvp = true}, {"Punching bag", "deaths from the other side", "deaths from other players", "total deaths from opposite faction", pvp = true},
   {"Flag runner", "battlegrounds played", "battlegrounds played", pvp = true}, {"Winner", "battlegrounds won", "battlegrounds won", pvp = true}, {"Menace in the open world", "killing blows out in the world", "world killing blows", pvp = true},
+  {"Water cooler", "conjured waters traded away", "=water"},
 }
 T.FUNLIST = L
 local function book() local db = C.db(); db.fun = db.fun or {}; return db.fun end
@@ -79,3 +80,15 @@ function T.funRank(i)
   for n, x in pairs(book()) do if n ~= me and x.v[i] and x.v[i] > 0 and (g[n] or not next(g)) and now() - x.at < 45 * 86400 then o[#o + 1] = {n, x.v[i]} end end
   table.sort(o, function(a, b) if a[2] ~= b[2] then return a[2] > b[2] end; return a[1] < b[1] end); return o
 end
+---------------------------------------------------------------- counting: conjured water that goes to somebody else in a trade. Only the number is kept, not who got it
+local WATER, giving = {[5350] = true, [2288] = true, [2136] = true, [3772] = true, [8077] = true, [8078] = true, [8079] = true}, 0
+local function waters()
+  local n = 0; for i = 1, 6 do local link = GetTradePlayerItemLink(i); if link and not isSecret(link) then local id, name = link:match("item:(%d+)"), link:match("%[(.-)%]") or ""
+    if WATER[tonumber(id)] or name:find("^Conjured .*Water$") then local _, _, many = GetTradePlayerItemInfo(i); n = n + (not isSecret(many) and tonumber(many) or 1) end end end; return n
+end
+local w = CreateFrame("Frame"); for _, k in ipairs({"TRADE_SHOW", "TRADE_PLAYER_ITEM_CHANGED", "TRADE_ACCEPT_UPDATE", "UI_INFO_MESSAGE"}) do pcall(w.RegisterEvent, w, k) end
+w:SetScript("OnEvent", function(_, event, _, text)
+  if event == "TRADE_SHOW" then giving = 0
+  elseif event == "UI_INFO_MESSAGE" then if giving > 0 and not isSecret(text) and text == ERR_TRADE_COMPLETE then add("water", giving); giving = 0 end
+  else local ok, n = pcall(waters); if ok then giving = n end end
+end)
