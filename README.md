@@ -62,6 +62,7 @@ The guild addon of **Uncapped** (World of Warcraft: Forever).
 - **Sharing:** your class, spec, talent points per tree, level, gear, enchants, professions, the recipes you know and what they need, durability, raid lockouts, dungeon and raid boss kills, the weekly dungeon quest and what came out of your weekly satchels go to guild members who have this addon. In a raid it also shares trades and disenchants of items that dropped in that raid. It also shows which addon version you have.
 - **Guild list** (officers only): an officer's copy writes the guild list into its own file: name, rank, level, class, when somebody was last online, professions. It is for uncapped.win. No notes and no zones, and it isn't sent in game.
 - **Soft reserves** (Next raid): the soft reserve list from uncapped.win. An officer pastes it once, everyone gets it.
+- **Best enchants** (My BiS): the best enchant for every slot of your spec, by SixtySim, and who in the guild can make it.
 - **What I use up** (Overview): your potions, flasks, food and oils, how often you used them and what they cost at auction prices. Only on your PC, never sent.
 - **Repair line**: after a repair, one line in your own chat says what it cost and if you or the guild bank paid. It isn't saved or sent.
 - **Your own missing buffs**: at a ready check in a guild raid a pop-up shows only you what you miss and who to ask. It isn't saved or sent. Settings turns it off.

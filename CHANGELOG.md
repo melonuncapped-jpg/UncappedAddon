@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.53.0 (test version), Dec 30, 2026
+- Best enchants for every spec and slot, by SixtySim: My BiS, "Best enchants for this spec". Click one for who in the guild can make it. The item page says the best enchant for that slot too. Or type "enchants" in the search box.
+- Next raid: point at a name on the sign-up list to see the spec, click it for gear and more.
+
 ## 0.52.1 (test version), Dec 30, 2026
 - After the raid: Next raid shows "Your last raid", so Who got what and For DE still work for a day.
 - Officers: "All for DE" marks everything you hold that nobody who was there needs for their main spec.
