@@ -49,20 +49,22 @@ function T.srTonight(g, l)
 end
 ---------------------------------------------------------------- how it looks in the window
 local GRAY, WHITE, GOOD, WARN, GOLD = "|cff9c95b3", "|cffece8f5", "|cff9be7a8", "|cffff9a8a", "|cfff0c75e"
-local function names(l, max) local o = {}; for i, n in ipairs(l) do if i <= max then o[i] = C.classed(n, C.classOf(n)) end end; return table.concat(o, GRAY .. ", |r") .. (#l > max and GRAY .. " +" .. #l - max .. "|r" or "") end
-local function spotText(s) return s and (s.k <= 2 and GOLD or WHITE) .. s.name .. "|r" .. GRAY .. ": |r" .. names(s.go, 5) or GRAY .. "nobody|r" end
+-- what somebody adds to their roll for a reserved item: +20 for every time somebody else got it. The website counts it
+function T.plusOf(id, n) for _, l in ipairs({T.current() or false, T.testList() or false}) do if l and l.plus and l.plus[id] and l.plus[id][n] then for _, w in ipairs(l.sr[id] or {}) do if w == n then return l.plus[id][n] end end end end return 0 end
+local function names(l, max, id) local o = {}; for i, n in ipairs(l) do if i <= max then local p = id and T.plusOf(id, n) or 0; o[i] = C.classed(n, C.classOf(n)) .. (p > 0 and GOLD .. " +" .. p .. "|r" or "") end end; return table.concat(o, GRAY .. ", |r") .. (#l > max and GRAY .. " +" .. #l - max .. "|r" or "") end
+local function spotText(s, id) return s and (s.k <= 2 and GOLD or WHITE) .. s.name .. "|r" .. GRAY .. ": |r" .. names(s.go, 5, id) or GRAY .. "nobody|r" end
 -- the item page: everybody in my group, in order
 function T.itemLine(parts, id)
   local n = GetNumGroupMembers(); if isSecret(n) or not n or n < 2 or not T.entry(id) then return end
   local rows = {}; for _, s in ipairs(T.lineup(id)) do
-    rows[#rows + 1] = {name = #rows + 1 .. ". " .. s.name, sub = names(s.go, 12), r = #s.wait > 0 and GRAY .. "then |r" .. names(s.wait, 4) or nil, wide = 260, plain = true, cells = {(#rows == 0 and GOLD or WHITE) .. #rows + 1 .. ". " .. s.name .. "|r", names(s.go, 12), #s.wait > 0 and GRAY .. "after them: |r" .. names(s.wait, 5) or ""}} end
+    rows[#rows + 1] = {name = #rows + 1 .. ". " .. s.name, sub = names(s.go, 12, id), r = #s.wait > 0 and GRAY .. "then |r" .. names(s.wait, 4) or nil, wide = 260, plain = true, cells = {(#rows == 0 and GOLD or WHITE) .. #rows + 1 .. ". " .. s.name .. "|r", names(s.go, 12, id), #s.wait > 0 and GRAY .. "after them: |r" .. names(s.wait, 5) or ""}} end
   if #rows == 0 then rows[1] = {name = "Nobody here needs it", sub = "By our loot rules it gets disenchanted", plain = true, cells = {WHITE .. "Nobody here needs it|r", GRAY .. "by our loot rules it gets disenchanted|r", ""}} end
   parts[#parts + 1] = {t = "list", title = "Who's in line here", right = "only the first spot rolls. All pass = the next one", cols = {{"Spot", w = 170}, {"Who rolls", w = 330}, {"Won something tonight", w = 258}}, rows = rows}
 end
 -- Command center, Loot
 function T.lineParts(parts, g, item)
   local rows, seen, l, all = {}, {}, T.lootRows(g), T.names(g.loot)
-  for i = #l, 1, -1 do local x = l[i]; if not x.mat and not seen[x.id] and #rows < 8 then seen[x.id] = true; local s = T.lineup(x.id, {people = all, g = g}); if s[1] then local a, more = spotText(s[1]), #s[1].wait > 0 and GRAY .. "waits: |r" .. names(s[1].wait, 4) or s[2] and GRAY .. "then |r" .. spotText(s[2]) or ""; if #s[1].wait == 0 and s[1].least > 0 then a = a .. GOLD .. "  open again|r" end
+  for i = #l, 1, -1 do local x = l[i]; if not x.mat and not seen[x.id] and #rows < 8 then seen[x.id] = true; local s = T.lineup(x.id, {people = all, g = g}); if s[1] then local a, more = spotText(s[1], x.id), #s[1].wait > 0 and GRAY .. "waits: |r" .. names(s[1].wait, 4) or s[2] and GRAY .. "then |r" .. spotText(s[2], x.id) or ""; if #s[1].wait == 0 and s[1].least > 0 then a = a .. GOLD .. "  open again|r" end
     rows[#rows + 1] = {icon = T.itemIcon(x.id), name = item(x.id, x.name), sub = a .. (more ~= "" and GRAY .. ", |r" .. more or ""), link = "item:" .. x.id, cells = {item(x.id, x.name), a, more}} end end end
   if #rows > 0 then parts[#parts + 1] = {t = "note", h = 44, note = "Order: BiS, Strong, off-spec, Side grade, Trial, disenchant. BiS, Strong and Side grade all use up the 1 open win. On nobody's list = straight to disenchant. Off-specs come from the roster on uncapped.win: not set there = not in line."}
     parts[#parts + 1] = {t = "list", title = "Round robin: who rolls if it drops again", right = "fewest open wins go first. All the same = open again", cols = {{"Item", w = 210}, {"Who rolls", w = 300}, {"", w = 248}}, rows = rows} end

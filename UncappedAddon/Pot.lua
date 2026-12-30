@@ -105,4 +105,9 @@ function T.lowest(r, max)
   local o = {}; for _, p in ipairs(C.people(r)) do local c = p.n == C.me() and C.unpackCard(C.myCard()) or C.db().mates[p.n]; local il = c and tonumber(c.il); if il and il > 0 then o[#o + 1] = {n = p.n, il = il, c = p.c or c.c} end end
   table.sort(o, function(a, b) if a.il ~= b.il then return a.il < b.il end; return a.n < b.n end); while #o > max do table.remove(o) end; return o, #C.people(r)
 end
-function T.gold(c) c = math.floor(c or 0); if c > 0 and c < 100 then return c .. "c" end; local g, s = math.floor(c / 10000), math.floor(c / 100) % 100; return g >= 100 and g .. "g" or g > 0 and g .. "g" .. (s > 0 and " " .. s .. "s" or "") or s .. "s" end
+-- money with the game's own coin pictures. T.goldText is the same in letters, for text that gets copied out of the game
+local COIN = {g = "|TInterface\\MoneyFrame\\UI-GoldIcon:12:12:1:0|t", s = "|TInterface\\MoneyFrame\\UI-SilverIcon:12:12:1:0|t", c = "|TInterface\\MoneyFrame\\UI-CopperIcon:12:12:1:0|t"}
+T.COIN = COIN.g
+function T.coins(t) return (t:gsub("(%d)([gsc])%f[%A]", function(n, k) return n .. COIN[k] end)) end
+function T.gold(c) return T.coins(T.goldText(c)) end
+function T.goldText(c) c = math.floor(c or 0); if c > 0 and c < 100 then return c .. "c" end; local g, s = math.floor(c / 10000), math.floor(c / 100) % 100; return g >= 100 and g .. "g" or g > 0 and g .. "g" .. (s > 0 and " " .. s .. "s" or "") or s .. "s" end

@@ -1,4 +1,4 @@
--- Uncapped Addon 0.58.0 (test version)
+-- Uncapped Addon 0.59.0 (test version)
 -- The guild addon of <Uncapped>. Works by itself, there is nothing to press.
 -- * In a raid it writes down bosses, pulls, who was there, drops, and who the loot was handed to. Dungeons are saved the same way, but only on this PC: they are never shared or sent.
 -- * Damage, healing and deaths per boss come from the game's own meter. Guild raids are shared with the guild (Nums.lua), dungeons stay on this PC.
@@ -11,7 +11,7 @@
 -- Always on for every character in <Uncapped>, unless it is turned off in the Me tab. Outside <Uncapped> the addon is closed.
 -- /uncapped = open the window. The new window is in Window.lua, recipes and the BiS list are in Book.lua. /uncapped old = the window from 0.15
 
-local ADDON, VERSION, PREFIX, GUILD = "UncappedAddon", "0.58.0", "UNCAPPED3", "Uncapped"
+local ADDON, VERSION, PREFIX, GUILD = "UncappedAddon", "0.59.0", "UNCAPPED3", "Uncapped"
 local db, whoami
 local _, T = ...; T = T or {}   -- shared with Book.lua and Window.lua: practice runs, rolls, kill counters, weekly quest. T.on() = we are in a practice run right now
 local say = function(t) print("|cffd7b8ff[Uncapped Addon]|r " .. t) end
@@ -698,7 +698,7 @@ local function checksum(t) local x = 7; for i = 1, #t do x = (x * 31 + t:byte(i)
 local function readList(text)
   text = text:gsub("[\r\n`]", ""):match("UNC1~.*%d") ; if not text then return nil, "That is not a list from uncapped.win." end
   local body, sum = text:match("^(.*)~(%d+)$"); if not body or checksum(body) ~= tonumber(sum) then return nil, "Part of the list is missing. Copy it again." end
-  local f = {}; for x in (body .. "~"):gmatch("([^~]*)~") do f[#f + 1] = x end; if #f ~= 9 and #f ~= 10 then return nil, "This list is from another version." end
+  local f = {}; for x in (body .. "~"):gmatch("([^~]*)~") do f[#f + 1] = x end; if #f < 9 or #f > 11 then return nil, "This list is from another version." end
   local l, names = {id = f[2], raid = f[3], title = f[4], pull = tonumber(f[5]) or 0, made = tonumber(f[6]) or 0, sum = sum, text = text, sr = {}, bis = {}, open = f[10] == "open" or nil}, {}      -- 10th part: open, or test = real raids, only for officers
   for n in f[7]:gmatch("[^,]+") do names[#names + 1] = n end
   for who, items in f[8]:gmatch("(%d+):([%d%.]+)") do local n = names[who + 1]; for i in items:gmatch("%d+") do i = tonumber(i); l.sr[i] = l.sr[i] or {}; table.insert(l.sr[i], n) end end
@@ -708,6 +708,7 @@ local function readList(text)
     return l
   end
   for i, who in f[9]:gmatch("(%d+):([%d%.]+)") do local o = {}; for w in who:gmatch("%d+") do o[#o + 1] = names[w + 1] end; l.bis[tonumber(i)] = o end
+  if f[11] then l.plus = {}; for i, w, p in f[11]:gmatch("(%d+):(%d+)%.(%d+)") do i, w = tonumber(i), names[w + 1]; if w then l.plus[i] = l.plus[i] or {}; l.plus[i][w] = tonumber(p) end end end      -- 11th part: +20 for every time they reserved it and somebody else got it
   return l
 end
 local same, asked, warned = {}, {}, {}                   -- same[raid id][name] = which list that person has

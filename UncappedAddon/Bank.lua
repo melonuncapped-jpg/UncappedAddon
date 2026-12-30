@@ -130,7 +130,7 @@ end
 -- The repair button itself says which of the two it is. A line only comes when the bill is really gone a moment later
 local bill, asked = 0, nil
 local function cost() local ok, c, can = pcall(GetRepairAllCost); if not ok or isSecret(c) or type(c) ~= "number" then return nil end; return c end
-local function coins(c) local g, s, k, o = math.floor(c / 10000), math.floor(c / 100) % 100, c % 100, {}; if g > 0 then o[#o + 1] = g .. "g" end; if s > 0 then o[#o + 1] = s .. "s" end; if k > 0 then o[#o + 1] = k .. "c" end; return table.concat(o, " ") end
+local function coins(c) local g, s, k, o = math.floor(c / 10000), math.floor(c / 100) % 100, c % 100, {}; if g > 0 then o[#o + 1] = g .. "g" end; if s > 0 then o[#o + 1] = s .. "s" end; if k > 0 then o[#o + 1] = k .. "c" end; return T.coins(table.concat(o, " ")) end
 function T.repaired(guild)
   local c = cost(); if not c or c == 0 then c = bill end; if c == 0 then return end
   local mine = {guild = guild and true or false, c = asked and math.max(asked.c, c) or c}; asked = mine
