@@ -548,9 +548,11 @@ end
 local function noBis() local got, all = T.coming(); return got and "The BiS list is on its way: " .. math.floor(got / all * 100) .. "%." or "No BiS list yet. An officer copies it from uncapped.win and pastes it in this search box." end
 function P.item(id)                          -- one item: which specs, and who that is in the guild
   local x, w, n = T.entry(id), T.wantedBy(id), T.name(id) or "Item " .. id; local parts = {{t = "hero", title = n, link = "item:" .. id, icon = T.itemIcon(id), sub = (T.slot(id) ~= "" and T.slot(id) .. ", " or "") .. (x and x.place[1] ~= "" and x.place[1] .. (x.place[2] ~= "" and ", " .. x.place[2] or "") or "")}}
+  local known
   for _, k in ipairs({"b", "s", "g", "p"}) do local rows = {}; for i, l in ipairs(w[k]) do local names = {}; for j, p in ipairs(l.names) do names[j] = p.has and GRAY .. p.n .. " (has it)|r" or C.classed(p.n, C.classOf(p.n)) end
-      local text = #names > 0 and table.concat(names, ", ") or GRAY .. "nobody in the raid roster|r"; rows[i] = {name = l.spec, sub = text, plain = true, cells = {WHITE .. l.spec .. "|r", text}} end
-    if #rows > 0 then parts[#parts + 1] = {t = "list", title = T.TIER[k] .. " for", cols = {{"Spec", w = 220}, {"Who", w = 538}}, rows = rows} end end
+      local text = #names > 0 and table.concat(names, ", ") or GRAY .. "nobody in the raid roster|r"; local why = T.whyFor(id, l.spec); why = why and why:sub(1, 1):upper() .. why:sub(2); rows[i] = {name = l.spec, sub = why or text, r = why and text or nil, wide = 330, plain = true, cells = {WHITE .. l.spec .. "|r", text, GRAY .. (why or "") .. "|r"}}; known = known or why ~= nil end
+    if #rows > 0 then parts[#parts + 1] = {t = "list", title = T.TIER[k] .. " for", cols = {{"Spec", w = 150}, {"Who", w = 210}, {"Why", w = 398}}, rows = rows} end end
+  if known then parts[#parts + 1] = {t = "note", h = 62, note = "How our list works: 3 of 5 sites = BiS, 2 = Strong, 1 = Side grade. Both sims pick the same item = BiS. One website alone never makes it BiS. The list is made before the raid and doesn't change during it, for anybody. Think it's wrong? Post it in Discord after the raid, with your link."} end
   if T.nobody(id) then table.insert(parts, 2, {t = "hero", title = WARN .. "NOBODY'S LIST|r", sub = "Not BiS, not Strong, not Side grade for any spec. By our loot rules it gets disenchanted."})
   elseif #parts == 1 then parts[2] = {t = "note", note = "Not on the list of any spec on uncapped.win."} end; return parts
 end

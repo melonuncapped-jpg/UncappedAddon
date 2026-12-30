@@ -149,7 +149,7 @@ local function readBis(text)
   local b = {made = tonumber(f[2]) or 0, text = text, specs = {}, items = {}, who = {}}; for x in f[3]:gmatch("[^,]+") do b.specs[#b.specs + 1] = x end
   local places = {}; for x in (f[4] .. ";"):gmatch("([^;]*);") do local raid, boss = x:match("^(.-)%^(.*)$"); places[#places + 1] = {raid or x, boss or ""} end
   for n, k in f[5]:gmatch("([^:,]+):(%d+)") do b.who[n] = b.specs[k + 1] end; b.link = {}; for n in f[5]:gmatch("([^:,]+):%d+%*") do b.link[n] = true end      -- * = connected to Discord on uncapped.win
-  for id, p, list, side in f[6]:gmatch("(%w+):(%d+):(%w*)%+?(%w*)") do local x = {place = places[p + 1] or {"", ""}, s = {}}; for k, t in (list .. side):gmatch("(%d+)(%a)") do x.s[b.specs[k + 1] or "?"] = t end; b.items[tonumber(id, 36)] = x end
+  for id, p, list, side, why in f[6]:gmatch("(%w+):(%d+):(%w*)%+?(%w*)!?(%w*)") do local x, i = {place = places[p + 1] or {"", ""}, s = {}, y = {}}, 0; for k, t in (list .. side):gmatch("(%d+)(%a)") do local s = b.specs[k + 1] or "?"; x.s[s] = t; local y = why:sub(i * 2 + 1, i * 2 + 2); i = i + 1; if #y == 2 then x.y[s] = y end end; b.items[tonumber(id, 36)] = x end
   if next(b.items) then b.items[18422] = b.items[18422] or {place = {"Onyxia's Lair", "Onyxia"}, s = {}} end      -- the head itself is on nobody's list, what you get for it is
   return b
 end
@@ -275,7 +275,8 @@ local function onTooltip(tip, data)
   if T.nobody(id) then tip:AddLine(" "); tip:AddLine(T.NOBODY, 1, 1, 1, true); if T.tipId ~= id then tip:AddLine(GRAY .. "By our loot rules it gets disenchanted|r", 1, 1, 1, true) end end
   if mine then tip:AddLine(mine == "b" and STAR .. " " .. GOLD .. "BiS FOR YOU|r" or GOLD .. TIER[mine] .. " for you|r") end; local got = T.haveText and T.haveText(id); if got then tip:AddLine(GOOD .. "You have it: |r" .. WHITE .. got .. "|r") end
   if HEAD[id] then tip:AddLine(GRAY .. "Quest: pick one of Tooth Pendant (melee, hunter), Blood Talisman (tank) or Dragonslayer's Signet (caster, healer)|r", 1, 1, 1, true) end
-  if #by.b > 0 then tip:AddLine(" "); tip:AddLine(STAR .. " " .. GOLD .. "BiS FOR:|r " .. loud(by.b), 1, 1, 1, true) end; if #by.s > 0 then tip:AddLine(GRAY .. "Strong: " .. table.concat(by.s, ", ") .. "|r", 1, 1, 1, true) end
+  if #by.b > 0 then tip:AddLine(" "); tip:AddLine(STAR .. " " .. GOLD .. "BiS FOR:|r " .. loud(by.b), 1, 1, 1, true) end; if #by.b > 0 then local w, all = {}, {}; for s, t in pairs((T.entry(id) or {s = {}}).s) do if t == "b" then all[#all + 1] = s end end; table.sort(all); for i, s in ipairs(all) do local y = T.whyFor(id, s, true); if y and i <= 5 then w[#w + 1] = s .. ": " .. y end end; if #w > 0 then tip:AddLine(GRAY .. "Why (sites that pick it)  " .. table.concat(w, ". ") .. (#all > 5 and ". +" .. #all - 5 or "") .. "|r", 1, 1, 1, true) end end
+  if #by.s > 0 then tip:AddLine(GRAY .. "Strong: " .. table.concat(by.s, ", ") .. "|r", 1, 1, 1, true) end
   if (T.tipId == id or #by.b + #by.s == 0) and #by.g > 0 then tip:AddLine(GRAY .. "Side grade: " .. table.concat(by.g, ", ") .. "|r", 1, 1, 1, true) end
   if T.tipId ~= id and (#by.b + #by.s + #by.g > 0) then local t = T.hereLine(id); if t then tip:AddLine(t, 1, 1, 1, true) end end
   if T.tipId == id then guildLines(tip, id, mine ~= "p" and mine or nil) end
@@ -301,6 +302,15 @@ end
 function T.nobody(id)
   local x, n = T.entry(id), T.name(id); if not x or not n or T.ODD[id] or T.LEARN[id] or HEAD[id] or T.slot(id) == "" or n:find("^Corrupted ") then return false end
   for _, t in pairs(x.s) do if t ~= "p" then return false end end; for _, raid in ipairs(T.RAIDS) do if x.place[1] == raid then return true end end; return false
+end
+-- why an item is on the list for a spec: which of the five sites pick it, and what the sims say. The site sends it (bislist.js, WHY). short = for the tooltip
+local FIVE = {"Wowhead", "Icy Veins", "BisBeard", "WoWForeverBiSList", "Kovarel"}
+local SIMS = {["1"] = "both sims pick it", ["2"] = "both sims pick another one", ["3"] = "the sites split, this one sims higher", ["4"] = "the sites split, the other one sims higher", ["5"] = "nothing in this slot is on 3 lists, so 2 is enough", ["6"] = "the best one that isn't PvP", ["7"] = "wins in the sim when you heal a group"}
+function T.whyFor(id, spec, short)
+  local x = T.entry(id); if not x or not x.s[spec] then return nil end; local y = x.y and x.y[spec]; if x.piece and x.piece[spec] then local p = (T.bis().items or {})[x.piece[spec]]; y = p and p.y and p.y[spec] end
+  if not y or x.s[spec] == "p" then return nil end; local mask, l = tonumber(y:sub(1, 1), 36) or 0, {}; for i, n in ipairs(FIVE) do if math.floor(mask / 2 ^ (i - 1)) % 2 == 1 then l[#l + 1] = n end end
+  local sim = SIMS[y:sub(2, 2)]; if short then return #l .. " of 5" .. (({["1"] = " + both sims", ["3"] = " + sim", ["5"] = ", best in the slot", ["6"] = ", best without PvP", ["7"] = " + sim"})[y:sub(2, 2)] or "") end
+  return "on " .. #l .. " of 5 sites" .. (#l > 0 and ": " .. table.concat(l, ", ") or "") .. (sim and ". " .. sim:sub(1, 1):upper() .. sim:sub(2) or "")
 end
 -- one short line: what this item is for the person who has it. "BiS" for the raid spec, else the best other spec of the class, else who it is for
 function T.fitText(n, id)

@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.51.0 (test version), Dec 30, 2026
+- Why an item is on our list: the item page says for every spec which of the five sites pick it and what the sims say, the tooltip has the short version. Plus how the list works, in four sentences.
+
 ## 0.50.2 (test version), Dec 29, 2026
 - Item tooltips and drop lines: when no main spec in the group wants an item, they say who to ask for off-spec, by name. Before, it said "nobody here has it on their list", as if it was for nobody.
 
