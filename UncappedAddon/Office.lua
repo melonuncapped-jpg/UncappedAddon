@@ -9,7 +9,7 @@ local _, T = ...
 local C = T.core
 local now, isSecret = C.now, C.isSecret
 -- Loot rules agreed Dec 29: every win without a reserve counts the same, BiS, Strong or Side grade (tier tokens too). One per raid, then the others in the same spot go first.
--- Spots: BiS, Strong, off-spec, Side grade (main spec only), Trial, disenchant. On nobody's list = straight to disenchant. The whole order is in Line.lua
+-- Spots: BiS, Strong, Side grade (main spec only), off-spec, Trial, disenchant. On nobody's list = straight to disenchant. The whole order is in Line.lua
 local OPEN = 1
 local function idOf(l) return tonumber(tostring(l.i):match("item:(%d+)")) end
 local function srMax(raid) return C.raidKey(raid) == "o" and 1 or 2 end

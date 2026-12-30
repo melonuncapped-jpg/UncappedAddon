@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.60.0 (test version), Dec 30, 2026
+- Loot order: Side grade goes before off-spec now. BiS, Strong, Side grade, off-spec, Trial, disenchant
+
 ## 0.59.0 (test version), Dec 30, 2026
 - Gold, silver and copper are shown with the game's coin icons, in chat and in the window
 - Soft reserves: "+20" next to a name when somebody else got their reserved item before. The website counts it, the addon only shows it. Soft reserves are not open for real raids yet

@@ -290,7 +290,7 @@ end
 -- no main spec wants it: off-specs are next (BiS or Strong for the off-spec). The addon doesn't know off-specs, so it names everybody whose class has such a spec
 function T.askOff(id, w)
   local x = T.entry(id); if not x or not w then return {} end; local cls, skip, o = {}, {}, {}
-  for s, t in pairs(x.s) do if t == "b" or t == "s" then cls[(s:match("(%a+)$") or "?"):lower()] = true end end; for _, k in ipairs({"b", "s", "w"}) do for _, n in ipairs(w[k] or {}) do skip[n] = true end end
+  for s, t in pairs(x.s) do if t == "b" or t == "s" then cls[(s:match("(%a+)$") or "?"):lower()] = true end end; for _, k in ipairs({"b", "s", "g", "w"}) do for _, n in ipairs(w[k] or {}) do skip[n] = true end end
   local all = {C.me()}; for _, u in ipairs(T.others()) do local n = C.short(UnitName(u)); if n and not isSecret(n) then all[#all + 1] = n end end
   for _, n in ipairs(all) do local c = C.classOf(n); if not skip[n] and type(c) == "string" and cls[c:lower()] and not wears(n, id) then o[#o + 1] = n end end; table.sort(o); return o
 end

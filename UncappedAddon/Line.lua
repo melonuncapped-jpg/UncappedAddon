@@ -1,13 +1,13 @@
--- Who gets a drop, by the loot rules all officers agreed on (Dec 29, 2026). One place for the whole order, everything else in the addon asks here:
--- SR + BiS > BiS > SR + Strong > Strong > SR + off-spec > off-spec > SR + Side grade > Side grade > Trial > disenchant
+-- Who gets a drop, by the loot rules all officers agreed on (Dec 29, 2026; Side grade before off-spec since Dec 30). One place for the whole order, everything else in the addon asks here:
+-- SR + BiS > BiS > SR + Strong > Strong > SR + Side grade > Side grade > SR + off-spec > off-spec > Trial > disenchant
 -- Only the highest spot that is there. In BiS, Strong and Side grade the people with the fewest open wins tonight go first, all the same = everybody again.
 -- Main and off-specs come from the roster on uncapped.win, Trial is the guild rank. Whoever has the item is out.
 -- Soft reserves in real raids are not open. Until they are, their list is a TEST: only officers' copies get it, it changes nobody's place, and T.srTonight shows what it would have done.
 local _, T = ...
 local C = T.core
 local isSecret = C.isSecret
-T.SPOTS = {"SR + BiS", "BiS", "SR + Strong", "Strong", "SR + off-spec", "Off-spec", "SR + Side grade", "Side grade", "Trial"}
-local MAIN, KEY = {b = 2, s = 4, g = 8}, {"b", "b", "s", "s", "o", "o", "g", "g", "t"}
+T.SPOTS = {"SR + BiS", "BiS", "SR + Strong", "Strong", "SR + Side grade", "Side grade", "SR + off-spec", "Off-spec", "Trial"}
+local MAIN, KEY = {b = 2, s = 4, g = 6}, {"b", "b", "s", "s", "g", "g", "o", "o", "t"}
 function T.offOf(n) local b = T.bis(); return b and b.off and b.off[n] or nil end
 function T.isTrial(n) local x = T.roster()[n]; return x and x.title and x.title:lower():find("trial", 1, true) ~= nil or false end
 local function group() local o = {C.me()}; for _, u in ipairs(T.others()) do local n = C.short(UnitName(u)); if n and not isSecret(n) then o[#o + 1] = n end end; return o end
@@ -20,15 +20,14 @@ function T.lineup(id, o)
   for _, n in ipairs(o.people or group()) do
     local _, full = T.specOf(n); local t, spec = full and x.s[full], full; t = t ~= "p" and t or nil; local off = T.offOf(n); local k
     if T.isTrial(n) then k = t and 9 or nil
-    elseif t == "b" or t == "s" then k = MAIN[t] - (res[n] and 1 or 0)
-    elseif off and (x.s[off] == "b" or x.s[off] == "s") then k, spec = res[n] and 5 or 6, off
-    elseif t == "g" then k = res[n] and 7 or 8 end
+    elseif t and MAIN[t] then k = MAIN[t] - (res[n] and 1 or 0)
+    elseif off and (x.s[off] == "b" or x.s[off] == "s") then k, spec = res[n] and 7 or 8, off end
     if k then local held = o.drop and o.drop.now == n
       if not held and (T.wears(n, id) or x.piece and T.wears(n, x.piece[spec])) then k = nil else for _, w in ipairs(T.wonBy(n)) do if w.x.id == id and not w.x.de and w.x.l ~= (o.drop and o.drop.l) then k = nil; break end end end end
     if k then at[k] = at[k] or {}; table.insert(at[k], n) end
   end
   for k = 1, 9 do local l = at[k]; if l then table.sort(l); local go, wait, least = {}, {}, nil
-    if k == 2 or k == 4 or k == 8 then for _, n in ipairs(l) do least = math.min(least or 99, opens[n] or 0) end; for _, n in ipairs(l) do table.insert((opens[n] or 0) == least and go or wait, n) end else go = l end
+    if k == 2 or k == 4 or k == 6 then for _, n in ipairs(l) do least = math.min(least or 99, opens[n] or 0) end; for _, n in ipairs(l) do table.insert((opens[n] or 0) == least and go or wait, n) end else go = l end
     spots[#spots + 1] = {k = k, name = T.SPOTS[k], key = KEY[k], go = go, wait = wait, least = least or 0} end end
   return spots
 end
@@ -66,7 +65,7 @@ function T.lineParts(parts, g, item)
   local rows, seen, l, all = {}, {}, T.lootRows(g), T.names(g.loot)
   for i = #l, 1, -1 do local x = l[i]; if not x.mat and not seen[x.id] and #rows < 8 then seen[x.id] = true; local s = T.lineup(x.id, {people = all, g = g}); if s[1] then local a, more = spotText(s[1], x.id), #s[1].wait > 0 and GRAY .. "waits: |r" .. names(s[1].wait, 4) or s[2] and GRAY .. "then |r" .. spotText(s[2], x.id) or ""; if #s[1].wait == 0 and s[1].least > 0 then a = a .. GOLD .. "  open again|r" end
     rows[#rows + 1] = {icon = T.itemIcon(x.id), name = item(x.id, x.name), sub = a .. (more ~= "" and GRAY .. ", |r" .. more or ""), link = "item:" .. x.id, cells = {item(x.id, x.name), a, more}} end end end
-  if #rows > 0 then parts[#parts + 1] = {t = "note", h = 44, note = "Order: BiS, Strong, off-spec, Side grade, Trial, disenchant. BiS, Strong and Side grade all use up the 1 open win. On nobody's list = straight to disenchant. Off-specs come from the roster on uncapped.win: not set there = not in line."}
+  if #rows > 0 then parts[#parts + 1] = {t = "note", h = 44, note = "Order: BiS, Strong, Side grade, off-spec, Trial, disenchant. BiS, Strong and Side grade all use up the 1 open win. On nobody's list = straight to disenchant. Off-specs come from the roster on uncapped.win: not set there = not in line."}
     parts[#parts + 1] = {t = "list", title = "Round robin: who rolls if it drops again", right = "fewest open wins go first. All the same = open again", cols = {{"Item", w = 210}, {"Who rolls", w = 300}, {"", w = 248}}, rows = rows} end
   local t = T.testList(g.raid); if not t then return end; local o, diff, hit = {}, 0, 0; local picks = 0; for _, w in pairs(t.sr) do picks = picks + #w end
   for _, y in ipairs(T.srTonight(g, t)) do if y.res then hit = hit + 1; if not y.same then diff = diff + 1 end; local x = y.x; local a, b = spotText(y.with), y.same and GRAY .. "same without it|r" or GRAY .. "without: |r" .. spotText(y.without); local who = x.de and GRAY .. "disenchanted|r" or x.now and C.classed(x.now, C.classOf(x.now)) or GRAY .. "not known|r"
