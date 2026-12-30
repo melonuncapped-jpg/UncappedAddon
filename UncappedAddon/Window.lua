@@ -754,6 +754,18 @@ local function nextParts(parts, skip)
   if C.isOfficer(C.me()) and (not made or C.now() - made > 86400) then parts[#parts + 1] = {t = "note", h = 46, note = made and "The raid times are from " .. date("%a, %I:%M %p", made):gsub(" 0", " ") .. ". Copy new ones on uncapped.win, Loot Log." or "No raid times yet. Copy everything for the addon on uncapped.win, Loot Log, and paste it in the search box."} end
   return #list
 end
+-- the drops of the raid that runs right now, newest first, and who has each one (a trade moves it). Only for somebody who opens this page, never a chat line
+function T.gotRows(run)
+  local all, o = T.lootRows({loot = run, r = run, raid = run.raid, start = run.start, live = true}), {}
+  for i, x in ipairs(all) do if not x.mat then x.at = i; o[#o + 1] = x end end; table.sort(o, function(a, b) if a.t ~= b.t then return a.t > b.t end; return a.at < b.at end)
+  for i, x in ipairs(o) do local name, who = C.icon(x.link) .. C.pretty(x.link), x.de and ACCENT .. "disenchanted|r" or x.now and C.classed(x.now, C.classOf(x.now)) or GRAY .. "not seen yet|r"
+    o[i] = {name = name, sub = x.boss, link = x.link, r = who, rsub = not x.de and x.now and ({b = "BiS", s = "Strong", g = "Side grade"})[x.tier] or nil, wide = 150, cells = {name, GRAY .. x.boss .. "|r", who}} end
+  return o
+end
+function P.tonight()
+  local run = C.rec(); local rows = run and T.gotRows(run) or {}; if #rows == 0 then return {{t = "note", h = 34, note = "Nothing has dropped yet."}} end
+  return {{t = "hero", title = "Who got what", sub = run.raid .. ", " .. #rows .. (#rows == 1 and " item" or " items") .. " so far. Seen by your addon, trades included."}, {t = "list", title = "Newest first", cols = {{"Item", w = 330}, {"Boss", w = 250}, {"Who", w = 178, right = true}}, rows = rows}}
+end
 function P.runs()
   local parts, l, run, dungeon, me = {}, T.current(), nil, nil, C.me(); run, dungeon = C.rec(); local live = run and not dungeon or T.on()
   if l and (not live and l.pull < C.now() - 6 * 3600 or l.id:sub(1, 1) ~= "t" and not next(l.sr)) then l = nil end      -- old, or nobody reserved anything
@@ -775,7 +787,8 @@ function P.runs()
     if live then
       local a, b = {}, {}; if run then for _, name in ipairs(T.RAIDS) do if T.sameRaid(run.raid, name) and #T.journal(name) > 0 then local x = P.bosses(name)[2]; x.title = "Bosses and your BiS here"; x.cols = {{"Boss", w = 200}, {"", w = 130}, {"BiS", w = 90, right = true}, {"Strong", w = 90, right = true}}; a[1] = x end end end
       if simple() then local rows = {}; for i, r in ipairs(ready.rows) do rows[i] = {name = strip(r.cells[1]), r = r.cells[2], click = r.click, tip = r.tip} end; b[1] = {t = "list", title = "Ready check", rows = rows} end
-      local drops = {}; if run then for i = #run.bosses, 1, -1 do for _, x in ipairs(run.bosses[i].loot) do if #drops < 8 and not T.isMat(x.i) then drops[#drops + 1] = {name = C.icon(x.i) .. C.pretty(x.i), sub = run.bosses[i].name, link = x.i, cells = {C.icon(x.i) .. C.pretty(x.i), GRAY .. run.bosses[i].name .. "|r"}} end end end end; if #drops > 0 then b[#b + 1] = {t = "list", title = "Latest drops", rows = drops} end
+      local got = run and T.gotRows(run) or {}; if #got > 0 then local few = {}; for i = 1, math.min(#got, 12) do few[i] = got[i] end; if #got > 12 then few[13] = {name = ACCENT .. "See all " .. #got .. "|r", click = function() U.open(P.tonight) end, cells = {ACCENT .. "See all " .. #got .. "|r", "", ""}} end
+        b[#b + 1] = {t = "list", title = "Who got what", right = #got .. (#got == 1 and " item" or " items"), cols = {{"Item", w = 200}, {"Boss", w = 130}, {"Who", w = 130, right = true}}, rows = few} end
       parts[#parts + 1] = #a > 0 and {t = "cols", a, b} or b[1]; if #a == 0 then parts[#parts + 1] = b[2] end
     end
   end

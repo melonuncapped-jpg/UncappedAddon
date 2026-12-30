@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.48.1 (test version), Dec 29, 2026
+- Current raid: "Who got what" shows every drop of tonight, newest first, with the boss and who has it. Trades count.
+
 ## 0.48.0 (test version), Dec 29, 2026
 - In a group, item tooltips say by name who is first in line, by our loot rules: BiS, then Strong, then Side grade, only people who don't have it. In a guild raid, whoever already won something that night comes after the others.
 - Drops that aren't gear have a line too: spell books, quest items, the mount, and for recipes who in the group could learn it.
