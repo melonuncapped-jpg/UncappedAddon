@@ -768,7 +768,7 @@ function T.gotRows(run)
   local all, o = T.lootRows({loot = run, r = run, raid = run.raid, start = run.start, live = true}), {}
   for i, x in ipairs(all) do if not x.mat then x.at = i; o[#o + 1] = x end end; table.sort(o, function(a, b) if a.t ~= b.t then return a.t > b.t end; return a.at < b.at end)
   for i, x in ipairs(o) do local name, who = C.icon(x.link) .. C.pretty(x.link), x.de and ACCENT .. "disenchanted|r" or x.fd and ACCENT .. "for disenchant|r" or x.now and C.classed(x.now, C.classOf(x.now)) or GRAY .. "not seen yet|r"
-    o[i] = {name = name, sub = x.boss, link = x.link, r = who, rsub = x.fd and x.now and "with " .. x.now or not x.de and x.now and (({b = "BiS", s = "Strong", g = "Side grade"})[x.tier] or T.nobody(x.id) and "nobody's list") or nil, wide = 150, btn = T.canMark(x) and {x.fd and "Undo" or "For DE", function() T.markDE(x.id, x.now, not x.fd); U.draw() end} or nil, cells = {name, GRAY .. x.boss .. "|r", who .. (T.canMark(x) and ACCENT .. (x.fd and " undo" or " DE?") .. "|r" or "")}} end
+    o[i] = {name = name, sub = x.boss, link = x.link, r = who, rsub = x.fd and x.now and "with " .. x.now or not x.de and x.now and T.fitText(x.now, x.id) or nil, wide = 170, btn = T.canMark(x) and {x.fd and "Undo" or "For DE", function() T.markDE(x.id, x.now, not x.fd); U.draw() end} or nil, cells = {name, GRAY .. x.boss .. "|r", who .. (T.canMark(x) and ACCENT .. (x.fd and " undo" or " DE?") .. "|r" or "")}} end
   return o
 end
 function T.smallRows(run)

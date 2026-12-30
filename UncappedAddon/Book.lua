@@ -294,6 +294,15 @@ function T.nobody(id)
   local x, n = T.entry(id), T.name(id); if not x or not n or T.ODD[id] or T.LEARN[id] or HEAD[id] or T.slot(id) == "" or n:find("^Corrupted ") then return false end
   for _, t in pairs(x.s) do if t ~= "p" then return false end end; for _, raid in ipairs(T.RAIDS) do if x.place[1] == raid then return true end end; return false
 end
+-- one short line: what this item is for the person who has it. "BiS" for the raid spec, else the best other spec of the class, else who it is for
+function T.fitText(n, id)
+  local x = T.entry(id); if not x then return end; if T.nobody(id) then return "nobody's list" end
+  local _, full = T.specOf(n); local t = full and x.s[full]; if t and t ~= "p" then return TIER[t] end
+  local c = C.classOf(n); c = type(c) == "string" and c:lower() or "?"; local best, spec, other, ospec
+  for s, k in pairs(x.s) do if k ~= "p" then if (s:match("(%a+)$") or ""):lower() == c then if not best or BETTER[k] < BETTER[best] or k == best and s < spec then best, spec = k, s end elseif not other or BETTER[k] < BETTER[other] or k == other and s < ospec then other, ospec = k, s end end end
+  if best then local s = spec:match("^(.*) %a+$") or spec; return TIER[best] .. " for " .. (SPEC[s] or s) .. (full and ", off-spec" or "") end
+  if other then local s, cl = ospec:match("^(.*) (%a+)$"); return TIER[other] .. " for " .. (SPEC[s] or s or "") .. " " .. (cl or "") end
+end
 T.NOBODY = WARN .. "NOBODY'S LIST.|r " .. GRAY .. "Not BiS, Strong or Side grade for any spec|r"
 function T.wanted(id)                        -- names in the group: BiS, Strong, and who wears it already
   local x = T.entry(id); if not x then return end

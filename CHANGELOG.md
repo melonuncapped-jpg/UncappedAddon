@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.50.1 (test version), Dec 29, 2026
+- Who got what: every drop says what it is on the list, also when somebody's spec isn't known or it's for another spec: "BiS for Prot", "BiS for Prot, off-spec", "nobody's list".
+
 ## 0.50.0 (test version), Dec 29, 2026
 - Who got what: officers and the raid leader can mark a drop "For DE". Then it says "for disenchant" and who holds it, for everybody in the raid with this version, and it doesn't count as a win for the person who holds it. "Undo" takes it back.
 
