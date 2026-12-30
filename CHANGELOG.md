@@ -2,6 +2,7 @@
 
 ## 0.47.8 (test version), Dec 29, 2026
 - Item tooltips: who it is BiS for is much louder, with a star, capitals and class colors.
+- Head of Onyxia: shows who it is BiS for, from the three rewards you can pick.
 
 ## 0.47.7 (test version), Dec 29, 2026
 - Outside the guild the Links page only has the links, not the messages for friends.

@@ -150,6 +150,7 @@ local function readBis(text)
   local places = {}; for x in (f[4] .. ";"):gmatch("([^;]*);") do local raid, boss = x:match("^(.-)%^(.*)$"); places[#places + 1] = {raid or x, boss or ""} end
   for n, k in f[5]:gmatch("([^:,]+):(%d+)") do b.who[n] = b.specs[k + 1] end; b.link = {}; for n in f[5]:gmatch("([^:,]+):%d+%*") do b.link[n] = true end      -- * = connected to Discord on uncapped.win
   for id, p, list, side in f[6]:gmatch("(%w+):(%d+):(%w*)%+?(%w*)") do local x = {place = places[p + 1] or {"", ""}, s = {}}; for k, t in (list .. side):gmatch("(%d+)(%a)") do x.s[b.specs[k + 1] or "?"] = t end; b.items[tonumber(id, 36)] = x end
+  if next(b.items) then b.items[18422] = b.items[18422] or {place = {"Onyxia's Lair", "Onyxia"}, s = {}} end      -- the head itself is on nobody's list, what you get for it is
   return b
 end
 function T.bis() local db = C.db(); if not db or not db.bis then return nil end; if not parsed or parsed.text ~= db.bis.text then parsed = readBis(db.bis.text); local n = 0; for _ in pairs(parsed and parsed.items or {}) do n = n + 1 end; if n < T.leastBis then parsed, db.bis = nil, nil; return nil end end; return parsed end      -- an empty list from before 0.23.1 is thrown away
@@ -185,8 +186,11 @@ end
 -- the list has the finished tier pieces, the boss drops the token: "Corrupted Helm of the Sentinel" counts for everyone whose tier helm is on the list
 local FAMILY = {Harbinger = "Warrior Shaman Warlock", Sentinel = "Paladin Rogue Priest", Warden = "Hunter Mage Druid"}
 local PIECE = {Helm = "Head", Pauldrons = "Shoulders", Chestguard = "Chest", Gloves = "Hands", Leggings = "Legs", Boots = "Feet"}
+local HEAD, REWARDS = {[18422] = true, [18423] = true}, {18404, 18406, 18403}      -- Head of Onyxia (Horde, Alliance) · Tooth Pendant, Blood Talisman, Dragonslayer's Signet
 function T.entry(id)
   local b = T.bis(); local x = b and b.items[id]; if not x or next(x.s) then return x end; b.tokens = b.tokens or {}; if b.tokens[id] then return b.tokens[id] end
+  if HEAD[id] then                             -- Onyxia's head is a quest: you pick one of three rewards, the best one counts for each spec
+    local o = {place = x.place, s = {}, piece = {}}; for _, i in ipairs(REWARDS) do for s, t in pairs((b.items[i] or {s = {}}).s) do if t ~= "p" and (not o.s[s] or BETTER[t] < BETTER[o.s[s]]) then o.s[s], o.piece[s] = t, i end end end; b.tokens[id] = o; return o end
   local slot, family = (T.name(id) or ""):match("^Corrupted (%a+) of the (%a+)"); slot, family = PIECE[slot or ""], FAMILY[family or ""]; if not slot or not family then return x end
   local o = {place = x.place, s = {}, piece = {}}
   for i, y in pairs(b.items) do if y.place[1] == x.place[1] and y.place[2]:lower():find("token", 1, true) and T.slot(i) == slot then for s, t in pairs(y.s) do if family:find(s:match("(%a+)$") or "?", 1, true) and (not o.s[s] or BETTER[t] < BETTER[o.s[s]]) then o.s[s], o.piece[s] = t, i end end end end
@@ -237,6 +241,7 @@ local function onTooltip(tip, data)
   local id = type(data) == "table" and data.id or nil; if not id and tip.GetItem then local _, link = tip:GetItem(); if link and not isSecret(link) then id = tonumber(link:match("item:(%d+)")) end end; if not id or isSecret(id) then return end
   local by, _, mine = T.bisLine(id); if not by then return end
   if mine then tip:AddLine(mine == "b" and STAR .. " " .. GOLD .. "BiS FOR YOU|r" or GOLD .. TIER[mine] .. " for you|r") end; local got = T.haveText and T.haveText(id); if got then tip:AddLine(GOOD .. "You have it: |r" .. WHITE .. got .. "|r") end
+  if HEAD[id] then tip:AddLine(GRAY .. "Quest: pick one of Tooth Pendant (melee, hunter), Blood Talisman (tank) or Dragonslayer's Signet (caster, healer)|r", 1, 1, 1, true) end
   if #by.b > 0 then tip:AddLine(" "); tip:AddLine(STAR .. " " .. GOLD .. "BiS FOR:|r " .. loud(by.b), 1, 1, 1, true) end; if #by.s > 0 then tip:AddLine(GRAY .. "Strong: " .. table.concat(by.s, ", ") .. "|r", 1, 1, 1, true) end
   if (T.tipId == id or #by.b + #by.s == 0) and #by.g > 0 then tip:AddLine(GRAY .. "Side grade: " .. table.concat(by.g, ", ") .. "|r", 1, 1, 1, true) end
   if T.tipId == id then guildLines(tip, id, mine ~= "p" and mine or nil) end
