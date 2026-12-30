@@ -264,3 +264,46 @@ function T.tellBuffs()                       -- only ever runs when an officer o
   local write = C_ChatInfo and C_ChatInfo.SendChatMessage or SendChatMessage; toldAt = GetTime(); local ok, err = true, nil; for _, t in ipairs(lines) do if ok then ok, err = pcall(write, t, to) end end
   if not ok then C.save("Raid buffs, telling the raid", "error", C.clean(err)); C.say("the game didn't let the addon write in raid chat. Open the list and call it out.") end; C.refresh()
 end
+---------------------------------------------------------------- what somebody really plays: talent points per tree
+-- Your own copy reads your talents and puts them on your card (sp = the tree with the most points, tp = points per tree). For people without the addon, officers' and the raid leader's copies look at them
+-- the way "Inspect" does, one person every few seconds, between fights, only in a guild raid. What was seen that way stays on this PC until you log out. It never changes the roster: it only shows when the two don't match.
+local TREE = {["Feral Combat"] = "Feral", ["Feral"] = "Feral"}
+function T.talents(cfg, trees)               -- name of the biggest tree, "10/0/41", or nil and why
+  local X = C_Traits; if not X or not cfg then return nil, "no talents api" end; if not trees then local i = X.GetConfigInfo(cfg); if isSecret(i) or type(i) ~= "table" then return nil, "no config" end; trees = i.treeIDs end
+  local why = "no trees"; for _, tree in ipairs(trees or {}) do local groups = X.GetGroupDisplayInfoByTreeID and X.GetGroupDisplayInfoByTreeID(tree); if isSecret(groups) then return nil, "hidden" end
+    if type(groups) == "table" and #groups > 1 then local l, at = {}, {}
+      for i, g in ipairs(groups) do local id, name = g.groupID or g.traitNodeGroupID or g.ID or g.id, g.name or g.displayName or g.title or g.displayText; if not id or not name then local f = {}; for k in pairs(g) do f[#f + 1] = tostring(k) end; table.sort(f); return nil, "tree fields: " .. table.concat(f, " ") end; l[i] = {name = name, n = 0, o = tonumber(g.orderIndex) or i}; at[id] = l[i] end
+      local all = 0; for _, node in ipairs(X.GetTreeNodes(tree) or {}) do local x = X.GetNodeInfo(cfg, node); if isSecret(x) then return nil, "hidden" end; local r = x and (x.ranksPurchased or x.activeRank); if isSecret(r) then return nil, "hidden" end
+        if r and r > 0 then for _, g in ipairs(x.groupIDs or {}) do if at[g] then at[g].n = at[g].n + r; all = all + r; break end end end end
+      if all > 0 then table.sort(l, function(a, b) return a.o < b.o end); local top, p = l[1], {}; for i, t in ipairs(l) do p[i] = t.n; if t.n > top.n then top = t end end; return TREE[top.name] or top.name, table.concat(p, "/") end; why = "no points" end end
+  return nil, why
+end
+local own = {at = -99}
+function T.myTalents() if GetTime() - own.at > 20 then local ok, s, p = pcall(function() return T.talents(C_ClassTalents and C_ClassTalents.GetActiveConfigID()) end); own = {at = GetTime(), s = ok and s or nil, p = ok and s and p or nil}; C.save("Which spec I play", ok and s and "ok" or "empty", ok and (s and s .. " " .. p or p) or C.clean(s)) end; return own.s, own.p end
+T.seenSpec = T.seenSpec or {}
+-- spec, points, how ("talents" = their own copy says so, "inspect" = looked at)
+function T.plays(n)
+  if n == C.me() then local s, p = T.myTalents(); return s, p, "talents" end; local c = C.db().mates[n]; if c and c.tp and c.sp then return c.sp, c.tp, "talents" end
+  local x = T.seenSpec[n]; if x and x.s then return x.s, x.p, "inspect" end
+end
+-- the same as on the BiS list, "Protection Paladin". Feral can be cat or bear, that can't be told from the points
+function T.playsFull(n) local s = T.plays(n); local b = T.bis(); if not s or not b then return nil end; local c = n ~= C.me() and C.db().mates[n] and C.db().mates[n].c or C.classOf(n); if type(c) ~= "string" then return nil end; local want = (s .. " " .. c):lower(); for _, x in ipairs(b.specs) do if x:lower() == want then return x end end; return nil end
+-- nil = fits or not known, else the spec they really play
+function T.otherSpec(n) local b = T.bis(); local full, s = b and b.who[n], T.plays(n); if not full or not s or full:lower():find(s:lower(), 1, true) == 1 then return nil end; return s end
+local asked, fails, stop = nil, 0, false
+local function lookNext()
+  if stop or not T.watching() or not IsInRaid() or not T.deSee() or InCombatLockdown() or UnitIsDeadOrGhost("player") or (InspectFrame and InspectFrame:IsShown()) then return end
+  if asked and GetTime() - asked.at < 6 then return end; asked = nil
+  for i = 1, GetNumGroupMembers() do local u = "raid" .. i; local n = C.short((GetRaidRosterInfo(i))); local x = n and T.seenSpec[n]; if n and n ~= C.me() and not (C.db().mates[n] and C.db().mates[n].tp) and (not x or GetTime() - x.at > (x.s and 1800 or 120)) then
+    local ok, can = pcall(CanInspect, u); local seen = UnitIsVisible(u); if ok and not isSecret(can) and can and not isSecret(seen) and seen then T.seenSpec[n] = {at = GetTime(), s = x and x.s, p = x and x.p}; asked = {n = n, u = u, at = GetTime()}; pcall(NotifyInspect, u); return end end end
+end
+local function looked(guid)
+  local a = asked; if not a then return end; local ok, id = pcall(UnitGUID, a.u); if ok and not isSecret(id) and not isSecret(guid) and guid and id ~= guid then return end; asked = nil
+  C_Timer.After(0.2, function()
+    if C.short(UnitName(a.u)) ~= a.n then return end; local cfg = Constants and Constants.TraitConsts and Constants.TraitConsts.INSPECT_TRAIT_CONFIG_ID or -1
+    local ok2, s, p = pcall(T.talents, cfg); if ok2 and s then fails = 0; T.seenSpec[a.n] = {at = GetTime(), s = s, p = p}; C.save("Somebody else's talents (inspect)", "ok", s .. " " .. p); C.refresh()
+    else fails = fails + 1; C.save("Somebody else's talents (inspect)", ok2 and "empty" or "error", ok2 and p or C.clean(s)); if fails >= 8 then stop = true end end end)
+end
+local e2 = CreateFrame("Frame"); pcall(e2.RegisterEvent, e2, "INSPECT_READY"); e2:SetScript("OnEvent", function(_, _, guid) pcall(looked, guid) end)
+function T.lookRound() if T.lookingOn then return end; T.lookingOn = true; local function go() C_Timer.After(3, go); if C.db() and C.me() and C.active() then pcall(lookNext) end end; go() end
+C_Timer.After(20, T.lookRound)

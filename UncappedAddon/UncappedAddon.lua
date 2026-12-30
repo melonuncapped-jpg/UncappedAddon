@@ -1,4 +1,4 @@
--- Uncapped Addon 0.51.1 (test version)
+-- Uncapped Addon 0.52.0 (test version)
 -- The guild addon of <Uncapped>. Works by itself, there is nothing to press.
 -- * In a raid it writes down bosses, pulls, who was there, drops, and who the loot was handed to. Dungeons are saved the same way, but only on this PC: they are never shared or sent.
 -- * Damage, healing and deaths per boss come from the game's own meter. Guild raids are shared with the guild (Nums.lua), dungeons stay on this PC.
@@ -11,7 +11,7 @@
 -- Always on for every character in <Uncapped>, unless it is turned off in the Me tab. Outside <Uncapped> the addon is closed.
 -- /uncapped = open the window. The new window is in Window.lua, recipes and the BiS list are in Book.lua. /uncapped old = the window from 0.15
 
-local ADDON, VERSION, PREFIX, GUILD = "UncappedAddon", "0.51.1", "UNCAPPED3", "Uncapped"
+local ADDON, VERSION, PREFIX, GUILD = "UncappedAddon", "0.52.0", "UNCAPPED3", "Uncapped"
 local db, whoami
 local _, T = ...; T = T or {}   -- shared with Book.lua and Window.lua: practice runs, rolls, kill counters, weekly quest. T.on() = we are in a practice run right now
 local say = function(t) print("|cffd7b8ff[Uncapped Addon]|r " .. t) end
@@ -521,7 +521,7 @@ local function myCard()
   add("l", function() return UnitLevel("player") end)
   add("il", function() return ("%.1f"):format((select(2, GetAverageItemLevel()))) end)
   add("j", function() local o = {}; for i = 1, 2 do local x = select(i, GetProfessions()); if x then local n, _, r = GetProfessionInfo(x); o[#o + 1] = n .. ":" .. r end end; return #o > 0 and table.concat(o, ",") or nil end)
-  add("sp", function() local i = GetSpecialization and GetSpecialization(); if not i or isSecret(i) or not GetSpecializationInfo then return end; local n = select(2, GetSpecializationInfo(i)); return type(n) == "string" and n ~= "" and n:gsub("[;=]", "") or nil end)
+  add("sp", function() local s = T.myTalents and T.myTalents(); return s and s:gsub("[;=]", "") or nil end); add("tp", function() return T.myTalents and select(2, T.myTalents()) or nil end)
   add("me", function() local n = 0; for _, s in ipairs(ENCHANT) do local link = GetInventoryItemLink("player", s); if link and not link:match("item:%d+:%d") then n = n + 1 end end; return n end)
   add("du", function() local low = 100; for s = 1, 18 do local cur, max = GetInventoryItemDurability(s); if cur and max and max > 0 then low = math.min(low, cur / max * 100) end end; return math.floor(low / 10) * 10 end)
   add("lo", function() local o = {}; for i = 1, GetNumSavedInstances() do local n, id, reset, _, locked, _, _, isRaid, _, _, bosses, done = GetSavedInstanceInfo(i); if isRaid and locked and reset > 0 then o[#o + 1] = n:gsub("[;,=]", "") .. ":" .. (done or 0) .. "/" .. (bosses or 0) end end; return #o > 0 and table.concat(o, ",") or nil end)

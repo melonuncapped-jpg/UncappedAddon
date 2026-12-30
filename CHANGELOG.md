@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.52.0 (test version), Dec 30, 2026
+- Current raid, Specs: what everybody really plays, from their talent points, next to the spec on the roster. For officers and the raid leader. People with the addon share their talents, the others are looked at like with Inspect.
+- Current raid: buttons for tonight's numbers and for the parses.
+- Anara Chillwind and Sylvestris Dusksong show as down after the kill.
+- Somebody who isn't on the roster counts with the spec they play, so tooltips know what they need.
+
 ## 0.51.1 (test version), Dec 30, 2026
 - New lists for all healers. They go by SixtySim now, healing a group.
 

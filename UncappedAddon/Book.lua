@@ -46,7 +46,7 @@ function T.jobsOf(n)
   return o
 end
 local SPEC = {Protection = "Prot", Discipline = "Disc", Restoration = "Resto", Marksmanship = "MM", ["Beast Mastery"] = "BM", Assassination = "Assa", Retribution = "Ret", Destruction = "Destro", Affliction = "Affli", Demonology = "Demo", Enhancement = "Enh", Elemental = "Ele"}
-function T.specOf(n) local b = T.bis(); local full = b and b.who[n]; if full then local s = full:match("^(.*) %a+$") or full; return SPEC[s] or s, full end; local c = n == C.me() and C.unpackCard(C.myCard()) or C.db().mates[n]; if n == C.me() then local own = (C.db().map.spec or {})[n]; if own then local s = own:match("^(.*) %a+$") or own; return SPEC[s] or s, own end end; if c and c.sp then return SPEC[c.sp] or c.sp end end
+function T.specOf(n) local b = T.bis(); local full = b and b.who[n]; if full then local s = full:match("^(.*) %a+$") or full; return SPEC[s] or s, full end; local c = n == C.me() and C.unpackCard(C.myCard()) or C.db().mates[n]; if n == C.me() then local own = (C.db().map.spec or {})[n]; if own then local s = own:match("^(.*) %a+$") or own; return SPEC[s] or s, own end end; local pf = T.playsFull and T.playsFull(n); if pf then local s = pf:match("^(.*) %a+$") or pf; return SPEC[s] or s, pf end; if c and c.sp then return SPEC[c.sp] or c.sp end end
 -- the specs of your class on the BiS list, and is this character on the raid roster (then the site knows the spec)
 function T.mySpecs() local _, c = UnitClass("player"); local o = {}; if type(c) ~= "string" or C.isSecret(c) then return o end; c = " " .. c:sub(1, 1) .. c:sub(2):lower(); for _, s in ipairs((T.bis() or {}).specs or {}) do if s:sub(-#c) == c then o[#o + 1] = s end end; table.sort(o); return o end
 function T.onRoster() local b = T.bis(); return b and b.who[C.me()] ~= nil or false end
@@ -172,7 +172,8 @@ local ALIAS = {["Kathris the Haunted"] = "Kathris", ["Dreambound Cache"] = "Nyth
 local function bossName(n) n = n:gsub("%s*%b()", ""):gsub(" / .*$", ""):match("^%s*(.-)%s*$"); return ALIAS[n] or n end
 -- the game calls the fight with Ravus and Darlissa "Torment of the Sayaad", the loot lists use their names
 local SAYAAD = {ravus = true, darlissa = true}
-local function sameBoss(a, b) a, b = a:lower(), b:lower(); if a:find("sayaad", 1, true) then a, b = b, a end; if b:find("sayaad", 1, true) then return SAYAAD[a:match("^%a+") or ""] or a:find("sayaad", 1, true) ~= nil end; return a == b or a:find(b, 1, true) ~= nil or b:find(a, 1, true) ~= nil end; T.sameBoss = sameBoss
+local ALIAS = {["priestess of the eclipse"] = "anara chillwind", ["sylvestris and stormwraith"] = "sylvestris dusksong"}      -- the fight has another name than the one who drops
+local function sameBoss(a, b) a, b = a:lower(), b:lower(); a, b = ALIAS[a] or a, ALIAS[b] or b; if a:find("sayaad", 1, true) then a, b = b, a end; if b:find("sayaad", 1, true) then return SAYAAD[a:match("^%a+") or ""] or a:find("sayaad", 1, true) ~= nil end; return a == b or a:find(b, 1, true) ~= nil or b:find(a, 1, true) ~= nil end; T.sameBoss = sameBoss
 local journal
 function T.journal(raid)
   local b = T.bis(); if not b then return {} end; if not journal or journal.b ~= b then journal = {b = b} end; if journal[raid] then return journal[raid] end
@@ -288,7 +289,7 @@ elseif GameTooltip and GameTooltip.HookScript then pcall(GameTooltip.HookScript,
 -- Only the people in that raid. The first copy that opens the body tells the others: O;=D;item.item. It says who it is BiS for, never who won it.
 local function wears(n, id) local c = n == C.me() and C.unpackCard(C.myCard()) or C.db().mates[n]; for i in ((c and c.ge) or ""):gmatch("%d+:(%d+):?%d*") do if tonumber(i) == id then return true end end; return false end
 local function listSpec(n)                   -- the spec on uncapped.win. Not on it yet: the spec of the person's card
-  local b = T.bis(); if b.who[n] then return b.who[n] end; local c = n == C.me() and C.unpackCard(C.myCard()) or C.db().mates[n]; if not c or not c.sp or not c.c then return end
+  local b = T.bis(); if b.who[n] then return b.who[n] end; local pf = T.playsFull and T.playsFull(n); if pf then return pf end; local c = n == C.me() and C.unpackCard(C.myCard()) or C.db().mates[n]; if not c or not c.sp or not c.c then return end
   local want = (c.sp .. " " .. c.c):lower(); for _, s in ipairs(b.specs) do if s:lower() == want then return s end end
 end
 -- no main spec wants it: off-specs are next (BiS or Strong for the off-spec). The addon doesn't know off-specs, so it names everybody whose class has such a spec
