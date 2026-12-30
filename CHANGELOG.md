@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.58.0 (test version), Dec 30, 2026
+- Guild bank: nothing gets deleted any more. Before, lines were thrown away after 60 days
+- Officers can copy the whole log to an archive on uncapped.win (Loot Log, Guild bank), for logged-in raiders
+
 ## 0.57.0 (test version), Dec 30, 2026
 - Guild bank: everyone sees what was taken out now, not only what went in. Repairs paid by the guild are marked
 - Officers can write what it was for, and everyone sees that note. When an officer takes something out, the addon asks

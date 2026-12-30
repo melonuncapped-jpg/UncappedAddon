@@ -1,5 +1,5 @@
 -- Uncapped Addon: the guild bank, open for everybody. Who put in what, and what happened with the disenchants of a raid.
--- The game's own bank log is read when somebody opens the guild bank. It only goes back 25 lines a tab, so it is kept here for 60 days.
+-- The game's own bank log is read when somebody opens the guild bank. It only goes back 25 lines a tab, so it is kept here, and nothing is thrown away (Luna's rule: transparent from day one). The website has the same archive for people who join later.
 -- Everybody sees both: what went in and what was taken out (all officers agreed, Dec 30, 2026).
 -- An officer can write a note on a line: where it came from, where it went. O;=TN;minute;kind;name;item;count;when;note. kind: in, gone or fix = everybody sees it.
 -- out = a note on something taken out from before 0.57, written when only officers saw those. It stays with officers until somebody writes it again (note.pub)
@@ -8,7 +8,7 @@
 local _, T = ...
 local C = T.core
 local now, isSecret = C.now, C.isSecret
-local KEEP, MATS = 60 * 86400, {}
+local KEEP, MOST, MATS = 3650 * 86400, 20000, {}
 for _, id in ipairs(T.MATLIST) do MATS[id] = true end
 local function book() local db = C.db(); db.gbank = db.gbank or {list = {}}; return db.gbank end
 local function isIn(x) return x.k == "in" end
@@ -20,7 +20,7 @@ local function merge(lines, who)
     for i, y in ipairs(b.list) do if not used[i] and (y.k == x.k or y.k == "out" and x.k == "fix") and y.n == x.n and y.i == x.i and y.c == x.c then local d = math.abs(y.t - x.t); if d <= math.max(7500, (now() - x.t) * .05) and (not gap or d < gap) then best, gap = i, d end end end
     if best then used[best] = true; local y = b.list[best]; y.k = x.k; y.by = y.by or {}; if not y.by[who] then y.by[who] = true; more[#more + 1] = y end else new[#new + 1] = {t = x.t, k = x.k, n = x.n, i = x.i, c = x.c, by = {[who] = true}} end end
   for _, x in ipairs(new) do b.list[#b.list + 1] = x end; for i = #b.list, 1, -1 do if now() - b.list[i].t > KEEP then table.remove(b.list, i) end end
-  table.sort(b.list, function(p, q) if p.t ~= q.t then return p.t > q.t end; if p.n ~= q.n then return p.n < q.n end; if p.i ~= q.i then return p.i < q.i end; return p.c > q.c end); while #b.list > 800 do table.remove(b.list) end
+  table.sort(b.list, function(p, q) if p.t ~= q.t then return p.t > q.t end; if p.n ~= q.n then return p.n < q.n end; if p.i ~= q.i then return p.i < q.i end; return p.c > q.c end); while #b.list > MOST do table.remove(b.list) end
   if #new + #more > 0 then C.refresh() end; for _, x in ipairs(more) do new[#new + 1] = x end; return new      -- new lines, and the ones this person confirms for the first time
 end
 
@@ -106,6 +106,17 @@ function T.bankBy()
     else local pr = T.newest and T.newest(x.i); local v, c = isIn(x) and "vin" or "vout", isIn(x) and "nin" or "nout"; p[c] = p[c] + x.c; if pr then p[v] = p[v] + pr * x.c else p.un = p.un + x.c end end end
   table.sort(o, function(a, b) local x, y = a.gin + a.vin, b.gin + b.vin; if x ~= y then return x > y end; return a.n < b.n end); return o
 end
+-- the whole book as text for the archive on uncapped.win. The website only adds what it doesn't have. UNG1~who copied~when~names~item=name,...~minute^kind^name^item^count^note by^note when^note;...~checksum
+function T.bankText()
+  local names, at, items, seen2, L = {}, {}, {}, {}, {}; local function clean(t) return (tostring(t or ""):gsub("[~;%^|@,=\n\r]", " ")) end
+  local function n(x) x = clean(x); if not at[x] then names[#names + 1] = x; at[x] = #names end; return at[x] end; local l = book().list
+  for i = #l, 1, -1 do local x = l[i]; if x.i > 0 and not seen2[x.i] then seen2[x.i] = true; local nm = T.name(x.i); if nm then items[#items + 1] = x.i .. "=" .. clean(nm) end end
+    local e = {math.floor(x.t / 60), x.k == "in" and "i" or x.k == "fix" and "f" or "o", n(x.n), x.i, x.c}; if x.note and x.note.t and open2(x) then e[6], e[7], e[8] = n(x.note.by or "?"), x.note.at or 0, clean(x.note.t) end; L[#L + 1] = table.concat(e, "^") end
+  local body = table.concat({"UNG1", clean(C.me()), now(), table.concat(names, ","), table.concat(items, ","), table.concat(L, ";")}, "~"); return body .. "~" .. C.checksum(body)
+end
+-- lines and notes since the last time I copied it for the website
+function T.bankNew() local b, n = book(), 0; if not C.isOfficer(C.me()) then return 0 end; for _, x in ipairs(b.list) do if x.note and x.note.t and open2(x) then n = n + 1 end end; return math.max(0, #b.list + n - (b.up or 0)), #b.list + n end
+function T.bankCopied() book().up = select(2, T.bankNew()) end
 function T.bankSeen(x) local n = 0; for _ in pairs(x.by or {}) do n = n + 1 end; return n end
 -- a raid's disenchants next to what the same person put in the bank until the next raid, 7 days at most
 function T.bankRaids()
