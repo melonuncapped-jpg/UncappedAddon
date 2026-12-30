@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.57.0 (test version), Dec 30, 2026
+- Guild bank: everyone sees what was taken out now, not only what went in. Repairs paid by the guild are marked
+- Officers can write what it was for, and everyone sees that note. When an officer takes something out, the addon asks
+- Guild bank: filter by put in, taken out or one person, and a table by person that you can sort
+
 ## 0.56.0 (test version), Dec 30, 2026
 - Who's in line: the item page shows everybody in your group in the order of our loot rules, BiS, Strong, off-spec, Side grade, Trial
 - Off-specs come from the roster on uncapped.win. The line when you point at a drop knows them too
