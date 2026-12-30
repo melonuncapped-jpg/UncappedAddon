@@ -60,6 +60,7 @@ end
 
 -- who disenchants: picked by an officer or the raid leader, the newest pick wins
 local function leads(who) for i = 1, IsInRaid() and GetNumGroupMembers() or 0 do local n, rank = GetRaidRosterInfo(i); if not isSecret(n) and not isSecret(rank) and rank == 2 and C.short(n) == who then return true end end; return false end
+T.leads = leads
 -- officers of our guild, and whoever leads a guild raid while it is running. Making a raid group somewhere is not enough
 function T.deSee() local me = C.me(); if me == nil or C.member() ~= true then return false end; if C.isOfficer(me) then return true end; local run, dungeon = C.rec(); return run ~= nil and not dungeon and leads(me) and true or false end
 function T.deers() local d = C.db().deers; return d and d.names or {} end

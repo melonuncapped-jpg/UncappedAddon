@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.50.0 (test version), Dec 29, 2026
+- Who got what: officers and the raid leader can mark a drop "For DE". Then it says "for disenchant" and who holds it, for everybody in the raid with this version, and it doesn't count as a win for the person who holds it. "Undo" takes it back.
+
 ## 0.49.1 (test version), Dec 29, 2026
 - Raid gear that isn't BiS, Strong or Side grade for any spec says so loud and clear in red: NOBODY'S LIST. On the item page, on the tooltip, in the search and in the drop lines.
 - Drop lines say by name whose spec isn't known, not only how many.

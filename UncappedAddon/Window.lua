@@ -767,8 +767,8 @@ end
 function T.gotRows(run)
   local all, o = T.lootRows({loot = run, r = run, raid = run.raid, start = run.start, live = true}), {}
   for i, x in ipairs(all) do if not x.mat then x.at = i; o[#o + 1] = x end end; table.sort(o, function(a, b) if a.t ~= b.t then return a.t > b.t end; return a.at < b.at end)
-  for i, x in ipairs(o) do local name, who = C.icon(x.link) .. C.pretty(x.link), x.de and ACCENT .. "disenchanted|r" or x.now and C.classed(x.now, C.classOf(x.now)) or GRAY .. "not seen yet|r"
-    o[i] = {name = name, sub = x.boss, link = x.link, r = who, rsub = not x.de and x.now and ({b = "BiS", s = "Strong", g = "Side grade"})[x.tier] or nil, wide = 150, cells = {name, GRAY .. x.boss .. "|r", who}} end
+  for i, x in ipairs(o) do local name, who = C.icon(x.link) .. C.pretty(x.link), x.de and ACCENT .. "disenchanted|r" or x.fd and ACCENT .. "for disenchant|r" or x.now and C.classed(x.now, C.classOf(x.now)) or GRAY .. "not seen yet|r"
+    o[i] = {name = name, sub = x.boss, link = x.link, r = who, rsub = x.fd and x.now and "with " .. x.now or not x.de and x.now and (({b = "BiS", s = "Strong", g = "Side grade"})[x.tier] or T.nobody(x.id) and "nobody's list") or nil, wide = 150, btn = T.canMark(x) and {x.fd and "Undo" or "For DE", function() T.markDE(x.id, x.now, not x.fd); U.draw() end} or nil, cells = {name, GRAY .. x.boss .. "|r", who .. (T.canMark(x) and ACCENT .. (x.fd and " undo" or " DE?") .. "|r" or "")}} end
   return o
 end
 function T.smallRows(run)
@@ -777,7 +777,7 @@ function T.smallRows(run)
 end
 function P.tonight()
   local run = C.rec(); local rows = run and T.gotRows(run) or {}; if #rows == 0 then return {{t = "note", h = 34, note = "Nothing has dropped yet."}} end
-  return {{t = "hero", title = "Who got what", sub = run.raid .. ", " .. #rows .. (#rows == 1 and " item" or " items") .. " so far. Seen by your addon, trades included."}, {t = "list", title = "Newest first", cols = {{"Item", w = 330}, {"Boss", w = 250}, {"Who", w = 178, right = true}}, rows = rows}, T.smallRows(run)}
+  return {{t = "hero", title = "Who got what", sub = run.raid .. ", " .. #rows .. (#rows == 1 and " item" or " items") .. " so far. Seen by your addon, trades included." .. (T.deSee() and " For DE = you only hold it, it doesn't count as a win." or "")}, {t = "list", title = "Newest first", cols = {{"Item", w = 330}, {"Boss", w = 250}, {"Who", w = 178, right = true}}, rows = rows}, T.smallRows(run)}
 end
 function P.runs()
   local parts, l, run, dungeon, me = {}, T.current(), nil, nil, C.me(); run, dungeon = C.rec(); local live = run and not dungeon or T.on()
@@ -802,7 +802,7 @@ function P.runs()
       local a, b = {}, {}; if run then for _, name in ipairs(T.RAIDS) do if T.sameRaid(run.raid, name) and #T.journal(name) > 0 then local x = P.bosses(name)[2]; x.title = "Bosses and your BiS here"; x.cols = {{"Boss", w = 200}, {"", w = 130}, {"BiS", w = 90, right = true}, {"Strong", w = 90, right = true}}; a[1] = x end end end
       if simple() then local rows = {}; for i, r in ipairs(ready.rows) do rows[i] = {name = strip(r.cells[1]), r = r.cells[2], click = r.click, tip = r.tip} end; b[1] = {t = "list", title = "Ready check", rows = rows} end
       local got = run and T.gotRows(run) or {}; if #got > 0 then local few = {}; for i = 1, math.min(#got, 12) do few[i] = got[i] end; local small = #(run.small or {}); if #got > 12 or small > 0 then local more = ACCENT .. (#got > 12 and "See all " .. #got .. (small > 0 and ", and " .. small .. " greens and blues" or "") or "See " .. small .. (small == 1 and " green or blue" or " greens and blues")) .. "|r"; few[#few + 1] = {name = more, click = function() U.open(P.tonight) end, cells = {more, "", ""}} end
-        b[#b + 1] = {t = "list", title = "Who got what", right = #got .. (#got == 1 and " item" or " items"), cols = {{"Item", w = 200}, {"Boss", w = 130}, {"Who", w = 130, right = true}}, rows = few} end
+        b[#b + 1] = {t = "list", title = "Who got what", right = #got .. (#got == 1 and " item" or " items"), cols = {{"Item", w = 190}, {"Boss", w = 110}, {"Who", w = 160, right = true}}, rows = few} end
       parts[#parts + 1] = #a > 0 and {t = "cols", a, b} or b[1]; if #a == 0 then parts[#parts + 1] = b[2] end
     end
   end
@@ -1055,6 +1055,7 @@ local ABOUT = {
   {"Only officers and raid leaders see (the Command center)",
     {"What they see about you", "you see the same page: Overview, My raid check. Nobody but you and officers can open it"},
     {"Everybody added up", "most of the raid numbers are in our public Warcraft Logs too, one raid at a time. Officers see them added up over many raids, for everybody, next to flasks, attendance and loot. The logs alone don't show it like that"},
+    {"For disenchant", "when an officer or the raid leader marks a raid drop for disenchant, the raid's copies hear which item and who holds it. Then it doesn't count as a win for that person"},
     {"Raid loot afterwards", "if something you won in our raids was later traded, sold to a vendor or disenchanted. Your copy tells an officer's copy. Only items from our own raids, never from a pug. You see your own list in Overview"},
     {"Performance", "who is often at the bottom in damage, healing or parses, who dies a lot, and who often has no flask. It needs several raids, one bad night never shows"},
     {"Attendance", "who came to our raids in the last 10 weeks, and which misses an officer excused"},

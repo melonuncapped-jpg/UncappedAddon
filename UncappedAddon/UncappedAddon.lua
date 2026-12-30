@@ -1,4 +1,4 @@
--- Uncapped Addon 0.49.1 (test version)
+-- Uncapped Addon 0.50.0 (test version)
 -- The guild addon of <Uncapped>. Works by itself, there is nothing to press.
 -- * In a raid it writes down bosses, pulls, who was there, drops, and who the loot was handed to. Dungeons are saved the same way, but only on this PC: they are never shared or sent.
 -- * Damage, healing and deaths per boss come from the game's own meter. Guild raids are shared with the guild (Nums.lua), dungeons stay on this PC.
@@ -11,7 +11,7 @@
 -- Always on for every character in <Uncapped>, unless it is turned off in the Me tab. Outside <Uncapped> the addon is closed.
 -- /uncapped = open the window. The new window is in Window.lua, recipes and the BiS list are in Book.lua. /uncapped old = the window from 0.15
 
-local ADDON, VERSION, PREFIX, GUILD = "UncappedAddon", "0.49.1", "UNCAPPED3", "Uncapped"
+local ADDON, VERSION, PREFIX, GUILD = "UncappedAddon", "0.50.0", "UNCAPPED3", "Uncapped"
 local db, whoami
 local _, T = ...; T = T or {}   -- shared with Book.lua and Window.lua: practice runs, rolls, kill counters, weekly quest. T.on() = we are in a practice run right now
 local say = function(t) print("|cffd7b8ff[Uncapped Addon]|r " .. t) end
@@ -653,7 +653,7 @@ local function onMessage(text, channel, sender)
   if kind == "Y" or kind == "Z" or kind == "X" then return onRaid(kind, who, rest) end
   if kind == "S" or kind == "Q" or kind == "L" then return onList(kind, who, rest) end
   if kind == "V" then return T.heard(who, rest) end
-  if kind == "O" then if rest:sub(1, 3) == "=B;" then return T.news(who, rest:sub(4)) end; if rest:sub(1, 3) == "=D;" then return T.dropHeard(who, rest:sub(4)) end; if rest:sub(1, 3) == "=L;" then return T.lootFirst(who, rest:sub(4)) end; if rest == "=Q" then return T.progressAgain() end; if rest:sub(1, 2) == "=W" then return T.fateHeard(who, rest) end; if rest:sub(1, 2) == "=X" then return T.excuseHeard(who, rest) end; if rest:sub(1, 3) == "=J!" then return T.wkSaid(who, rest) end; if rest:sub(1, 3) == "=J;" then return T.wkHeard(who, rest) end; if rest:sub(1, 3) == "=M;" then return T.gaveHeard(who, rest) end; if rest:sub(1, 2) == "=Y" and T.parseHeard then return T.parseHeard(who, rest) end; if rest:sub(1, 2) == "=U" and T.numsHeard then return T.numsHeard(who, rest) end; if rest:sub(1, 2) == "=F" and T.funHeard then return T.funHeard(who, rest) end; if rest:sub(1, 2) == "=T" and T.bankHeard then return T.bankHeard(who, rest) end; if rest:sub(1, 2) == "=C" and T.matsHeard then return T.matsHeard(who, rest) end; if rest:sub(1, 2) == "=G" and T.ahHeard then return T.ahHeard(who, rest) end; if (rest:sub(1, 3) == "=E;" or rest:sub(1, 3) == "=V;" or rest:sub(1, 2) == "=H") and T.deHeard then return T.deHeard(who, rest) end; if rest:sub(1, 3) == "=K;" then return T.killsHeard(who, rest) end; if rest:sub(1, 2) == "=R" then return T.awayHeard(who, rest) end; if rest:sub(1, 1) == "=" then return T.onNext(who, rest) end; return T.batchHeard(who, rest) end
+  if kind == "O" then if rest:sub(1, 3) == "=B;" then return T.news(who, rest:sub(4)) end; if rest:sub(1, 3) == "=D;" then return T.dropHeard(who, rest:sub(4)) end; if rest:sub(1, 3) == "=L;" then return T.lootFirst(who, rest:sub(4)) end; if rest == "=Q" then return T.progressAgain() end; if rest:sub(1, 3) == "=I;" then return T.markHeard(who, rest) end; if rest:sub(1, 2) == "=W" then return T.fateHeard(who, rest) end; if rest:sub(1, 2) == "=X" then return T.excuseHeard(who, rest) end; if rest:sub(1, 3) == "=J!" then return T.wkSaid(who, rest) end; if rest:sub(1, 3) == "=J;" then return T.wkHeard(who, rest) end; if rest:sub(1, 3) == "=M;" then return T.gaveHeard(who, rest) end; if rest:sub(1, 2) == "=Y" and T.parseHeard then return T.parseHeard(who, rest) end; if rest:sub(1, 2) == "=U" and T.numsHeard then return T.numsHeard(who, rest) end; if rest:sub(1, 2) == "=F" and T.funHeard then return T.funHeard(who, rest) end; if rest:sub(1, 2) == "=T" and T.bankHeard then return T.bankHeard(who, rest) end; if rest:sub(1, 2) == "=C" and T.matsHeard then return T.matsHeard(who, rest) end; if rest:sub(1, 2) == "=G" and T.ahHeard then return T.ahHeard(who, rest) end; if (rest:sub(1, 3) == "=E;" or rest:sub(1, 3) == "=V;" or rest:sub(1, 2) == "=H") and T.deHeard then return T.deHeard(who, rest) end; if rest:sub(1, 3) == "=K;" then return T.killsHeard(who, rest) end; if rest:sub(1, 2) == "=R" then return T.awayHeard(who, rest) end; if rest:sub(1, 1) == "=" then return T.onNext(who, rest) end; return T.batchHeard(who, rest) end
   if kind == "F" then return T.passHeard(who, rest) end
   if kind == "B" then return T.news(who, rest) end
   if kind == "E" then return T.heardUse(who, rest) end
@@ -1464,7 +1464,7 @@ local function detail(r)
   local function items(list, open)
     for _, l in ipairs(list) do if not T.isMat(l.i) then
       local id = tonumber(l.i:match("item:(%d+)")); local who, how, de = whereNow(r, l, used); local moved = de or who ~= l.w; local v = votes[id] and table.remove(votes[id], 1)
-      out[#out + 1] = {"   " .. icon(l.i) .. pretty(l.i), link = l.i, right = (v and v.w and GOLD .. "Roll " .. T.total(v) .. "|r  " or l.r and GRAY .. (l.k or "Roll") .. " " .. l.r .. "|r  " or "") .. (de and GRAY .. "disenchanted|r" or l.sold and GOLD .. "sold for " .. l.sold .. "|r" or named(who, r) .. (moved and GRAY .. " (traded)|r" or "")), who = not de and who or nil}
+      out[#out + 1] = {"   " .. icon(l.i) .. pretty(l.i), link = l.i, right = (v and v.w and GOLD .. "Roll " .. T.total(v) .. "|r  " or l.r and GRAY .. (l.k or "Roll") .. " " .. l.r .. "|r  " or "") .. (de and GRAY .. "disenchanted|r" or l.fd and ACCENT .. "for disenchant|r" .. GRAY .. ", with |r" .. named(who, r) or l.sold and GOLD .. "sold for " .. l.sold .. "|r" or named(who, r) .. (moved and GRAY .. " (traded)|r" or "")), who = not de and who or nil}
       if open then
         if v then local t = {}; for _, x in ipairs(v.res) do t[#t + 1] = named(x.n, r) .. " " .. WHITE .. T.rollText(x) .. "|r" .. (x.sr and GOOD .. " SR|r" or "") end; out[#out + 1] = {GRAY .. "        Our rolls: |r" .. (#t > 0 and table.concat(t, GRAY .. ", |r") or GRAY .. "nobody|r")} end
         for _, x in ipairs(list.rolls or {}) do if x.i == l.i and not x.shown then local t = {}; for part in x.r:gmatch("[^,]+") do local n, roll = part:match("^%s*(.-) (%d+)$"); if n then t[#t + 1] = named(n, r) .. " " .. WHITE .. roll .. "|r" end end; out[#out + 1] = {GRAY .. "        Rolls: |r" .. table.concat(t, GRAY .. ", |r")}; break end end
