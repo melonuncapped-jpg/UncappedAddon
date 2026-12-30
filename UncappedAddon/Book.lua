@@ -229,12 +229,15 @@ local function guildLines(tip, id, mine)
   for _, k in ipairs({"b", "s", "g"}) do line(k == "b" and GOLD or k == "s" and ACCENT or GRAY, (mine and BETTER[k] < at and "Ahead of you, " or mine == k and "Same as you, " or "") .. TIER[k], w[k]) end; line(GOOD, "Has it", w.has)
   local l = T.current(); if l and x and T.sameRaid(l.raid, x.place[1]) then local sr = l.sr[id] or {}; tip:AddLine(GOOD .. "Reserved: |r" .. (#sr > 0 and WHITE .. names(sr, 8) or GRAY .. "nobody yet") .. "|r", 1, 1, 1, true) end
 end
+-- the BiS line has to be seen in a hurry, in the middle of a raid: a star, capitals, and every spec in its class color
+local STAR = "|TInterface\\TargetingFrame\\UI-RaidTargetingIcon_1:16:16:0:-1|t"
+local function loud(l) local o = {}; for i, s in ipairs(l) do o[i] = C.classed(s:upper(), (s:match("(%a+)$") or ""):upper()) end; return table.concat(o, GRAY .. ", |r") end
 local function onTooltip(tip, data)
   local db = C.db(); if not db or db.map.notip and not T.tipId or not db.bis or not C.active() then return end
   local id = type(data) == "table" and data.id or nil; if not id and tip.GetItem then local _, link = tip:GetItem(); if link and not isSecret(link) then id = tonumber(link:match("item:(%d+)")) end end; if not id or isSecret(id) then return end
   local by, _, mine = T.bisLine(id); if not by then return end
-  if mine then tip:AddLine(GOLD .. TIER[mine] .. " for you|r") end; local got = T.haveText and T.haveText(id); if got then tip:AddLine(GOOD .. "You have it: |r" .. WHITE .. got .. "|r") end
-  if #by.b > 0 then tip:AddLine(ACCENT .. "BiS: |r" .. WHITE .. table.concat(by.b, ", ") .. "|r", 1, 1, 1, true) end; if #by.s > 0 then tip:AddLine(GRAY .. "Strong: " .. table.concat(by.s, ", ") .. "|r", 1, 1, 1, true) end
+  if mine then tip:AddLine(mine == "b" and STAR .. " " .. GOLD .. "BiS FOR YOU|r" or GOLD .. TIER[mine] .. " for you|r") end; local got = T.haveText and T.haveText(id); if got then tip:AddLine(GOOD .. "You have it: |r" .. WHITE .. got .. "|r") end
+  if #by.b > 0 then tip:AddLine(" "); tip:AddLine(STAR .. " " .. GOLD .. "BiS FOR:|r " .. loud(by.b), 1, 1, 1, true) end; if #by.s > 0 then tip:AddLine(GRAY .. "Strong: " .. table.concat(by.s, ", ") .. "|r", 1, 1, 1, true) end
   if (T.tipId == id or #by.b + #by.s == 0) and #by.g > 0 then tip:AddLine(GRAY .. "Side grade: " .. table.concat(by.g, ", ") .. "|r", 1, 1, 1, true) end
   if T.tipId == id then guildLines(tip, id, mine ~= "p" and mine or nil) end
 end

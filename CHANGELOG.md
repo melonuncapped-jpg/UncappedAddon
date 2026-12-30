@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.47.8 (test version), Dec 29, 2026
+- Item tooltips: who it is BiS for is much louder, with a star, capitals and class colors.
+
 ## 0.47.7 (test version), Dec 29, 2026
 - Outside the guild the Links page only has the links, not the messages for friends.
 - The menu says LIVE while a raid is running.
