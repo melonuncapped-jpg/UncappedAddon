@@ -252,9 +252,10 @@ function T.inLine(id)
   return {}, {}, nil, live ~= nil, w
 end
 function T.lineFor(id)
-  local go, wait, k, live, w = T.inLine(id); if not go then return end; if not k then return GRAY .. (#w.w + #w.b + #w.s + #w.g > 0 and "Everybody here who wants it has it" or "Nobody here has it on their list") .. "|r" end
+  local go, wait, k, live, w = T.inLine(id); if not go then return end; local off = T.askOff(id, w)
+  if not k then if #off > 0 then return GOLD .. "Off-spec next, ask: |r" .. T.few(off, 8) .. GRAY .. "\n" .. (#w.w + #w.b + #w.s > 0 and "Every main spec here has it" or "It's on no main spec's list here") .. "|r" end; return GRAY .. (#w.w + #w.b + #w.s + #w.g > 0 and "Everybody here who wants it has it" or "It's on nobody's list here, main spec or off-spec") .. "|r" end
   local t = GOLD .. "First in line here (" .. TIER[k] .. "): |r" .. T.few(go, 8); if #wait > 0 then t = t .. GRAY .. "\nAfter them, won something tonight: |r" .. T.few(wait, 6) end
-  if k == "g" then t = t .. GRAY .. "\nOff-specs go before a Side grade, ask first|r" end; return t
+  if k == "g" and #off > 0 then t = GOLD .. "Off-spec first, ask: |r" .. T.few(off, 8) .. "\n" .. GRAY .. "All pass? Then |r" .. t end; return t
 end
 -- the people standing in my group who want it, for the loot master. Asked again after 3 seconds
 function T.hereLine(id)
@@ -289,6 +290,13 @@ local function listSpec(n)                   -- the spec on uncapped.win. Not on
   local b = T.bis(); if b.who[n] then return b.who[n] end; local c = n == C.me() and C.unpackCard(C.myCard()) or C.db().mates[n]; if not c or not c.sp or not c.c then return end
   local want = (c.sp .. " " .. c.c):lower(); for _, s in ipairs(b.specs) do if s:lower() == want then return s end end
 end
+-- no main spec wants it: off-specs are next (BiS or Strong for the off-spec). The addon doesn't know off-specs, so it names everybody whose class has such a spec
+function T.askOff(id, w)
+  local x = T.entry(id); if not x or not w then return {} end; local cls, skip, o = {}, {}, {}
+  for s, t in pairs(x.s) do if t == "b" or t == "s" then cls[(s:match("(%a+)$") or "?"):lower()] = true end end; for _, k in ipairs({"b", "s", "w"}) do for _, n in ipairs(w[k] or {}) do skip[n] = true end end
+  local all = {C.me()}; for _, u in ipairs(T.others()) do local n = C.short(UnitName(u)); if n and not isSecret(n) then all[#all + 1] = n end end
+  for _, n in ipairs(all) do local c = C.classOf(n); if not skip[n] and type(c) == "string" and cls[c:lower()] and not wears(n, id) then o[#o + 1] = n end end; table.sort(o); return o
+end
 -- raid gear that is on no spec's list at all. Careful with what isn't loaded yet: a tier token without its name must never look like that
 function T.nobody(id)
   local x, n = T.entry(id), T.name(id); if not x or not n or T.ODD[id] or T.LEARN[id] or HEAD[id] or T.slot(id) == "" or n:find("^Corrupted ") then return false end
@@ -308,13 +316,13 @@ function T.wanted(id)                        -- names in the group: BiS, Strong,
   local x = T.entry(id); if not x then return end
   local o, all = {b = {}, s = {}, g = {}, w = {}, q = {}}, {C.me()}; for _, u in ipairs(T.others()) do local n = C.short(UnitName(u)); if n and not isSecret(n) then all[#all + 1] = n end end
   for _, n in ipairs(all) do local s = listSpec(n); local t = s and x.s[s]; if not s then o.q[#o.q + 1] = n elseif t == "b" or t == "s" or t == "g" then if wears(n, id) or x.piece and wears(n, x.piece[s]) then if t == "b" then table.insert(o.w, n) end else table.insert(o[t], n) end end end
-  table.sort(o.b); table.sort(o.s); table.sort(o.g); o.none = T.nobody(id); return o
+  table.sort(o.b); table.sort(o.s); table.sort(o.g); o.none = T.nobody(id); o.off = T.askOff(id, o); return o
 end
 local function short3(l, max) local o = {}; for i, n in ipairs(l) do if i <= max then o[i] = n == C.me() and GOOD .. "you|r" or WHITE .. (n:match("^%S+") or n) .. "|r" end end; return table.concat(o, ", ") .. (#l > max and GRAY .. " +" .. #l - max .. "|r" or "") end
 T.few = short3
 local function forWhom(w, max)
   if #w.b > 0 then return GOLD .. "BiS: |r" .. short3(w.b, max) end; if #w.s > 0 then return ACCENT .. "Strong: |r" .. short3(w.s, max) end; if #w.g > 0 then return GRAY .. "Side grade: |r" .. short3(w.g, max) end
-  if w.none then return T.NOBODY end; return GRAY .. (#w.w > 0 and "Everyone with it as BiS has it" or "Nobody here has it on their list" .. (#w.q > 0 and ". Spec not known: |r" .. short3(w.q, 5) or "|r"))
+  if w.none then return T.NOBODY end; if #w.b + #w.s == 0 and w.off and #w.off > 0 then return GOLD .. "Off-spec, ask: |r" .. short3(w.off, max) end; return GRAY .. (#w.w > 0 and "Everyone with it as BiS has it" or "Nobody here has it on their list" .. (#w.q > 0 and ". Spec not known: |r" .. short3(w.q, 5) or "|r"))
 end
 -- everybody on uncapped.win with this item on their list: spec -> names, and who wears it already
 function T.wantedBy(id)
