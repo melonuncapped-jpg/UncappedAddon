@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.54.1 (test version), Dec 30, 2026
+- Who got what: officers can confirm who keeps a drop. Click any drop, or use the Confirm button when a disenchanter or the loot master holds something that is on their own list.
+
 ## 0.54.0 (test version), Dec 30, 2026
 - Statistics: "Water cooler", who trades away the most conjured water. Counts from this version on.
 

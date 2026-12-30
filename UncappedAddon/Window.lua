@@ -802,11 +802,25 @@ local function nextParts(parts, skip)
   return #list
 end
 -- the drops of the raid that runs right now, newest first, and who has each one (a trade moves it). Only for somebody who opens this page, never a chat line
+-- the button of a drop. Something for the list of whoever holds it: Confirm. Nobody's: For DE. Only drops where it isn't clear, so held by me or by a disenchanter
+function T.dropBtn(x)
+  if x.kept or x.fd then return T.canKeep(x) and {"Undo", function() T.markDE(x.id, x.now, false); U.draw() end} or nil end; if not T.canMark(x) then return nil end
+  if T.tierFor(x.now, x.id) then return {"Confirm", function() T.markDE(x.id, x.now, 2); U.draw() end} end; return {"For DE", function() T.markDE(x.id, x.now, true); U.draw() end}
+end
+-- one drop, for officers and the raid leader: who keeps it, or for disenchant
+function T.dropPage(id, who)
+  local run, live = T.lastRaid(); local x; for _, y in ipairs(run and T.lootRows({loot = run, r = run, raid = run.raid, start = run.start, live = live}) or {}) do if y.id == id and y.now == who then x = y; break end end
+  if not x or x.de then return {{t = "note", h = 34, note = "This one isn't there any more: traded on or disenchanted."}} end; local n = C.classed(who, C.classOf(who))
+  local function row(name, sub, on, v) return {name = name, sub = sub, r = on and GOOD .. "yes|r" or nil, btn = {on and "Undo" or "Yes", function() T.markDE(id, who, not on and v or false); U.draw() end}, cells = {WHITE .. name .. "|r", GRAY .. sub .. "|r", on and GOOD .. "yes, undo|r" or ACCENT .. "yes|r"}} end
+  return {{t = "hero", title = x.name, link = x.link, icon = T.itemIcon(id), sub = x.boss .. ", now with " .. who .. ", " .. (T.fitText(who, id) or "")}, {t = "list", title = "What happens with it", rows = {
+    row(who .. " keeps it", "A win for " .. who .. (x.kept and ", confirmed by " .. x.kept or ""), x.kept ~= nil, 2), row("For disenchant", who .. " only holds it, no win" .. (x.fd and ", marked by " .. x.fd or ""), x.fd ~= nil, 1)}},
+    {t = "note", h = 44, note = "Everybody in the raid sees it. Trades are seen by themselves: when it goes to somebody else, the name changes and you can confirm again."}}
+end
 function T.gotRows(run)
   local all, o = T.lootRows({loot = run, r = run, raid = run.raid, start = run.start, live = run == C.rec()}), {}
   for i, x in ipairs(all) do if not x.mat then x.at = i; o[#o + 1] = x end end; table.sort(o, function(a, b) if a.t ~= b.t then return a.t > b.t end; return a.at < b.at end)
   for i, x in ipairs(o) do local name, who = C.icon(x.link) .. C.pretty(x.link), x.de and ACCENT .. "disenchanted|r" or x.fd and ACCENT .. "for disenchant|r" or x.now and C.classed(x.now, C.classOf(x.now)) or GRAY .. "not seen yet|r"
-    o[i] = {name = name, sub = x.boss, link = x.link, r = who, rsub = x.fd and x.now and "with " .. x.now or not x.de and x.now and T.fitText(x.now, x.id) or nil, wide = 170, btn = T.canMark(x) and {x.fd and "Undo" or "For DE", function() T.markDE(x.id, x.now, not x.fd); U.draw() end} or nil, cells = {name, GRAY .. x.boss .. "|r", who .. (T.canMark(x) and ACCENT .. (x.fd and " undo" or " DE?") .. "|r" or "")}} end
+    o[i] = {name = name, sub = x.boss, link = x.link, r = who, rsub = x.fd and x.now and "with " .. x.now or not x.de and x.now and (x.kept and GOOD .. "confirmed|r" .. GRAY .. ", " or "") .. (T.fitText(x.now, x.id) or "") or nil, wide = 210, btn = T.dropBtn(x), click = T.canKeep(x) and function() U.open(function() return T.dropPage(x.id, x.now) end) end or nil, cells = {name, GRAY .. x.boss .. "|r", who .. (x.kept and GOOD .. " ✓|r" or "") .. (T.dropBtn(x) and ACCENT .. " " .. T.dropBtn(x)[1]:lower() .. "|r" or "")}} end
   return o
 end
 function T.smallRows(run)
@@ -817,7 +831,7 @@ function T.tonightPage()
   local run, live = T.lastRaid(); local rows = run and T.gotRows(run) or {}; local left = run and T.leftWithMe() or {}
   if #left > 1 then local n = {}; for i, x in ipairs(left) do n[i] = x.name end; table.insert(rows, 1, {name = ACCENT .. #left .. " you hold that nobody there needs|r", sub = "Going by our list, main specs. Undo works on each one", wide = 170, tip = {WHITE .. "All of these get marked|r", unpack(n)}, btn = {"All for DE", function() for _, x in ipairs(left) do T.markDE(x.id, x.now, true) end; U.draw() end}, cells = {ACCENT .. #left .. " you hold, nobody needs them|r", "", ACCENT .. "all for DE|r"}}) end
   if #rows == 0 then return {{t = "note", h = 34, note = "Nothing has dropped yet."}} end
-  return {{t = "hero", title = "Who got what", sub = run.raid .. (live and ", so far. Seen" or ", " .. date("%a, %b %d", run.start) .. ". Seen by your addon, trades included." .. (T.deSee() and " For DE = you only hold it, it doesn't count as a win." or ""))}, {t = "list", title = "Newest first", cols = {{"Item", w = 330}, {"Boss", w = 250}, {"Who", w = 178, right = true}}, rows = rows}, T.smallRows(run)}
+  return {{t = "hero", title = "Who got what", sub = run.raid .. (live and ", so far. Seen" or ", " .. date("%a, %b %d", run.start) .. ". Seen by your addon, trades included." .. (T.deSee() and " Click a drop to confirm who keeps it, or that it goes to disenchant." or ""))}, {t = "list", title = "Newest first", cols = {{"Item", w = 330}, {"Boss", w = 250}, {"Who", w = 178, right = true}}, rows = rows}, T.smallRows(run)}
 end
 function P.runs()
   local parts, l, run, dungeon, me = {}, T.current(), nil, nil, C.me(); run, dungeon = C.rec(); local live = run and not dungeon or T.on()
@@ -1121,7 +1135,7 @@ local ABOUT = {
   {"Only officers and raid leaders see (the Command center)",
     {"What they see about you", "you see the same page: Overview, My raid check. Nobody but you and officers can open it"},
     {"Everybody added up", "most of the raid numbers are in our public Warcraft Logs too, one raid at a time. Officers see them added up over many raids, for everybody, next to flasks, attendance and loot. The logs alone don't show it like that"},
-    {"For disenchant", "when an officer or the raid leader marks a raid drop for disenchant, the raid's copies hear which item and who holds it. After the raid it goes to the guild's copies instead. Then it doesn't count as a win for that person"},
+    {"For disenchant", "when an officer or the raid leader marks a raid drop for disenchant, or confirms who keeps it, the raid's copies hear which item and who holds it. After the raid it goes to the guild's copies instead. For disenchant doesn't count as a win for that person"},
     {"Raid loot afterwards", "if something you won in our raids was later traded, sold to a vendor or disenchanted. Your copy tells an officer's copy. Only items from our own raids, never from a pug. You see your own list in Overview"},
     {"Performance", "who is often at the bottom in damage, healing or parses, who dies a lot, and who often has no flask. It needs several raids, one bad night never shows"},
     {"Attendance", "who came to our raids in the last 10 weeks, and which misses an officer excused"},

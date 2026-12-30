@@ -32,7 +32,7 @@ end
 -- every drop of one raid: {id, name, link, boss, won = who looted or won it, now = who has it, de, how, tier, sr, mat, q}
 function T.lootRows(g)
   if g.rows then return g.rows end; local o, used = {}, {}
-  local function add(l, boss, t) local id = idOf(l); if not id then return end; local who, how, de = C.whereNow(g.loot, l, used); local x = {id = id, link = l.i, name = tostring(l.i):match("%[(.-)%]") or "item " .. id, boss = boss, t = t or g.start, won = l.w, now = who, how = how, de = de, roll = l.r, sold = l.sold, mat = T.isMat(l.i) and true or nil, q = quality(l), l = l, fd = not de and l.fd or nil}
+  local function add(l, boss, t) local id = idOf(l); if not id then return end; local who, how, de = C.whereNow(g.loot, l, used); local x = {id = id, link = l.i, name = tostring(l.i):match("%[(.-)%]") or "item " .. id, boss = boss, t = t or g.start, won = l.w, now = who, how = how, de = de, roll = l.r, sold = l.sold, mat = T.isMat(l.i) and true or nil, q = quality(l), l = l, fd = not de and l.fd or nil, kept = not de and l.kp and l.kp[1] == who and l.kp[2] or nil}
     if who and not de and not x.mat then x.tier = T.tierFor(who, id); if l.sr or reserved(g, id, who) then l.sr = true; x.sr = true end end; o[#o + 1] = x end
   for _, b in ipairs(g.loot.bosses) do for _, l in ipairs(b.loot) do add(l, b.name, b.t) end end; for _, l in ipairs(g.loot.loot) do add(l, "Trash", nil) end; g.rows = o; return o
 end
@@ -61,6 +61,7 @@ end
 ---------------------------------------------------------------- marked for disenchant
 -- The loot master holds drops nobody wants until somebody disenchants them. Marked = not a win for whoever holds it. Officers and the raid leader mark, everybody in the raid sees it.
 -- O;=I;item;who holds it;1 or 0 in raid chat's addon channel. l.fd = who marked it
+-- 2 instead of 1 = confirmed, that person keeps it. l.kp = {who keeps it, who confirmed}. After a trade to somebody else it no longer counts
 -- the guild raid that runs, else the last one of today, so marking still works after everybody left
 function T.lastRaid()
   local run, dungeon = C.rec(); if run and not dungeon then return run, true end; local l = C.db().raids or {}
@@ -68,20 +69,22 @@ function T.lastRaid()
 end
 local function setMark(id, who, on, by)
   local run, live = T.lastRaid(); if not run then return false end
-  for _, x in ipairs(T.lootRows({loot = run, r = run, raid = run.raid, start = run.start, live = live})) do if x.id == id and x.now == who and not x.de and (x.fd ~= nil) ~= on then x.l.fd = on and by or nil; cache = nil; T.hereKept = nil; C.refresh(); return true end end; return false
+  for _, x in ipairs(T.lootRows({loot = run, r = run, raid = run.raid, start = run.start, live = live})) do if x.id == id and x.now == who and not x.de and (on == 2 and not x.kept or on == 1 and not x.fd or on == 0 and (x.fd or x.kept)) then x.l.fd = on == 1 and by or nil; x.l.kp = on == 2 and {who, by} or nil; cache = nil; T.hereKept = nil; C.refresh(); return true end end; return false
 end
+function T.canKeep(x) return not x.de and x.now ~= nil and T.deSee() end
 function T.canMark(x) if x.de or not x.now or not T.deSee() then return false end; if x.fd or x.now == C.me() then return true end; for _, n in ipairs(T.deers()) do if n == x.now then return true end end; return false end
-function T.markDE(id, who, on)
+function T.markDE(id, who, on)             -- on: true or 1 = for disenchant, 2 = keeps it, false = undo
+  on = on == true and 1 or tonumber(on) or 0
   if not T.deSee() or not setMark(id, who, on, C.me()) then return end; local tries = 0
-  local function go() tries = tries + 1; local to = T.runChannel() or C.member() == true and "GUILD" or nil; if to and C.send(to, "O;=I;" .. id .. ";" .. who .. ";" .. (on and 1 or 0)) ~= "ok" and tries < 10 then C_Timer.After(5, go) end end; go()
+  local function go() tries = tries + 1; local to = T.runChannel() or C.member() == true and "GUILD" or nil; if to and C.send(to, "O;=I;" .. id .. ";" .. who .. ";" .. on) ~= "ok" and tries < 10 then C_Timer.After(5, go) end end; go()
 end
 -- what I hold, isn't on my list, and nobody who was there still needs for their main spec
 function T.leftWithMe()
   local run, live = T.lastRaid(); local o = {}; if not run or not T.deSee() or not T.specOf(C.me()) then return o end
-  for _, x in ipairs(T.lootRows({loot = run, r = run, raid = run.raid, start = run.start, live = live})) do if x.now == C.me() and not x.de and not x.fd and not x.mat and not x.sr and not x.sold and not T.tierFor(C.me(), x.id) and #(T.turn({loot = run, r = run, raid = run.raid, start = run.start, live = live}, x.id)) == 0 then o[#o + 1] = x end end; return o
+  for _, x in ipairs(T.lootRows({loot = run, r = run, raid = run.raid, start = run.start, live = live})) do if x.now == C.me() and not x.de and not x.fd and not x.kept and not x.mat and not x.sr and not x.sold and not T.tierFor(C.me(), x.id) and #(T.turn({loot = run, r = run, raid = run.raid, start = run.start, live = live}, x.id)) == 0 then o[#o + 1] = x end end; return o
 end
 function T.markHeard(who, rest)
-  local id, n, on = rest:match("^=I;(%d+);([^;]+);([01])$"); if not id or who == C.me() or not (T.member(who) or T.rankOf(who)) or not (C.isOfficer(who) or T.leads(who)) then return end; setMark(tonumber(id), n, on == "1", who)
+  local id, n, on = rest:match("^=I;(%d+);([^;]+);([012])$"); if not id or who == C.me() or not (T.member(who) or T.rankOf(who)) or not (C.isOfficer(who) or T.leads(who)) then return end; setMark(tonumber(id), n, tonumber(on), who)
 end
 ---------------------------------------------------------------- the limits of one raid, and whose turn it is
 -- everybody who was there: {n, sr = wins on a reserve, open = wins without one}
