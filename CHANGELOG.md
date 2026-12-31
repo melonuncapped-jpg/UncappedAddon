@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.66.0 (test version), Dec 31, 2026
+- Another guild raid that is running has as much detail as our own now: who has each item, wipes, time, top damage and healing, every pull. It fills in as soon as somebody in that raid shared it
+- Officers: the two website lines have the same names as the yellow buttons on uncapped.win now, "Addon to website" and "Website to addon"
+
 ## 0.65.0 (test version), Dec 30, 2026
 - The pop-up when another guild raid kills a boss: never while you are in a raid or dungeon yourself. New buttons on it: "Mute for 6 hours" and "Mute for good". Chat still has the kill and the drops, Settings turns the pop-up back on
 - The roll window stays on after a /reload
