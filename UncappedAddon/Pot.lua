@@ -29,6 +29,13 @@ function T.scanWeek(id)
   for _, d in ipairs(days) do local l, h, day = whole(d.minSeen), whole(d.maxSeen), whole(d.rawDay); if l and h and day and day >= from and l > 0 then lo, hi = math.min(lo or l, l), math.max(hi or h, h) end end
   return lo and math.floor(lo), hi and math.floor(hi)
 end
+-- every day this copy scanned it, oldest first, for the little chart. Auctionator keeps 21 days. Read when somebody opens the page, never sent
+function T.scanDays(id)
+  local a = Auctionator; local db, zero = a and a.Database, a and a.Constants and a.Constants.SCAN_DAY_0; if not db or not db.GetPriceHistory or not zero then return {} end
+  local ok, days = pcall(db.GetPriceHistory, db, tostring(id)); if not ok or type(days) ~= "table" then return {} end; local o, from = {}, math.floor((time() - zero) / 86400) - 20
+  for _, d in ipairs(days) do local l, h, day = whole(d.minSeen), whole(d.maxSeen), whole(d.rawDay); if l and h and day and l > 0 and day >= from then o[#o + 1] = {day = day, at = day * 86400 + zero, lo = l, hi = math.max(l, h)} end end
+  table.sort(o, function(x, y) return x.day < y.day end); return o
+end
 -- how many were up on the day of the last scan: the most Auctionator saw that day
 function T.scanUp(id)
   local db = Auctionator and Auctionator.Database; if not db or not db.GetPriceHistory then return end; local ok, days = pcall(db.GetPriceHistory, db, tostring(id)); local d = ok and type(days) == "table" and days[1]; local n = type(d) == "table" and whole(d.available); return n and n > 0 and math.floor(n) or nil

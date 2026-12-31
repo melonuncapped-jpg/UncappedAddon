@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.64.0 (test version), Dec 30, 2026
+- Buy or craft: green is a gain, red is a loss. One box if you need the item, one if you want to sell it, after the auction house cut, with the percent
+- Price of an item: a small chart of the last 21 days from your own Auctionator scans. Green = up, red = down
+
 ## 0.63.0 (test version), Dec 30, 2026
 - Soft reserves (beta test): Overview and Next raid show when they lock and if your picks are in, with a page that says how it works
 - Pick on uncapped.win, press "Copy my picks for the addon" and paste it in the search box. That is your receipt. After the lock, the addon compares it with the final list and tells you if something doesn't match. The receipt stays on your PC and never decides loot

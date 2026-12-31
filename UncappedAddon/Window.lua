@@ -145,6 +145,17 @@ function paint.hero(f, d, w) local x = 4; f.icon:SetShown(d.icon ~= nil); if d.i
 -- a number in its own box
 function make.tile(f) f.bg = rounded(f); f.v, f.l = text(f, "Bold", 16), text(f, "Regular", 11) end
 function paint.tile(f, d, w, h) f.bg.set(0, 0, w, h, 9); f.bg.color(CARD); f.l:SetText(GRAY .. d[2] .. "|r"); f.v:SetText(d[1]); put(f.l, f, 11, 7, w - 18, 13); put(f.v, f, 11, 21, w - 18, 20) end
+-- the price of an item, one bar per day it was scanned: from the cheapest to the dearest offer. Green = up since the scan before, red = down
+function make.chart(f) f.bg = rounded(f); f.a, f.r = text(f, "SemiBold", 11.5), text(f, "SemiBold", 11.5, "RIGHT"); f.hi, f.lo, f.from, f.to = text(f, "Regular", 11, "RIGHT"), text(f, "Regular", 11, "RIGHT"), text(f, "Regular", 11), text(f, "Regular", 11, "RIGHT"); f.b = {}; for i = 1, 21 do f.b[i] = f:CreateTexture(nil, "ARTWORK") end end
+function paint.chart(f, d, w, h)
+  f.bg.set(0, 0, w, h, 9); f.bg.color(CARD); local l, lo, hi = d.days, nil, nil; local mid = {}; for i, x in ipairs(l) do mid[i] = x.lo end; table.sort(mid); local cap = mid[math.ceil(#mid / 2)] * 1.5      -- one silly offer must not flatten the rest
+  for _, x in ipairs(l) do lo, hi = math.min(lo or x.lo, x.lo), math.max(hi or 0, math.max(x.lo, math.min(x.hi, cap))) end; local span = math.max(1, hi - lo); local first, last = l[1], l[#l]; local all = math.max(1, last.day - first.day)
+  local X, Y, bw, bh = 12, 28, w - 108, h - 52; local step = bw / (all + 1); local thick = math.max(3, math.min(14, step - 3))
+  for i = 1, 21 do local t, x = f.b[i], l[i]; t:SetShown(x ~= nil); if x then local top = math.max(x.lo, math.min(x.hi, cap)); local y1, y2 = bh * (hi - top) / span, bh * (hi - x.lo) / span; if y2 - y1 < 3 then y1 = math.max(0, y2 - 3); y2 = y1 + 3 end; local p = l[i - 1]
+    if not p or p.lo == x.lo then t:SetColorTexture(0.61, 0.58, 0.7, 1) elseif x.lo > p.lo then t:SetColorTexture(0.373, 0.839, 0.545, 1) else t:SetColorTexture(1, 0.478, 0.42, 1) end; put(t, f, X + (x.day - first.day) * step + (step - thick) / 2, Y + y1, thick, y2 - y1) end end
+  local ch = math.floor((last.lo - first.lo) / first.lo * 100 + 0.5); f.a:SetText(GRAY .. "Your scans, " .. all + 1 .. " days|r"); f.r:SetText(ch == 0 and WHITE .. "no change|r" or (ch > 0 and GOOD .. "+" or WARN) .. ch .. "%|r"); put(f.a, f, 11, 8, w * 0.6, 14); put(f.r, f, w * 0.6, 8, w * 0.4 - 11, 14)
+  f.hi:SetText(GRAY .. T.gold(hi) .. "|r"); f.lo:SetText(GRAY .. T.gold(lo) .. "|r"); put(f.hi, f, w - 96, Y - 2, 85, 13); put(f.lo, f, w - 96, Y + bh - 11, 85, 13); f.from:SetText(GRAY .. date("%b %d", first.at) .. "|r"); f.to:SetText(GRAY .. date("%b %d", last.at) .. "|r"); put(f.from, f, X, h - 19, 100, 13); put(f.to, f, X + bw - 100, h - 19, 100, 13)
+end
 -- names in columns: a card with a title, and one line per name on top of it
 function make.gbg(f) f.bg = rounded(f); f.a = text(f, "SemiBold", 11.5) end
 function paint.gbg(f, d, w, h) f.bg.set(0, 0, w, h, 9); f.bg.color(CARD); f.a:SetText(GRAY .. d.title .. "|r"); put(f.a, f, 11, 8, w - 18, 14) end
@@ -209,6 +220,7 @@ local function drawSimple(parts, X, w, y)
   for _, p in ipairs(parts) do
     if p.t == "hero" then add("hero", X, y, w, 62, p); y = y + 64
     elseif p.t == "nums" then y = tiles(p, X, y, w)
+    elseif p.t == "chart" then add("chart", X, y, w, 124, p); y = y + 132
     elseif p.t == "grid" then y = grid(p, X, y, w)
     elseif p.t == "cols" then local half, most = math.floor((w - 12) / #p), y; for i, c in ipairs(p) do most = math.max(most, drawSimple(c, X + (i - 1) * (half + 12), half, y)) end; y = most
     elseif p.t == "pills" then local h = layPills(p, w); add("pills", X, y, w, h, p); y = y + h
@@ -235,6 +247,7 @@ local function drawTerm(parts, X, w, y)
   for _, p in ipairs(parts) do
     if p.t == "hero" then add("bar", X, y, w, 25, {title = strip(p.title), right = p.btn and strip(p.btn[1]):lower() .. "   " .. strip(p.sub) or strip(p.sub), click = p.btn and p.btn[2]}); y = y + 25
     elseif p.t == "nums" then y = tiles(p, X + 8, y + 8, w - 16)
+    elseif p.t == "chart" then add("chart", X + 8, y, w - 16, 124, p); y = y + 132
     elseif p.t == "grid" then y = grid(p, X + 8, y + 4, w - 16)
     elseif p.t == "cols" then local half, most = math.floor((w - 1) / #p), y; for i, c in ipairs(p) do most = math.max(most, drawTerm(c, X + (i - 1) * (half + 1), half, y)) end; y = most
     elseif p.t == "pills" then local h = layPills(p, w - 16); add("pills", X + 8, y, w - 16, h, p); y = y + h
@@ -602,7 +615,7 @@ function P.ah(id)
   T.askPrice(id); T.askWhere(id); local n = T.name(id); local what, sell, quality, isGear = T.about(id); if not n then pcall(C_Item.RequestLoadItemDataByID, id) end; local l, lo, hi = T.prices(id); local wait = T.asking(id)
   local parts = {{t = "hero", title = n or "Item " .. id, link = "item:" .. id, icon = T.itemIcon(id), sub = (what and what .. (sell > 0 and (what ~= "" and ", " or "") .. "a vendor pays " .. T.gold(sell) or "") or T.ahAlone() and "Your own auction scans" or "Auction prices from the guild") .. (wait and ", asking the guild for prices..." or ""), btn = {T.watched(id) and "Stop watching" or "Watch", function() T.watch(id); U.draw() end, 112}}}
   if #l == 0 then parts[2] = {t = "note", h = 60, note = wait and "Give it a few seconds." or T.ahAlone() and "None of your own scans has this. You don't share auction prices, so you don't see the guild's. Settings turns it on." or "Nobody online has a price for this. They need Auctionator, this version of the addon, and a scan where the item was up."}; for _, x in ipairs(P.origin(id, n, sell, quality, isGear)) do parts[#parts + 1] = x end; return parts end
-  local top = l[1]; parts[2] = {t = "nums", nums = {{GOLD .. T.gold(top.p) .. "|r" .. (top.up and "  " .. GRAY .. top.up .. " up|r" or ""), "Newest scan, " .. dayText(top.d)}, {lo and GOOD .. T.gold(lo) .. "|r" or GRAY .. "-|r", "Lowest, 7 days"}, {hi and WARN .. T.gold(hi) .. "|r" or GRAY .. "-|r", "Highest, 7 days"}, {WHITE .. #l .. "|r", #l == 1 and "Person with scans" or "People with scans"}}}
+  local top = l[1]; parts[2] = {t = "nums", nums = {{GOLD .. T.gold(top.p) .. "|r" .. (top.up and "  " .. GRAY .. top.up .. " up|r" or ""), "Newest scan, " .. dayText(top.d)}, {lo and WHITE .. T.gold(lo) .. "|r" or GRAY .. "-|r", "Lowest, 7 days"}, {hi and WHITE .. T.gold(hi) .. "|r" or GRAY .. "-|r", "Highest, 7 days"}, {WHITE .. #l .. "|r", #l == 1 and "Person with scans" or "People with scans"}}}; local days = T.scanDays(id); if #days > 1 then parts[#parts + 1] = {t = "chart", days = days} end
   local rows = {}; for i, x in ipairs(l) do if i <= 25 then local week = x.lo and (x.lo == x.hi and T.gold(x.lo) or T.gold(x.lo) .. " to " .. T.gold(x.hi)) or "no scan this week"; local me = x.n == C.me()
     rows[i] = {name = C.classed(x.n, C.classOf(x.n)) .. (me and GRAY .. " (you)|r" or ""), sub = "7 days: " .. week, r = GOLD .. T.gold(x.p) .. "|r", rsub = (x.up and x.up .. " up, " or "") .. dayText(x.d), plain = true, cells = {C.classed(x.n, C.classOf(x.n)), GOLD .. T.gold(x.p) .. "|r" .. (x.up and GRAY .. "  " .. x.up .. " up|r" or ""), WHITE .. dayText(x.d) .. "|r", GRAY .. week .. "|r"}} end end
   if sell and sell > 0 and top.p < sell then parts[#parts + 1] = {t = "note", h = 28, note = GOOD .. "Cheaper than what a vendor pays for it (" .. T.gold(sell) .. ").|r Check that the price is still up."} end
@@ -616,9 +629,10 @@ function P.mats(id)
   local cost = c.missing == 0 and GOLD .. T.gold(c.cost) .. "|r" or GRAY .. "-|r"; local mats = {cost, "Mats" .. one .. (c.missing > 0 and ", a price is missing" or "")}
   if c.out then
     local big, small = GRAY .. "Can't say yet|r", not c.price and "No price for the finished one" or "A mat has no price"
-    if c.say == "buy" then big, small = GOOD .. "Buy it|r", T.gold(c.gap) .. " cheaper than the mats" elseif c.say == "make" then big, small = ACCENT .. "Craft it|r", "Saves " .. T.gold(c.gap) elseif c.say == "same" then big, small = WHITE .. "About the same|r", "Take what's easier" end
-    parts[1] = {t = "nums", nums = {{big, small}, mats, {c.price and GOLD .. T.gold(c.price) .. "|r" or GRAY .. "-|r", "Finished, " .. (c.price and dayText(c.day) or "no price")}}}
-    local say = {}; if c.say == "buy" then say[1] = c.raw > c.price and "Have the mats already? Sell them and buy the finished one." or "Have the mats already? Then crafting is fine." elseif c.say == "make" and c.win > 0 then say[1] = "To sell it: about " .. T.gold(c.win) .. " profit each, after the auction house takes its 5%." end
+    if c.say == "buy" then big, small = WARN .. "Don't craft, -" .. T.gold(c.gap) .. "|r", "Need one? Buying it is cheaper" elseif c.say == "make" then big, small = GOOD .. "Craft it, +" .. T.gold(c.gap) .. "|r", "Need one? Cheaper than buying" elseif c.say == "same" then big, small = WHITE .. "About the same|r", "Need one? Take what's easier" end
+    local win, pct = c.win, c.win and c.cost > 0 and math.floor(math.abs(c.win) / c.cost * 100 + 0.5) or 0; local sell = win and (math.abs(win) < math.max(100, c.price * 0.01) and WHITE .. "Break even|r" or (win > 0 and GOOD .. "Profit, +" or WARN .. "Loss, -") .. T.gold(math.abs(win)) .. " (" .. pct .. "%)|r")
+    parts[1] = {t = "nums", nums = {{big, small}, {sell or GRAY .. "Can't say yet|r", "Sell it? Each, after the 5% cut"}, mats, {c.price and GOLD .. T.gold(c.price) .. "|r" or GRAY .. "-|r", "Finished, " .. (c.price and dayText(c.day) or "no price")}}}
+    local say = {}; if c.say == "buy" then say[1] = c.raw > c.price and "Have the mats already? Sell them and buy the finished one." or "Have the mats already? Then crafting is fine." end
     if c.say and c.old > 2 then say[#say + 1] = WARN .. "Some prices are " .. c.old .. " days old, check the auction house first.|r" end
     if #say > 0 then parts[2] = {t = "note", h = 26, note = table.concat(say, " ")} end
   else parts[1] = {t = "nums", nums = {mats}} end
