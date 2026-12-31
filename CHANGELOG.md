@@ -1,7 +1,8 @@
 # Changelog
 
 ## 0.65.0 (test version), Dec 30, 2026
-- When you are in a raid, boss kills of another guild raid only show up in chat, no pop-up in the middle of the screen
+- The pop-up when another guild raid kills a boss: never while you are in a raid or dungeon yourself. New buttons on it: "Mute for 6 hours" and "Mute for good". Chat still has the kill and the drops, Settings turns the pop-up back on
+- The roll window stays on after a /reload
 - Settings, "Our chat lines go to": pick the chat tab
 - Fixed: the addon said soft reserves are locked before they were
 

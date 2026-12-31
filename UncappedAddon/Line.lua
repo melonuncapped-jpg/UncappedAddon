@@ -147,3 +147,11 @@ local function tabs() local o = {}; for i = 1, NUM_CHAT_WINDOWS or 10 do local o
 function T.chatTab() local db = C.db(); local want = db and db.map and db.map.chat; if not want then return end; for _, x in ipairs(tabs()) do if x.n == want and x.i ~= 1 then return x.f end end end
 function T.chatName() local f = T.chatTab(); return f and C.db().map.chat or "the first tab" end
 function T.chatNext() local l, now2, map = tabs(), 1, C.db().map; for i, x in ipairs(l) do if x.n == map.chat then now2 = i end end; local x = l[now2 % math.max(1, #l) + 1]; map.chat = x and x.i ~= 1 and x.n or nil; C.say("our lines show up here now.") end
+---------------------------------------------------------------- the pop-up when another guild raid kills a boss. Chat keeps the line and the drops, whatever you pick here
+function T.killMuted() local m = C.db().map; if m.nokillpop then return "off" end; if m.killmute and m.killmute > C.now() then return "muted until " .. date("%I:%M %p", m.killmute):gsub("^0", "") end end
+function T.killQuiet() local ok, inside, kind = pcall(IsInInstance); return IsInRaid() or ok and inside == true and (kind == "party" or kind == "raid" or kind == "pvp" or kind == "arena") or T.killMuted() ~= nil end      -- never while you raid or run a dungeon yourself
+function T.killMute(hours)
+  local m = C.db().map; if hours then m.killmute = C.now() + hours * 3600 else m.nokillpop = true end; if T.toaster then T.toaster:Hide() end; T.dropKillPops()
+  C.say("no more kill pop-ups" .. (hours and " for " .. hours .. " hours" or "") .. ". Chat still tells you. Settings, Kill pop-up turns it back on.")
+end
+function T.killSwitch() local m = C.db().map; if T.killMuted() then m.nokillpop, m.killmute = nil, nil else m.nokillpop = true end end

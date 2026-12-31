@@ -93,7 +93,7 @@ function nextOne()
 end
 function T.tryItem(id, name) if not C.isOfficer(C.me()) or not grouped() then return C.say("this needs a group with you as an officer.") end; if #queue > 15 then return end; queue[#queue + 1] = {id = id, name = name or T.name(id) or "item " .. id, sr = reserved(id)}; nextOne() end
 function T.trySet(x)
-  if x and (not C.isOfficer(C.me()) or not grouped()) then return C.say("only an officer in a group can turn this on.") end; on = x and true or false; if not on then queue = {}; if cur and not cur.done and cur.by == C.me() then tell("O;=S;x"); cur.done = true; close() end end
+  if x and (not C.isOfficer(C.me()) or not grouped()) then return C.say("only an officer in a group can turn this on.") end; on = x and true or false; C.db().tryOn = on and C.now() or nil; if not on then queue = {}; if cur and not cur.done and cur.by == C.me() then tell("O;=S;x"); cur.done = true; close() end end
   C.say("the roll window is " .. (on and "on. Open a body as the loot master: whoever is in line gets asked, you give the item by hand." or "off.")); C.refresh()
 end
 function T.tryAll() if not C.isOfficer(C.me()) or not grouped() then return C.say("this needs a group with you as an officer.") end; if cur and not cur.done then return end; queue[#queue + 1] = {id = 278519, name = "Votive Ring", sr = {}, fake = true}; nextOne() end
@@ -123,4 +123,7 @@ end
 local e = CreateFrame("Frame"); for _, x in ipairs({"LOOT_OPENED", "CHAT_MSG_SYSTEM", "GROUP_LEFT"}) do pcall(e.RegisterEvent, e, x) end
 local function safe(fn, ...) local ok, err = pcall(fn, ...); if not ok then C.save("Roll window", "error", C.clean(err)) end end
 e:SetScript("OnEvent", function(_, event, text) if not C.db() then return end
-  if event == "LOOT_OPENED" then if on then for _, s in ipairs({0.3, 1.2}) do C_Timer.After(s, function() safe(look) end) end end elseif event == "GROUP_LEFT" then on, queue = false, {}; if cur then cur.done = true; close() end else safe(T.tryRolled, text) end end)
+  if event == "LOOT_OPENED" then if on then for _, s in ipairs({0.3, 1.2}) do C_Timer.After(s, function() safe(look) end) end end elseif event == "GROUP_LEFT" then on, queue = false, {}; C.db().tryOn = nil; if cur then cur.done = true; close() end else safe(T.tryRolled, text) end end)
+
+-- it was on before a reload or a disconnect, and the group is still there: on again
+C_Timer.After(12, function() local db = C.db(); if on or not db or not db.tryOn then return end; if C.now() - db.tryOn < 8 * 3600 and grouped() and C.isOfficer(C.me()) then on = true; C.say("the roll window is still on."); C.refresh() elseif C.now() - db.tryOn >= 8 * 3600 then db.tryOn = nil end end)

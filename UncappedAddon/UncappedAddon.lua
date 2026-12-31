@@ -596,6 +596,7 @@ end
 ---------------------------------------------------------------- the small pop-up: boss kills with their drops, and a newer version. It never says who won something
 -- one at a time, never during a fight
 function T.addToast(x, first) if x.key then for i = #toasts, 1, -1 do if toasts[i].key == x.key then table.remove(toasts, i) end end; if T.toasting and T.shown and T.shown.key == x.key then T.toasting = false end end; if first then table.insert(toasts, 1, x) else toasts[#toasts + 1] = x end; T.toast() end
+function T.dropKillPops() for i = #toasts, 1, -1 do if toasts[i].mute then table.remove(toasts, i) end end end
 function T.toast()
   if T.toasting or #toasts == 0 then return end; if InCombatLockdown() then C_Timer.After(5, T.toast); return end
   local x = table.remove(toasts, 1); T.toasting = true; T.shown = x; local f = T.toaster
@@ -606,8 +607,11 @@ function T.toast()
     f:SetScript("OnDragStop", function(self) self:StopMovingOrSizing(); local x, y = self:GetCenter(), self:GetTop(); if x and y and not isSecret(x) then db.pop = {x = x, y = y}; self:ClearAllPoints(); self:SetPoint("TOP", UIParent, "BOTTOMLEFT", x, y) end; C_Timer.After(0.1, function() self.moved = nil end) end)
     f:SetScript("OnMouseUp", function(self) if self.moved then return end; self:Hide(); if self.click then self.click() end end)
   end
-  f.click = x.click; f.icon:SetTexture(x.icon or T.look.logo); f.a:SetText(x.title); f.b:SetText(x.text); local h = math.max(64, 46 + 16 * (x.lines or 1)); f:SetHeight(h); f.card(340, h); f:Show()
-  C_Timer.After(x.time or 8, function() if T.shown ~= x then return end; f:Hide(); C_Timer.After(0.6, function() if T.shown == x then T.toasting = false; T.toast() end end) end)
+  if not f.m1 then f.m1, f.m2 = T.look.button(f, 11), T.look.button(f, 11); f.m1:SetScript("OnClick", function() T.killMute(6) end); f.m2:SetScript("OnClick", function() T.killMute() end); f.m1:ClearAllPoints(); f.m1:SetPoint("BOTTOMLEFT", 62, 10); f.m2:ClearAllPoints(); f.m2:SetPoint("BOTTOMLEFT", 192, 10) end
+  f.m1:SetShown(x.mute and true or false); f.m2:SetShown(x.mute and true or false); if x.mute then local dark, light = {0.2, 0.18, 0.28}, {0.78, 0.74, 0.88}; f.m1.label("Mute for 6 hours", 122, dark, light); f.m2.label("Mute for good", 122, dark, light) end
+  f.click = x.click; f.icon:SetTexture(x.icon or T.look.logo); f.a:SetText(x.title); f.b:SetText(x.text); local h = math.max(64, 46 + 16 * (x.lines or 1)) + (x.mute and 34 or 0); f:SetHeight(h); f.card(340, h); f:Show()
+  local held = 0; local function over() local ok, on = pcall(f.IsMouseOver, f); return x.mute and held < 30 and f:IsShown() and ok and on == true end      -- it stays while you point at it
+  local function fade() if T.shown ~= x then return end; if over() then held = held + 1; C_Timer.After(1, fade); return end; f:Hide(); C_Timer.After(0.6, function() if T.shown == x then T.toasting = false; T.toast() end end) end; C_Timer.After(x.time or 8, fade)
 end
 ---------------------------------------------------------------- boss news: a guild raid killed a boss, everybody else gets one line with the drops
 -- B;boss ID;fight seconds;pull;size;leader;boss name;item.item. One copy in the raid sends it, about a minute after the kill, so the loot is known
@@ -639,7 +643,7 @@ function T.news(who, rest)
     local out, wait = {}, false; for i, id in ipairs(list) do local get = C_Item.GetItemInfo or GetItemInfo; local _, link = get(id); if not link then wait = true end; out[i] = link or "item " .. id end
     if wait and tries < 6 then C_Timer.After(1, function() show(tries + 1) end); return end
     local lines = {}; for i, link in ipairs(out) do if i <= 6 then local ok, icon = pcall(function() return C_Item.GetItemIconByID(list[i]) end); lines[i] = "|T" .. (ok and icon or 134400) .. ":13:13:0:0:64:64:5:59:5:59|t " .. link:gsub("|h%[(.-)%]|h", "|h%1|h") end end; if #out > 6 then lines[7] = GRAY .. "and " .. #out - 6 .. " more|r" end
-    if not IsInRaid() and #toasts < 6 then toasts[#toasts + 1] = {title = GOOD .. name .. " is down!|r", text = #lines > 0 and table.concat(lines, "\n") or GRAY .. "No epics seen|r", lines = math.max(1, #lines), icon = list[1] and select(2, pcall(function() return C_Item.GetItemIconByID(list[1]) end)) or nil} end; T.toast()
+    if not T.killQuiet() and #toasts < 6 then toasts[#toasts + 1] = {mute = true, time = 10, title = GOOD .. name .. " is down!|r", text = #lines > 0 and table.concat(lines, "\n") or GRAY .. "No epics seen|r", lines = math.max(1, #lines), icon = list[1] and select(2, pcall(function() return C_Item.GetItemIconByID(list[1]) end)) or nil} end; T.toast()
     say(line .. (#out > 0 and GRAY .. ". Dropped:|r " .. table.concat(out, " ") or ""))
   end
   show(0)
