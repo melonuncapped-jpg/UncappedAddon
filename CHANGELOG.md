@@ -5,6 +5,7 @@
 - Fixed: "First in line here" on tooltips and item pages, and the Command center, left out the soft reserves of real raids. Now they count once the list is locked
 - "Reserved" on a drop shows who is in your raid, and how many reserved it in other groups
 - What people reserved stays hidden until the lock. Before it, the addon only knows your own picks
+- Soft reserves lock on Tuesday, 8:55 PM Eastern from now on, for all raids of the week
 
 ## 0.72.0 (test version), Dec 31, 2026
 - Duel tournaments, on the PvP side: anybody can host. Name, best of 1 or 3, a prize if you like. The others click "I'm in", the host presses Start and everybody sees the bracket. The host can add people from outside the guild. The winner of a duel is filled in when somebody with the addon stands close, the host can always fix it by hand. Best duelists and a hall of fame

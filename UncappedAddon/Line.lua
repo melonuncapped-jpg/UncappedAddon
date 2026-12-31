@@ -91,8 +91,8 @@ local TEST = {raid = "Barrow Deeps", week = "2026-12-29", lock = 1798935900, ove
 local function eastern(t)                    -- how far Eastern time is behind, summer time included
   local d = date("!*t", t - 5 * 3600); local sun = d.day - (d.wday - 1); local summer = d.month > 3 and d.month < 11 or d.month == 3 and sun >= 8 or d.month == 11 and sun <= 0; return (summer and -4 or -5) * 3600
 end
-function T.nextLock(t)                       -- Monday, 11:59 PM Eastern, and the Tuesday that raid week starts with
-  t = t or C.now(); local e = t + eastern(t); local days = math.floor(e / 86400); local l = (days + (1 - (days + 4) % 7) % 7) * 86400 + 86340; if l <= e then l = l + 7 * 86400 end; return l - eastern(l + 5 * 3600), date("!%Y-%m-%d", l + 3600)
+function T.nextLock(t)                       -- Tuesday, 8:55 PM Eastern, and that Tuesday, the raid week starts with it
+  t = t or C.now(); local e = t + eastern(t); local days = math.floor(e / 86400); local l = (days + (2 - (days + 4) % 7) % 7) * 86400 + 75300; if l <= e then l = l + 7 * 86400 end; return l - eastern(l + 5 * 3600), date("!%Y-%m-%d", l + 3600)
 end
 function T.lockTime(pull) if pull >= TEST.lock and pull < TEST.over then return TEST.lock end; return (T.nextLock(pull - 7 * 86400)) end      -- when the soft reserves of a raid locked
 function T.pasteMine(text)
