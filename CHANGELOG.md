@@ -1,6 +1,7 @@
 # Changelog
 
 ## 0.66.0 (test version), Dec 31, 2026
+- Who was there: the score card and running raids show everybody as tank, healer, melee or ranged, with the number of items they have. Point at a name for the spec and the loot, click it for the profile
 - Another guild raid that is running has as much detail as our own now: who has each item, wipes, time, top damage and healing, every pull. It fills in as soon as somebody in that raid shared it
 - Officers: the two website lines have the same names as the yellow buttons on uncapped.win now, "Addon to website" and "Website to addon"
 
