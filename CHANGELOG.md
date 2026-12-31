@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.62.0 (test version), Dec 30, 2026
+- Roll window for real raids, in testing. The loot master turns it on (Current raid, Roll window) and opens a body: the highest place in our loot order gets Roll and Pass, all pass = the next place. It stops at the name, the loot master gives the item by hand
+- "Try it now" there: everybody gets a pretend window, so you see before the first pull who has it. It also lists who has no spec on the roster
+
 ## 0.61.0 (test version), Dec 30, 2026
 - When you enter a dungeon or raid, one line in your own chat says how often you beat it. It comes from the game's Statistics page (how often the last boss died). Settings turns it off
 - Overview: "Places you beat", with the whole list
