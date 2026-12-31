@@ -1,4 +1,4 @@
--- Uncapped Addon 0.62.0 (test version)
+-- Uncapped Addon 0.63.0 (test version)
 -- The guild addon of <Uncapped>. Works by itself, there is nothing to press.
 -- * In a raid it writes down bosses, pulls, who was there, drops, and who the loot was handed to. Dungeons are saved the same way, but only on this PC: they are never shared or sent.
 -- * Damage, healing and deaths per boss come from the game's own meter. Guild raids are shared with the guild (Nums.lua), dungeons stay on this PC.
@@ -11,7 +11,7 @@
 -- Always on for every character in <Uncapped>, unless it is turned off in the Me tab. Outside <Uncapped> the addon is closed.
 -- /uncapped = open the window. The new window is in Window.lua, recipes and the BiS list are in Book.lua. /uncapped old = the window from 0.15
 
-local ADDON, VERSION, PREFIX, GUILD = "UncappedAddon", "0.62.0", "UNCAPPED3", "Uncapped"
+local ADDON, VERSION, PREFIX, GUILD = "UncappedAddon", "0.63.0", "UNCAPPED3", "Uncapped"
 local db, whoami
 local _, T = ...; T = T or {}   -- shared with Book.lua and Window.lua: practice runs, rolls, kill counters, weekly quest. T.on() = we are in a practice run right now
 local say = function(t) print("|cffd7b8ff[Uncapped Addon]|r " .. t) end
@@ -586,7 +586,7 @@ function T.paste(text)
   local out = {}; text = text:gsub("[\r\n`]", "")
   for part in (text .. "@@@"):gmatch("(.-)@@@") do
     local ok, m
-    if part:find("UNW1@", 1, true) then ok, m = pcall(T.pasteSite, part) elseif part:find("UNB1~", 1, true) then ok, m = pcall(T.pasteBis, part) elseif part:find("UNN1~", 1, true) then ok, m = pcall(T.pasteNext, part) elseif part:find("UNP1~", 1, true) then ok, m = pcall(T.pasteParse, part) elseif part:find("UNC1~", 1, true) then ok, m = pcall(T.pasteList, part) end
+    if part:find("UNW1@", 1, true) then ok, m = pcall(T.pasteSite, part) elseif part:find("UNB1~", 1, true) then ok, m = pcall(T.pasteBis, part) elseif part:find("UNN1~", 1, true) then ok, m = pcall(T.pasteNext, part) elseif part:find("UNP1~", 1, true) then ok, m = pcall(T.pasteParse, part) elseif part:find("UNC1~", 1, true) then ok, m = pcall(T.pasteList, part) elseif part:find("UNS1~", 1, true) then ok, m = pcall(T.pasteMine, part) end
     if ok ~= nil then m = ok and m or "that didn't work: " .. clean(m); if m and not (m:find("^You already") and #out > 0) then local seen; for _, x in ipairs(out) do seen = seen or x == m end; if not seen then out[#out + 1] = m end end end
   end
   local list, first = {}, nil; for i = #out, 1, -1 do local one = out[i]:match("^Parses loaded: (.+)%.$"); if one then table.insert(list, 1, one); first = i; table.remove(out, i) end end      -- one line for all the nights
@@ -1234,11 +1234,12 @@ T.current = currentList
 function T.locked(l) return l.id:sub(1, 1) == "t" or l.made >= l.pull - 3600 or now() >= l.pull - 3600 end
 function T.noReserve(l) if not l or not next(l.sr) then return end;      -- nobody reserved anything: nothing to warn about
   for _, who in pairs(l.sr) do for _, n in ipairs(who) do if n == whoami then return end end end
+  if l.id:sub(1, 1) ~= "t" then return T.locked(l) and "Soft reserves are locked and you have none. You can still roll, after the reserves in your step." or "You have no soft reserve yet. Pick yours on uncapped.win before they lock." end
   return T.locked(l) and "Soft reserves are locked. You have no SR for this run, so rolls may not be available to you." or "You have no SR yet. Pick yours on uncapped.win before they lock." end
 local noted = {}
 function T.noteReserve()
   local l = currentList(); if not l or not rec or raidKey(rec.raid) ~= raidKey(l.raid) or math.abs(l.pull - now()) > 43200 or noted[l.id] or not T.locked(l) then return end; local t = T.noReserve(l); if not t then return end
-  noted[l.id] = true; say(WARN .. t .. "|r"); toasts[#toasts + 1] = {title = WARN .. "No soft reserve|r", text = GRAY .. "They are locked for " .. l.raid .. ". Rolls\nmay not be available to you.|r", lines = 2, time = 12, click = T.toggle}; T.toast()
+  noted[l.id] = true; say(WARN .. t .. "|r"); toasts[#toasts + 1] = {title = WARN .. "No soft reserve|r", text = GRAY .. "They are locked for " .. l.raid .. ". " .. (l.id:sub(1, 1) == "t" and "Rolls\nmay not be available to you.|r" or "You can\nstill roll, after the reserves.|r"), lines = 2, time = 12, click = T.toggle}; T.toast()
 end
  usedList = currentList; afterRaid = function() offerRaids(5, 60) end
 local incoming = {}

@@ -48,6 +48,7 @@ function T.srTonight(g, l)
 end
 ---------------------------------------------------------------- how it looks in the window
 local GRAY, WHITE, GOOD, WARN, GOLD = "|cff9c95b3", "|cffece8f5", "|cff9be7a8", "|cffff9a8a", "|cfff0c75e"
+local ACCENT = C.ACCENT
 -- what somebody adds to their roll for a reserved item: +20 for every time somebody else got it. The website counts it
 function T.plusOf(id, n) for _, l in ipairs({T.current() or false, T.testList() or false}) do if l and l.plus and l.plus[id] and l.plus[id][n] then for _, w in ipairs(l.sr[id] or {}) do if w == n then return l.plus[id][n] end end end end return 0 end
 local function names(l, max, id) local o = {}; for i, n in ipairs(l) do if i <= max then local p = id and T.plusOf(id, n) or 0; o[i] = C.classed(n, C.classOf(n)) .. (p > 0 and GOLD .. " +" .. p .. "|r" or "") end end; return table.concat(o, GRAY .. ", |r") .. (#l > max and GRAY .. " +" .. #l - max .. "|r" or "") end
@@ -73,3 +74,70 @@ function T.lineParts(parts, g, item)
   if #o == 0 then o[1] = {name = "Nothing reserved has dropped yet", sub = picks .. " test reserves", plain = true, cells = {GRAY .. "nothing reserved has dropped yet|r", GRAY .. picks .. " test reserves|r", "", ""}} end
   parts[#parts + 1] = {t = "list", title = "Soft reserve test, only officers see it", right = hit > 0 and hit .. (hit == 1 and " reserved drop, " or " reserved drops, ") .. diff .. " would go another way" or "it changes nobody's place", cols = {{"Item", w = 200}, {"With soft reserves", w = 240}, {"", w = 218}, {"Who has it", w = 100, right = true}}, rows = o}
 end
+---------------------------------------------------------------- beta test: when soft reserves lock, and are my picks in?
+-- You pick on uncapped.win, never here. "Copy my picks" there gives a receipt for your own addon: UNS1~week~raid~lock~copied~who~item.item~checksum
+-- It stays on this PC, is never sent and never decides loot. After the lock it gets compared with the list the loot master loaded
+local RAIDS = {"Hyjal Summit", "Barrow Deeps", "Onyxia's Lair"}
+local TEST = {raid = "Hyjal Summit", week = "2026-12-29", lock = 1798682100}      -- one test night, Dec 30, 8:55 PM Eastern
+local function eastern(t)                    -- how far Eastern time is behind, summer time included
+  local d = date("!*t", t - 5 * 3600); local sun = d.day - (d.wday - 1); local summer = d.month > 3 and d.month < 11 or d.month == 3 and sun >= 8 or d.month == 11 and sun <= 0; return (summer and -4 or -5) * 3600
+end
+function T.nextLock(t)                       -- Monday, 11:59 PM Eastern, and the Tuesday that raid week starts with
+  t = t or C.now(); local e = t + eastern(t); local days = math.floor(e / 86400); local l = (days + (1 - (days + 4) % 7) % 7) * 86400 + 86340; if l <= e then l = l + 7 * 86400 end; return l - eastern(l + 5 * 3600), date("!%Y-%m-%d", l + 3600)
+end
+function T.pasteMine(text)
+  local body, sum = text:gsub("[\r\n`]", ""):match("(UNS1~.*)~(%d+)%s*$"); if not body or C.checksum(body) ~= tonumber(sum) then return "Part of your picks is missing. Copy them again on uncapped.win." end
+  local week, raid, lock, made, who, ids = body:match("^UNS1~([%d%-]+)~([^~]*)~(%d+)~(%d+)~([^~]*)~([%d%.]*)$"); if not week then return "This is from another version." end
+  if who ~= C.me() then return "These are the picks of " .. C.clean(who) .. ". Log in with that character to load them." end
+  local db, r = C.db(), {raid = raid, week = week, lock = tonumber(lock), at = tonumber(made), ids = {}}; for i in ids:gmatch("%d+") do r.ids[#r.ids + 1] = tonumber(i); pcall(C_Item.RequestLoadItemDataByID, tonumber(i)) end
+  db.picks = db.picks or {}; local mine = db.picks[who] or {}; for k, x in pairs(mine) do if C.now() - x.lock > 21 * 86400 then mine[k] = nil end end; mine[week .. "|" .. raid] = r; db.picks[who] = mine
+  return raid .. ": " .. (#r.ids == 0 and "nothing picked." or #r.ids .. (#r.ids == 1 and " pick" or " picks") .. " saved, " .. T.pickNames(r.ids) .. ".")
+end
+function T.pickNames(ids, color) local o = {}; for i, id in ipairs(ids) do o[i] = color and T.look.item(id, T.name(id) or "item " .. id) or T.name(id) or "item " .. id end; return table.concat(o, ", ") end
+local function sameIds(a, b) if #a ~= #b then return false end; for _, x in ipairs(a) do local hit = false; for _, y in ipairs(b) do hit = hit or x == y end; if not hit then return false end end; return true end
+-- st: none, in (receipt), early (on a list from before the lock), wait (locked, no final list yet), ok, diff, out (locked without a pick)
+function T.srLockOf(raid, week, lock)
+  local me, db, t = C.me(), C.db(), C.now(); local x = {raid = raid, week = week, lock = lock, left = lock - t}; local r = db.picks and db.picks[me] and db.picks[me][week .. "|" .. raid]; local l
+  for _, y in pairs(db.lists or {}) do if y.id:sub(1, 1) ~= "t" and T.sameRaid(y.raid, raid) and y.pull > lock and y.pull < lock + 7 * 86400 and (not l or y.made > l.made) then l = y end end
+  local on = {}; if l then for id, who in pairs(l.sr) do for _, n in ipairs(who) do if n == me then on[#on + 1] = id end end end; table.sort(on) end; x.r, x.l, x.on = r, l, on
+  if l and l.made >= lock then x.ids = on; x.st = r and not sameIds(r.ids, on) and "diff" or #on > 0 and "ok" or "out"
+  elseif r and (#r.ids > 0 or not l or r.at >= l.made) then x.ids = r.ids; x.at = r.at; x.st = #r.ids == 0 and (x.left > 0 and "none" or "out") or x.left > 0 and "in" or "wait"
+  elseif #on > 0 then x.ids = on; x.at = l.made; x.st = x.left > 0 and "early" or "wait" else x.ids = {}; x.st = x.left > 0 and "none" or "wait" end
+  return x
+end
+function T.lockRows()
+  local o, t = {}, C.now(); if t < TEST.lock + 6 * 3600 then local x = T.srLockOf(TEST.raid, TEST.week, TEST.lock); x.tonight = true; o[1] = x end
+  local lock, week = T.nextLock(t); for _, raid in ipairs(RAIDS) do o[#o + 1] = T.srLockOf(raid, week, lock) end
+  local now2 = date("!%Y-%m-%d", lock + eastern(lock) + 3600 - 7 * 86400); if now2 > TEST.week then for i, raid in ipairs(RAIDS) do local x = T.srLockOf(raid, now2, lock - 7 * 86400); if x.r or x.l then x.running = true; table.insert(o, 1, x) end end end      -- the raid week that runs right now
+  return o
+end
+local function clock(t) return (date("%a %I:%M %p", t):gsub(" 0", " ")) end
+function T.lockText(x)
+  local p = T.pickNames(x.ids, true); if x.st == "ok" then return GOOD .. "Locked and confirmed: |r" .. p, GOOD .. "you're in|r" end
+  if x.st == "diff" then return WARN .. "The final list has " .. (#x.on > 0 and "|r" .. p or "nothing from you|r") .. WARN .. ", your receipt says |r" .. T.pickNames(x.r.ids, true), WARN .. "doesn't match|r" end
+  if x.st == "out" then return "No reserve. You can still roll, after the reserves in your step", GRAY .. "locked|r" end
+  local left = x.left > 0 and (x.left < 3 * 3600 and WARN or x.left < 86400 and GOLD or WHITE) .. T.wait(x.left) .. "|r" or GRAY .. "locked|r"
+  if x.st == "wait" then return #x.ids > 0 and "Your picks: " .. p .. GRAY .. ". Waiting for the loot master's final list|r" or "Waiting for the loot master's final list", left end
+  if x.st == "none" then return WARN .. "No picks here yet.|r" .. GRAY .. " Pick on uncapped.win, then Copy my picks|r", left end
+  return "Your picks: " .. p .. GRAY .. ", " .. (x.st == "in" and "copied " or "on the list from ") .. clock(x.at) .. "|r", left
+end
+function T.lockPart(page)
+  local rows, go = {}, function() T.ui.open(T.lockPage) end; for _, x in ipairs(T.lockRows()) do if page or #rows < 3 then local a, b = T.lockText(x); local n = x.raid .. (x.tonight and ", tonight" or x.running and ", this week" or ", next week")
+    rows[#rows + 1] = {name = n, sub = a, r = b, wide = 110, plain = page, click = not page and go or nil, cells = {WHITE .. n .. "|r", a, b}} end end
+  if not page then rows[#rows + 1] = {name = ACCENT .. "How it works|r", sub = "so you don't find out on raid night", click = go, cells = {ACCENT .. "how it works|r", GRAY .. "so you don't find out on raid night|r", ACCENT .. "read|r"}} end
+  return {t = "list", title = "Soft reserves (beta test)", right = "locks in", cols = {{"Raid", w = 190}, {"Your picks", w = 468}, {"Locks in", w = 100, right = true}}, rows = rows}
+end
+-- one chat line after login, a pop-up in the last hour, and a warning when the final list has something else than your receipt. All go off with Raid alerts
+local told = {}
+function T.lockTell()
+  local db = C.db(); if not (db and C.me() and db.on[C.me()] and C.member() == true) or db.map.noalert then return end
+  for _, x in ipairs(T.lockRows()) do local k = x.week .. x.raid
+    if x.st == "diff" and not told[k .. x.l.made] then told[k .. x.l.made] = true; C.say(WARN .. "Your soft reserves for " .. x.raid .. " don't match the final list.|r Final list: " .. (#x.on > 0 and T.pickNames(x.on) or "nothing from you") .. ". Your receipt: " .. T.pickNames(x.r.ids) .. ". Did you change them later on the website? If not, tell the loot master now."); T.addToast({key = "sr" .. k, title = WARN .. "Check your soft reserves|r", text = GRAY .. "The final list for " .. x.raid .. "\ndoesn't match your receipt.|r", lines = 2, time = 20, click = T.toggle})
+    elseif x.st == "ok" and not told[k .. x.l.made] then told[k .. x.l.made] = true; C.say(GOOD .. "Your soft reserves for " .. x.raid .. " are locked and confirmed:|r " .. T.pickNames(x.ids) .. ".") end end
+  local x = T.lockRows()[1]; for _, y in ipairs(T.lockRows()) do if y.left > 0 then x = y; break end end; if not x or x.left <= 0 or x.left > 36 * 3600 then return end
+  local open2 = {}; for _, y in ipairs(T.lockRows()) do if y.lock == x.lock and y.st == "none" then open2[#open2 + 1] = y.raid end end; if #open2 == 0 then return end; local what = table.concat(open2, ", ")
+  if not told[x.week] then told[x.week] = true; C.say("Soft reserves (beta test) for " .. what .. " lock in " .. T.wait(x.left) .. ". Your picks aren't in here yet. How it works: |cffffff00/uncapped|r, Overview, Soft reserves. Without one you can still roll, after the reserves.") end
+  if x.left <= 3600 and not told[x.week .. "h"] then told[x.week .. "h"] = true; T.addToast({key = "srlock", title = GOLD .. "Soft reserves lock in " .. T.wait(x.left) .. "|r", text = GRAY .. what .. "\nPick on uncapped.win (beta test)|r", lines = 2, time = 15, click = T.toggle}) end
+end
+local before = T.noteReserve; function T.noteReserve(...) pcall(T.lockTell); return before(...) end
+local function again() pcall(T.lockTell); C_Timer.After(300, again) end; C_Timer.After(40, again)

@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.63.0 (test version), Dec 30, 2026
+- Soft reserves (beta test): Overview and Next raid show when they lock and if your picks are in, with a page that says how it works
+- Pick on uncapped.win, press "Copy my picks for the addon" and paste it in the search box. That is your receipt. After the lock, the addon compares it with the final list and tells you if something doesn't match. The receipt stays on your PC and never decides loot
+- One chat line when the lock is close and your picks aren't in, and a pop-up in the last hour. Settings, Raid alerts turns that off
+- Fixed: without a soft reserve the addon said that rolls may not be available to you. In raids you can still roll, after the reserves
+
 ## 0.62.0 (test version), Dec 30, 2026
 - Roll window for real raids, in testing. The loot master turns it on (Current raid, Roll window) and opens a body: the highest place in our loot order gets Roll and Pass, all pass = the next place. It stops at the name, the loot master gives the item by hand
 - "Try it now" there: everybody gets a pretend window, so you see before the first pull who has it. It also lists who has no spec on the roster

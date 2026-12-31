@@ -97,7 +97,7 @@ if hooksecurefunc then
   for i = 1, 20 do local f = _G["ChatFrame" .. i]; if type(f) == "table" and f.HookScript then pcall(f.HookScript, f, "OnHyperlinkClick", function(_, link, shown, b) took(link, shown, b) end) end end
 end
 -- parts of the Overview somebody doesn't want: shift-click the title, or Settings. The weekly box also stops counting and sharing
-local BITS = {{"check", "My raid check"}, {"parse", "Your parses"}, {"watch", "Watchlist"}, {"cds", "Cooldowns"}, {"week", "This week"}, {"beaten", "Places you beat"}, {"box", "Weekly box"}, {"used", "What I use up"}, {"loot", "My raid loot"}, {"ready", "Are you ready?"}}
+local BITS = {{"sr", "Soft reserves (beta test)"}, {"check", "My raid check"}, {"parse", "Your parses"}, {"watch", "Watchlist"}, {"cds", "Cooldowns"}, {"week", "This week"}, {"beaten", "Places you beat"}, {"box", "Weekly box"}, {"used", "What I use up"}, {"loot", "My raid loot"}, {"ready", "Are you ready?"}}
 local function hidden(k) local h = C.db().hide; return h and h[k] or false end
 function T.hideBit(k) local db = C.db(); db.hide = db.hide or {}; db.hide[k] = not db.hide[k] or nil; local name = k; for _, x in ipairs(BITS) do if x[1] == k then name = x[2] end end
   C.say(db.hide[k] and "Hidden: " .. name .. "." .. (k == "box" and " Your boxes aren't written down or shared any more, and you don't see the others'." or k == "loot" and " Raid loot is still tracked for everyone, it's part of the loot rules." or "") .. " Settings brings it back." or name .. " is back."); if k == "box" then C.changed(); C_Timer.After(130, C.changed) end; U.draw() end
@@ -889,7 +889,7 @@ function P.runs()
   end
   local was, on2 = T.lastRaid(); if was and not on2 and not live then local n, left = #T.gotRows(was), #T.leftWithMe()
     parts[#parts + 1] = {t = "list", title = "Your last raid", cols = {{"Your last raid", w = 270}, {"", w = 348}, {"", w = 140, right = true}}, rows = {{name = "Who got what", sub = was.raid .. ", " .. n .. " items", r = left > 0 and GOLD .. left .. " to mark for DE|r" or ACCENT .. "open|r", click = function() U.open(T.tonightPage) end, cells = {WHITE .. "Who got what|r", was.raid .. ", " .. n .. " items", left > 0 and GOLD .. left .. " to mark for DE|r" or ACCENT .. "open|r"}}}} end
-  if not live then local al = awayList(); if al then parts[#parts + 1] = al end end; nextParts(parts, live); return parts
+  if not live then local al = awayList(); if al then parts[#parts + 1] = al end end; parts[#parts + 1] = T.lockPart(); nextParts(parts, live); return parts
 end
 -- Testing: officers only. A practice run from start to end: is everything ready, open the rolls, and does the loot end up with the winner
 function P.testing()
@@ -1184,6 +1184,7 @@ local ABOUT = {
     {"Attendance", "who came to our raids in the last 10 weeks, and which misses an officer excused"},
     {"Who plays what", "in a guild raid, officers' and the raid leader's copies look at the talents of people without the addon, like with Inspect. It stays on their PC until they log out. It's only there to notice a wrong spec on the roster"},
     {"Roll window (in testing)", "when the loot master turns it on for a raid, your copy tells the raid that the window opened, and if you pass. A roll is the game's own and only happens when you press it. The loot master's copy keeps who was asked, rolls and passes. It never hands an item over"},
+    {"Your soft reserve picks (beta test)", "what you paste with Copy my picks stays on your PC and is never sent. Your addon only compares it with the final list from the website"},
     {"Soft reserve bonus", "+20 for every time somebody else got your reserved item. The website counts it from our raids, it comes with the soft reserve list and shows next to your name"},
     {"Soft reserve test", "when soft reserves are tried out for a real raid, only officers' copies get that list. They see what would have been different. It changes nobody's place in line"},
     {"Raid buffs", "who has Fortitude, Mark of the Wild, Intellect, Spirit and blessings on right now. Anybody in the raid can see that in the game too. It isn't saved"},
@@ -1306,6 +1307,15 @@ function P.weekly()
   parts[2] = {t = "list", title = "The three dungeons", cols = {{"Where", w = 190}, {"Boss", w = 190}, {"", w = 278}, {"You", w = 100, right = true}}, rows = rows}; local sh = v ~= "done" and shareRow(); if sh then parts[#parts + 1] = {t = "list", title = "Your group", cols = {{"", w = 250}, {"", w = 408}, {"", w = 100, right = true}}, rows = {sh}} end
   for _, x in ipairs(weekGroups(who, spots)) do parts[#parts + 1] = x end; for _, x in ipairs(weekInfo()) do parts[#parts + 1] = x end; return parts
 end
+-- soft reserves, beta test: how it works, when they lock, are my picks in. Line.lua has the rest
+function P.lock()
+  local function row(i, a, b) return {name = i .. ". " .. a, sub = b, wide = 20, plain = true, cells = {WHITE .. i .. ". " .. a .. "|r", GRAY .. b .. "|r"}} end; local function say2(a, b) return {name = a, sub = b, wide = 20, plain = true, cells = {WHITE .. a .. "|r", GRAY .. b .. "|r"}} end; local cols = {{"", w = 200}, {"", w = 558}}
+  local p = T.lockPart(true); p.title = "Your picks"
+  return {{t = "hero", title = "Soft reserves (beta test)", sub = "This is coming for all raids. Get set up now, not on raid night. Questions? Ask an officer.", btn = {"Website", function() T.link("uncapped.win/#sr") end, 90}}, p,
+    {t = "list", title = "How to do it", cols = cols, rows = {row(1, "Connect, only once", "uncapped.win, log in with Discord, pick your character. An officer approves it"), row(2, "Pick on the website", "Hyjal 2, Barrow 2, Onyxia 1. Only items on your own list"), row(3, "Copy my picks", "press it on the website, then paste it in the search box up here. That's your receipt"), row(4, "They lock", "Monday, 11:59 PM Eastern, for the whole raid week"), row(5, "Check it", "the loot master loads the final list, and your addon compares it with your receipt")}},
+    {t = "list", title = "What it does", cols = cols, rows = {say2("With a reserve", "you go first within your step: BiS with a reserve, BiS, Strong with a reserve, Strong, and so on"), say2("Without one", "you can still roll, after the reserves in your step"), say2("Somebody else got it", "+20 on your next roll for that item. Starts with the raid week of January 5"), say2("Changed your mind", "change it on the website until they lock, then copy again. The website's list is the one that counts")}}}
+end
+T.lockPage = P.lock
 -- every dungeon and raid you beat, and how often
 function P.beaten()
   local l, rows, all = T.beaten(), {}, 0; for i, x in ipairs(l) do if not x.own then all = all + x.c end; local sub = x.own and "raids with the guild, since you have the addon" or x.boss; rows[i] = {name = x.n, sub = sub, r = GOLD .. x.c .. "|r", plain = true, cells = {WHITE .. x.n .. "|r", GRAY .. sub .. "|r", GOLD .. x.c .. "|r"}} end
@@ -1328,7 +1338,7 @@ function P.me()
   local _, full = T.specOf(me); local tops = {}
   local function bit(k, p) if not p or hidden(k) then return end; p.hide = k; p.tip = {WHITE .. (p.title or "") .. "|r", GRAY .. "Shift-click to hide this. Settings brings it back.|r"}; return p end
   local function two(a, b) if a and b then tops[#tops + 1] = {t = "cols", {a}, {b}} else tops[#tops + 1] = a or b end end
-  tops[1] = bit("check", T.myCheck()); tops[#tops + 1] = bit("parse", parseRow()); tops[#tops + 1] = bit("watch", P.watch(6)); two(bit("cds", {t = "list", title = "Cooldowns", rows = cd}), bit("week", {t = "list", title = "This week", right = T.reset() and "resets in " .. T.wait(T.reset() - C.now()) or nil, rows = week}))
+  tops[1] = bit("sr", T.lockPart()); tops[#tops + 1] = bit("check", T.myCheck()); tops[#tops + 1] = bit("parse", parseRow()); tops[#tops + 1] = bit("watch", P.watch(6)); two(bit("cds", {t = "list", title = "Cooldowns", rows = cd}), bit("week", {t = "list", title = "This week", right = T.reset() and "resets in " .. T.wait(T.reset() - C.now()) or nil, rows = week}))
   tops[#tops + 1] = bit("used", T.usedRow()); tops[#tops + 1] = bit("box", boxList()); tops[#tops + 1] = bit("loot", myLoot(4)); local bl = T.beaten(); if bl[1] then local run = C.rec(); local here = run and T.beatenHere(run.raid)[1]; if here and here.c == 0 then here = nil end; local x = here or bl[1]; local go = function() U.open(P.beaten) end; local sub = here and "where you are right now" or "the one you beat most"; tops[#tops + 1] = bit("beaten", {t = "list", title = "Places you beat", rows = {{name = x.n, sub = sub, r = GOLD .. x.c .. "x|r", click = go, cells = {WHITE .. x.n .. "|r", GRAY .. sub .. "|r", GOLD .. x.c .. "x|r"}}, {name = ACCENT .. "See all|r", r = GRAY .. #bl .. "|r", click = go, cells = {ACCENT .. "see all|r", "", GRAY .. #bl .. "|r"}}}}) end
   two(bit("ready", {t = "list", title = "Are you ready?", rows = readyRows()}), P.yours()); return {{t = "hero", title = me or "?", sub = (full and full .. ". " or "") .. "Your runs and cooldowns stay on your PC."}, {t = "nums", nums = nums}, unpack(tops)}
 end
@@ -1400,7 +1410,7 @@ function U.paintMid()
 end
 function U.switch() pvp = nil; C.db().map.look = simple() and "term" or nil; off = 0; U.draw() end
 local function typed(t)
-  if t:find("UN[CWBNP]1[@~]") then local ok, m = pcall(T.paste, t); C.say(ok and m or "that didn't work: " .. C.clean(m)); box:SetText(""); box:ClearFocus(); q, stack, mid.sel = nil, {}, nil
+  if t:find("UN[CWBNPS]1[@~]") then local ok, m = pcall(T.paste, t); C.say(ok and m or "that didn't work: " .. C.clean(m)); box:SetText(""); box:ClearFocus(); q, stack, mid.sel = nil, {}, nil
   else t = t:match("^%s*(.-)%s*$"); local new = #t >= 2 and t or nil; if new and not q then keep() end; if not new and q then U.back(); return end; q = new; if q then stack = {} end end; off = 0; U.draw()
 end
 -- normal or big: the big one shows more, it is not a zoom. Everything with a fixed place is put here
