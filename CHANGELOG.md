@@ -2,6 +2,8 @@
 
 ## 0.73.0 (test version), Dec 31, 2026
 - Soft reserves, beta test this weekend in all Barrow Deeps raids: the Overview counts down to the lock, Saturday, January 2, 7:25 PM Eastern, and shows if your picks are in. Pick 2 on uncapped.win, then Copy my picks and paste them into the search box. No +20 from this test
+- Fixed: "First in line here" on tooltips and item pages, and the Command center, left out the soft reserves of real raids. Now they count once the list is locked
+- "Reserved" on a drop shows who is in your raid, and how many reserved it in other groups
 
 ## 0.72.0 (test version), Dec 31, 2026
 - Duel tournaments, on the PvP side: anybody can host. Name, best of 1 or 3, a prize if you like. The others click "I'm in", the host presses Start and everybody sees the bracket. The host can add people from outside the guild. The winner of a duel is filled in when somebody with the addon stands close, the host can always fix it by hand. Best duelists and a hall of fame

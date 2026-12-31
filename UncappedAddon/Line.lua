@@ -12,11 +12,20 @@ function T.offOf(n) local b = T.bis(); return b and b.off and b.off[n] or nil en
 function T.isTrial(n) local x = T.roster()[n]; return x and x.title and x.title:lower():find("trial", 1, true) ~= nil or false end
 local function group() local o = {C.me()}; for _, u in ipairs(T.others()) do local n = C.short(UnitName(u)); if n and not isSecret(n) then o[#o + 1] = n end end; return o end
 local function live() for _, g in ipairs(T.guildRuns()) do if g.live then return g end end end
--- people = who is asked (else my group), g = the raid whose wins count, sr = {item = {names}} or nil, opens = {name = open wins} instead of counting, drop = a drop from the past: whoever holds that very one didn't have it yet
+-- the reserves that count right now: an open, locked list for the raid I'm in. Whoever isn't in my group is never asked, so all groups of a week can share one list
+function T.srNow()
+  local r, dungeon = C.rec(); local l = r and not dungeon and T.current(); if not l or T.srIsTest(l) or l.id:sub(1, 1) == "t" or not T.sameRaid(l.raid, r.raid) or math.abs(l.pull - C.now()) > 43200 or not T.locked(l) then return end; return l.sr
+end
+-- the names on a reserve: the ones in my group, and how many are not. Not in a raid = all of them
+function T.srSplit(sr)
+  local here = {}; if not IsInRaid() then return sr, 0 end; for _, n in ipairs(group()) do here[n] = true end; local o = {}; for _, n in ipairs(sr) do if here[n] then o[#o + 1] = n end end; return o, #sr - #o
+end
+-- people = who is asked (else my group), g = the raid whose wins count, sr = {item = {names}}, nil = the reserves that count now, false = none, opens = {name = open wins} instead of counting, drop = a drop from the past: whoever holds that very one didn't have it yet
 function T.lineup(id, o)
   o = o or {}; local x, spots = T.entry(id), {}; if not x then return spots end; local opens = o.opens
   if not opens then opens = {}; local g = o.g or live(); if g then for n, p in pairs((select(2, T.wins(g)))) do opens[n] = p.open end end end
-  local at, res = {}, {}; for _, n in ipairs(o.sr and o.sr[id] or {}) do res[n] = true end
+  local sr = o.sr; if sr == nil and not o.drop and (not o.g or o.g.live) then sr = T.srNow() end
+  local at, res = {}, {}; for _, n in ipairs(sr and sr[id] or {}) do res[n] = true end
   for _, n in ipairs(o.people or group()) do
     local _, full = T.specOf(n); local t, spec = full and x.s[full], full; t = t ~= "p" and t or nil; local off = T.offOf(n); local k
     if T.isTrial(n) then k = t and 9 or nil
@@ -41,7 +50,7 @@ end
 function T.srTonight(g, l)
   local people, opens, o = {}, {}, {}; for _, p in ipairs(C.people(g.loot)) do people[#people + 1] = p.n end
   for _, x in ipairs(T.lootRows(g)) do if not x.mat then local who, r = x.now, l.sr[x.id]
-    local s1, s2 = T.lineup(x.id, {people = people, opens = opens, drop = x, sr = l.sr})[1], T.lineup(x.id, {people = people, opens = opens, drop = x})[1]
+    local s1, s2 = T.lineup(x.id, {people = people, opens = opens, drop = x, sr = l.sr})[1], T.lineup(x.id, {people = people, opens = opens, drop = x, sr = false})[1]
     o[#o + 1] = {x = x, with = s1, without = s2, res = r, same = (s1 and s1.name) == (s2 and s2.name) and table.concat(s1 and s1.go or {}, ",") == table.concat(s2 and s2.go or {}, ",")}
     if who and not x.de and not x.fd and x.tier then opens[who] = (opens[who] or 0) + 1 end
   end end; return o
