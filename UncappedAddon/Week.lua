@@ -51,6 +51,14 @@ function T.wkCard(key)
   if key == "wq" then return wk.id elseif key == "wt" then return wk.name end
   if done then return "111" end; local t = ""; for i = 1, #mine.have do t = t .. (mine.have[i] and 1 or 0) end; return t
 end
+-- the moment the last dungeon of the weekly is done: when, and which guildmates were in my group. Shown for a day in Today in Uncapped
+local wasOpen = {}
+function T.wkFinish()
+  local db, me, mine = C.db(), C.me(), T.wkMine(); if not db or not me then return end; if not mine or #mine.have == 0 then wasOpen[me] = nil; return end
+  local all = true; for i = 1, #mine.have do all = all and mine.have[i] and true or false end
+  if all and wasOpen[me] == mine.id then db.wkdone = db.wkdone or {}; local names = {}; for _, u in ipairs(IsInGroup() and not IsInRaid() and T.others() or {}) do local n = C.short(UnitName(u)); if n and n ~= me and T.roster()[n] then names[#names + 1] = n end end; table.sort(names); db.wkdone[me] = {t = C.now(), w = table.concat(names, ",")}; C.changed() end; wasOpen[me] = not all and mine.id or nil
+end
+function T.wkDone(key) local db = C.db(); local x = not db.noweek and db.wkdone and db.wkdone[C.me() or "?"]; if not x or C.now() - x.t > 86400 then return end; if key == "wf" then return x.t end; return x.w ~= "" and x.w or nil end
 -- the part of this week's quest that is in the place where I am
 function T.wkHere()
   local wk = T.wkNow(); if not wk then return end; local ok, inst, kind = pcall(GetInstanceInfo); if not ok or C.isSecret(inst) or C.isSecret(kind) or (kind ~= "party" and kind ~= "raid") then return end
@@ -157,6 +165,7 @@ function T.wkGuild()
   table.sort(o, function(a, b) local x, y = a.v == "done" and 1 or 0, b.v == "done" and 1 or 0; if x ~= y then return x < y end; return a.n < b.n end); return o
 end
 local f, last, busy = CreateFrame("Frame"), nil, false
+do local e = CreateFrame("Frame"); pcall(e.RegisterEvent, e, "QUEST_LOG_UPDATE"); e:SetScript("OnEvent", function() pcall(T.wkFinish) end) end
 for _, e in ipairs({"PLAYER_ENTERING_WORLD", "GROUP_ROSTER_UPDATE", "QUEST_ACCEPTED", "QUEST_REMOVED", "QUEST_LOG_UPDATE"}) do if not (C_EventUtils and C_EventUtils.IsEventValid) or C_EventUtils.IsEventValid(e) then pcall(f.RegisterEvent, f, e) end end
 local function try(what, fn, ...) local ok, err = pcall(fn, ...); if not ok then C.save("Weekly: " .. what, "error", C.clean(err)) end end
 local later = 0

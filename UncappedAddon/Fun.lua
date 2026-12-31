@@ -162,7 +162,7 @@ end
 local function inside() local ok, i = pcall(IsInInstance); return ok and i == true end
 local function heardUp(who, m, k)
   if who == C.me() or not KIND[k] and m > 0 then return end; local new = not live(who) or up[who].k ~= k; up[who] = m > 0 and {t = GetTime() + math.min(m * 60, UPTIME), k = k} or nil; C.refresh()
-  local mine = T.upMe(); if m > 0 and new and mine and fits(mine, k) and not inside() then T.addToast({key = "up", title = C.GOLD .. "You've got company|r", text = C.classed(who, C.classOf(who)) .. C.GRAY .. "\nis up for |r" .. C.WHITE .. KIND[k] .. "|r" .. C.GRAY .. " too|r", lines = 2, time = 12, click = function() T.openRed("up") end}) end
+  local mine = T.upMe(); if m > 0 and new and mine and fits(mine, k) then T.pvpPop({key = "up", title = C.GOLD .. "You've got company|r", text = C.classed(who, C.classOf(who)) .. C.GRAY .. "\nis up for |r" .. C.WHITE .. KIND[k] .. "|r" .. C.GRAY .. " too|r", lines = 2, time = 12, click = function() T.openRed("up") end}) end
 end
 function T.bgHeard(who, rest)
   if rest == "=FB?" then if live(C.me()) and GetTime() - upGave > 20 then upGave = GetTime(); C_Timer.After(math.random() * 4, upTell) end; return end
@@ -224,3 +224,132 @@ local f = CreateFrame("Frame"); for _, e in ipairs({"PLAYER_PVP_KILLS_CHANGED", 
 f:SetScript("OnEvent", function(_, e, level) if not C.db() then return end; if e == "PLAYER_LEVEL_UP" then if level == 60 then C.db().sixty = C.db().sixty or {}; C.db().sixty[C.me() or "?"] = now(); C.changed() end elseif e == "PLAYER_PVP_KILLS_CHANGED" then pcall(readKills) else pcall(readEnd); if e == "PLAYER_ENTERING_WORLD" then C_Timer.After(8, function() pcall(readKills) end) end end end)
 function T.sixtySince() local t = C.db().sixty and C.db().sixty[C.me() or "?"]; return t and now() - t < 86400 and t or nil end
 C_Timer.After(60 + math.random(1, 60), function() pcall(T.pvpTell) end)
+
+---------------------------------------------------------------- duel tournaments. Anybody can host. The host's copy decides, everybody else's only shows it
+-- t = {id, name, host, best = 1 or 3, prize, made, st = "o" open, "r" running, "d" done, "x" called off, rev, p = names, m = matches}. A match: a, b (places in p, 0 = not known yet, -1 = free round), x, y = duels won, w = who won (1 or 2), s seconds, h health left of the winner
+local MAXP, sending, seenRev = 32, {}, {}
+local function duels() local db = C.db(); db.duels = db.duels or {}; return db.duels end
+local function tidy(s, n) return (tostring(s or ""):gsub("[~;,|%c]", ""):gsub("^%s+", ""):gsub("%s+$", ""):sub(1, n)) end
+local function pack(t)
+  local m = {}; for i, x in ipairs(t.m) do m[i] = table.concat({x.a, x.b, x.x, x.y, x.w or 0, x.s or 0, x.h or 0, x.q or 0}, ".") end
+  return table.concat({t.name, t.best, t.prize or "", t.made, t.st, table.concat(t.p, ","), table.concat(m, ";"), t.at or 0, t.ban or ""}, "~")
+end
+local function unpack2(id, host, rev, text)
+  local f = {}; for x in (text .. "~"):gmatch("([^~]*)~") do f[#f + 1] = x end; if #f ~= 9 then return end; local t = {id = id, host = host, rev = rev, name = tidy(f[1], 40), best = f[2] == "1" and 1 or 3, prize = f[3] ~= "" and tidy(f[3], 60) or nil, made = tonumber(f[4]) or 0, st = f[5], p = {}, m = {}, at = tonumber(f[8]) or 0, ban = f[9]:gsub("[^epb]", "")}
+  if not t.st:match("^[ordx]$") or t.name == "" then return end; for n in f[6]:gmatch("[^,]+") do if #t.p < MAXP then t.p[#t.p + 1] = tidy(n, 40) end end
+  for x in f[7]:gmatch("[^;]+") do local a, b, c, d, w, sec, h, dq = x:match("^(%-?%d+)%.(%-?%d+)%.(%d+)%.(%d+)%.(%d)%.(%d+)%.(%d+)%.([012])$"); if not a then return end; a, b, w = tonumber(a), tonumber(b), tonumber(w); if a > #t.p or b > #t.p then return end; t.m[#t.m + 1] = {a = a, b = b, x = tonumber(c), y = tonumber(d), w = w > 0 and w < 3 and w or nil, s = tonumber(sec) > 0 and tonumber(sec) or nil, h = tonumber(h) > 0 and tonumber(h) or nil, q = dq ~= "0" and tonumber(dq) or nil} end
+  if #t.m > 31 then return end; return t
+end
+local function tell2(t)
+  if sending[t.id] then return end; sending[t.id] = true
+  C_Timer.After(0.6, function() sending[t.id] = nil; local text = pack(t); local n = math.max(1, math.ceil(#text / 170)); for k = 1, n do C_Timer.After((k - 1) * 0.35, function() C.send("GUILD", ("O;=TD;%s;%d;%d;%d;%s;%s"):format(t.id, t.rev, k, n, t.host, text:sub((k - 1) * 170 + 1, k * 170))) end) end end)
+end
+local function changed2(t) t.rev = t.rev + 1; tell2(t); C.refresh() end
+local function mine2(t) return t and t.host == C.me() end; T.duMine = mine2
+function T.duGet(id) return duels()[id] end
+function T.duGuest(n) local g = T.roster(); return next(g) ~= nil and not g[n] and n ~= C.me() end
+function T.duAll(st)                         -- newest first
+  local o, t = {}, now(); for id, x in pairs(duels()) do if x.st == "x" and t - x.made > 86400 or x.st ~= "d" and t - x.made > 3 * 86400 then duels()[id] = nil elseif st:find(x.st, 1, true) then o[#o + 1] = x end end
+  table.sort(o, function(a, b) return a.made > b.made end); return o
+end
+function T.duIn(t, n) for i, x in ipairs(t.p) do if x:lower() == (n or ""):lower() then return i end end end
+-- hosting
+function T.duHost() local me = C.me(); for _, x in ipairs(T.duAll("or")) do if x.host == me then return x end end; local t = {id = tostring(now()), host = me, name = me:match("^%S+") .. "'s duels", best = 3, made = now(), st = "o", rev = 0, p = {me}, m = {}, at = 0, ban = ""}; duels()[t.id] = t; changed2(t); return t end
+function T.duSet(t, k, v) if not mine2(t) then return end; if k == "name" then v = tidy(v, 40); if v == "" then return end elseif k == "prize" then v = tidy(v, 60); if v == "" then v = nil end end; t[k] = v; changed2(t) end
+function T.duAdd(t, n) n = tidy(n, 40); if not mine2(t) or t.st ~= "o" then return end; if n == "" then return C.say("target a player first, or type a name.") end; if T.duIn(t, n) then return C.say(n .. " is in already.") end; if #t.p >= MAXP then return C.say("full, " .. MAXP .. " is the most.") end; for g in pairs(T.roster()) do if g:lower() == n:lower() then n = g end end; t.p[#t.p + 1] = n; changed2(t) end
+function T.duTarget(t) local ok, is = pcall(UnitIsPlayer, "target"); local n = ok and is == true and C.short(UnitName("target")); T.duAdd(t, n or "") end
+function T.duDrop(t, n) local i = T.duIn(t, n); if mine2(t) and t.st == "o" and i then table.remove(t.p, i); changed2(t) end end
+function T.duJoin(t, on)
+  if t.st ~= "o" then return end; if mine2(t) then if on then T.duAdd(t, C.me()) else T.duDrop(t, C.me()) end; return end
+  local h = T.roster()[t.host]; if not h or not h.on then return C.say(t.host .. " has to be online for that.") end; t.asked = on and GetTime() or nil; C.send("GUILD", ("O;=TJ;%s;%d"):format(t.id, on and 1 or 0)); C.refresh()
+end
+function T.duOff(t) if mine2(t) then t.st = "x"; t.at = now(); changed2(t) end end
+-- the bracket: 5 people = 8 places, so three of them get a free round. m holds round 1 first, then round 2 and so on
+function T.duRounds(t) local o, k, per = {}, 1, (#t.m + 1) / 2; while per >= 1 do local r = {}; for i = 1, per do r[i] = k; k = k + 1 end; o[#o + 1] = r; per = per / 2 end; return o end
+local function onward(t, i)
+  local x = t.m[i]; local who = x.w == 1 and x.a or x.w == 2 and x.b or 0; local from, per = 0, (#t.m + 1) / 2; while i > from + per do from = from + per; per = per / 2 end
+  if per == 1 then return nil end; local k = from + per + math.ceil((i - from) / 2); return t.m[k], (i - from) % 2 == 1 and "a" or "b", who
+end
+local function settle(t, i) local n, side, who = onward(t, i); if n then n[side] = who end end
+function T.duStart(t)
+  if not mine2(t) or t.st ~= "o" then return end; if #t.p < 2 then return C.say("two people at least.") end; for i = #t.p, 2, -1 do local j = math.random(i); t.p[i], t.p[j] = t.p[j], t.p[i] end
+  local size = 2; while size < #t.p do size = size * 2 end; t.m = {}; for i = 1, size - 1 do t.m[i] = {a = 0, b = 0, x = 0, y = 0} end; local free, k = size - #t.p, 1
+  for i = 1, size / 2 do local m = t.m[i]; m.a = k; k = k + 1; if i <= free then m.b, m.w = -1, 1 else m.b = k; k = k + 1 end end; t.st = "r"; for i = 1, size / 2 do if t.m[i].w then settle(t, i) end end; changed2(t)
+end
+function T.duReady(x) return x.a > 0 and x.b > 0 and not x.w end
+local lastHit = {}
+function T.duWon(t, i, side, secs, hp)       -- side 1 or 2 won one duel
+  local x = t.m[i]; if not mine2(t) or t.st ~= "r" or not x or not T.duReady(x) then return end; if side == 1 then x.x = x.x + 1 else x.y = x.y + 1 end; x.s, x.h = secs, hp; x.l = side
+  if math.max(x.x, x.y) > t.best / 2 then x.w = side; settle(t, i); if i == #t.m then t.st, t.at = "d", now() end end; changed2(t)
+end
+-- the house rules: what isn't allowed. The addon only tells the host, throwing somebody out is always the host's click
+T.DURULES = {{"e", "Engineering"}, {"p", "Potions"}, {"b", "Bandages"}}
+function T.duRule(t, k) if not mine2(t) or t.st ~= "o" then return end; if (t.ban or ""):find(k) then t.ban = t.ban:gsub(k, "") else t.ban = (t.ban or "") .. k end; changed2(t) end
+function T.duBans(t) local o = {}; for _, x in ipairs(T.DURULES) do if (t.ban or ""):find(x[1]) then o[#o + 1] = x[2]:lower() end end; return #o > 0 and table.concat(o, ", ") or nil end
+function T.duOut(t, i, side) local x = t.m[i]; if not mine2(t) or t.st ~= "r" or not x or not T.duReady(x) then return end; x.w, x.q = 3 - side, side; settle(t, i); if i == #t.m then t.st, t.at = "d", now() end; changed2(t) end
+local ENG = {"grenade", "bomb", "dynamite", "sapper", "net%-o%-matic", "death ray", "shrink ray", "mind control cap", "rocket boots", "rocket helmet", "harm prevention", "dragon gun", "land mine", "mortar", "battle chicken", " reflector", "target dummy", "seaforium", "dragonling", "cloaking device"}
+local POT = {["restore mana"] = true, ["free action"] = true, ["living free action"] = true, ["invulnerability"] = true, ["speed"] = true, ["stoneshield"] = true, ["greater stoneshield"] = true, ["rage"] = true, ["great rage"] = true, ["mighty rage"] = true, ["petrification"] = true, ["cure ailments"] = true}
+function T.duKind(n) n = (n or ""):lower(); if n == "first aid" or n:find("bandage") then return "b" end; if n:find("potion") or POT[n] then return "p" end; if n == "living bomb" then return end; for _, w in ipairs(ENG) do if n:find(w) then return "e" end end end
+function T.duBack(t, i)                      -- the host takes the last duel of a match back, as long as the next match hasn't started
+  local x = t.m[i]; if not mine2(t) or not x or x.x + x.y == 0 and not x.q or t.st == "x" then return end; local n, side = onward(t, i); if x.w and n and (n.x + n.y > 0 or n.w) then return C.say("the next match has started already.") end
+  if x.q then x.w, x.q = nil, nil; if n then n[side] = 0 end; if t.st == "d" then t.st, t.at = "r", 0 end; return changed2(t) end
+  local s = x.w or x.l or (x.x >= x.y and 1 or 2); if s == 1 and x.x == 0 then s = 2 elseif s == 2 and x.y == 0 then s = 1 end; if s == 1 then x.x = x.x - 1 else x.y = x.y - 1 end; x.w, x.s, x.h, x.l = nil, nil, nil, nil; if n then n[side] = 0 end; if t.st == "d" then t.st, t.at = "r", 0 end; changed2(t)
+end
+function T.duChamp(t) local x = t.st == "d" and t.m[#t.m]; return x and x.w and t.p[x.w == 1 and x.a or x.b] or nil end
+function T.duNext(t, n) local i = T.duIn(t, n); if t.st ~= "r" or not i then return end; for k, x in ipairs(t.m) do if T.duReady(x) and (x.a == i or x.b == i) then return x, t.p[x.a == i and x.b or x.a], k end end end
+-- the best of all finished tournaments: {name, duels won, tournaments won}, guildmates only
+function T.duBest() local by, o, g = {}, {}, T.roster(); local function add(n, k, v) if n and (g[n] or n == C.me()) then by[n] = by[n] or {n, 0, 0}; by[n][k] = by[n][k] + v end end; for _, t in ipairs(T.duAll("d")) do for _, x in ipairs(t.m) do if x.a > 0 and x.b > 0 then add(t.p[x.a], 2, x.x); add(t.p[x.b], 2, x.y) end end; add(T.duChamp(t), 3, 1) end; for _, x in pairs(by) do if x[2] > 0 then o[#o + 1] = x end end; table.sort(o, function(a, b) if a[3] ~= b[3] then return a[3] > b[3] end; if a[2] ~= b[2] then return a[2] > b[2] end; return a[1] < b[1] end); return o end
+
+-- who won: the game writes it in chat for everybody close by. Whoever stands there tells the host's copy
+local function same(a, b) a, b = (a or ""):lower():gsub("[%s%-]", ""), (b or ""):lower():gsub("[%s%-]", ""); return a ~= "" and a == b end
+local function sameName(full, seen) if same(full, seen) then return true end; local s = C.short(seen) or seen; return same(full, s) or not s:find(" ") and same(full:match("^%S+"), s) end
+local function patternOf(g, plainText) g = type(g) == "string" and g or plainText; local first = g:find("%%2%$s") and g:find("%%1%$s") and g:find("%%2%$s") < g:find("%%1%$s"); local p = g:gsub("%%%d?%$?s", "\1"):gsub("[%^%$%(%)%%%.%[%]%*%+%-%?]", "%%%0"):gsub("\1", "(.+)"); return "^" .. p .. "$", first end
+local KO, koFlip = patternOf(DUEL_WINNER_KNOCKOUT, "%1$s has defeated %2$s in a duel"); local FLED, fledFlip = patternOf(DUEL_WINNER_RETREAT, "%2$s has fled from %1$s in a duel")
+local COUNT = "^" .. (type(DUEL_COUNTDOWN) == "string" and DUEL_COUNTDOWN or "Duel starting: %d"):gsub("%%d", "\1"):gsub("[%^%$%(%)%%%.%[%]%*%+%-%?]", "%%%0"):gsub("\1", "(%%d+)") .. "$"
+local began, heardAt = nil, {}
+local function find(w, l) for _, t in ipairs(T.duAll("r")) do for i, x in ipairs(t.m) do if T.duReady(x) then local a, b = t.p[x.a], t.p[x.b]; if sameName(a, w) and sameName(b, l) then return t, i, 1 elseif sameName(b, w) and sameName(a, l) then return t, i, 2 end end end end end
+local function result(id, i, side, secs, hp)
+  local t = duels()[id]; if not mine2(t) then return end; local k = id .. "/" .. i; local h = lastHit[k]
+  if h and GetTime() - h.at < 12 and h.side == side then local x = t.m[i]; if x and (secs and not x.s or hp and not x.h) then x.s, x.h = x.s or secs, x.h or hp; changed2(t) end; return end; lastHit[k] = {at = GetTime(), side = side}; T.duWon(t, i, side, secs, hp)
+end
+function T.duMyMatch() for _, t in ipairs(T.duAll("r")) do local x, other, k = T.duNext(t, C.me()); if x then return t, x, k, other end end end
+local function flag(id, i, side, what) local t = duels()[id]; local x = mine2(t) and t.m[i]; if not x or x.a < 1 or x.b < 1 then return end; x.f = x.f or {}; local k = side .. what; if x.f[k] then return end; x.f[k] = {side, what}; local n = t.p[side == 1 and x.a or x.b]; C.say(C.WARN .. n .. " used " .. what .. "|r in " .. t.name .. ". Open the match to decide."); T.pvpPop({key = "flag" .. id .. i, title = C.WARN .. "Not allowed in this one|r", text = C.classed(n, C.classOf(n)) .. C.GRAY .. " used |r" .. C.WHITE .. what .. "|r", lines = 1, time = 12, click = function() T.openRed("duels"); T.ui.open(function() return T.duelMatchPage(id, i) end) end}); C.refresh() end
+-- during my own duel: what I use, and what the one I have targeted uses, if the game shows it
+local function onCast(unit, spell)
+  if not began or GetTime() < began - 4 or GetTime() > began + 1800 or isSecret(spell) or not spell then return end; local t, x, i, other = T.duMyMatch(); if not t or (t.ban or "") == "" then return end; local n
+  if unit == "player" then n = C.me() else local ok, y = pcall(UnitName, "target"); if not ok or isSecret(y) or not sameName(other, C.short(UnitName("target")) or "") then return end; n = other end
+  local ok, name = pcall(function() local get = C_Spell and C_Spell.GetSpellName or GetSpellInfo; return (get(spell)) end); if not ok or type(name) ~= "string" or isSecret(name) then return end; local k = T.duKind(name); if not k or not t.ban:find(k) then return end
+  local side = t.p[x.a]:lower() == n:lower() and 1 or 2; name = tidy(name, 40); if mine2(t) then flag(t.id, i, side, name) else C.send("GUILD", ("O;=TU;%s;%d;%d;%s"):format(t.id, i, side, name)) end
+end
+local function onChat(text)
+  if isSecret(text) or type(text) ~= "string" then return end; local n = text:match(COUNT); if n then if not began or GetTime() > began + 5 then local t = T.duMyMatch(); local ban = t and T.duBans(t); if ban then C.say(C.GOLD .. t.name .. ":|r not allowed: " .. ban .. ".") end end; began = GetTime() + tonumber(n); return end
+  local a, b = text:match(KO); if a and koFlip then a, b = b, a end; if not a then a, b = text:match(FLED); if a and fledFlip then a, b = b, a end end; if not a then return end
+  local me = C.me(); local iWon = sameName(me, a); local secs = began and (iWon or sameName(me, b)) and math.floor(GetTime() - began + 0.5) or nil; if secs and (secs < 1 or secs > 3000) then secs = nil end; began = nil
+  local hp; if iWon then local h, m = UnitHealth("player"), UnitHealthMax("player"); if not isSecret(h) and not isSecret(m) and (m or 0) > 0 then hp = math.max(1, math.min(100, math.floor(h / m * 100 + 0.5))) end end
+  local t, i, side = find(a, b); if not t then return end; if mine2(t) then return result(t.id, i, side, secs, hp) end
+  local k = t.id .. "/" .. i; C_Timer.After((secs or hp) and 0.2 or 1 + math.random() * 2, function() if not secs and not hp and heardAt[k] and GetTime() - heardAt[k] < 6 then return end; C.send("GUILD", ("O;=TR;%s;%d;%d;%d;%d"):format(t.id, i, side, secs or 0, hp or 0)) end)
+end
+function T.pvpPop(x) if C.db().map.nopvppop or inside() then return end; T.addToast(x) end
+-- messages: =TD? who has some · =TD the tournament in pieces · =TJ I'm in, or not · =TR somebody won a duel
+local got2, askedD, parts2 = {}, -999, {}
+function T.duAsk() if GetTime() - askedD < 120 then return end; askedD = GetTime(); C.send("GUILD", "O;=TD?") end
+local toldOf, toldTurn = {}, {}
+local function arrived(t, old)
+  local me = C.me(); if t.st == "o" and not old and now() - t.made < 7200 and not toldOf[t.id] then toldOf[t.id] = true; T.pvpPop({key = "duel" .. t.id, title = C.GOLD .. "Duel tournament!|r", text = C.classed(t.host, C.classOf(t.host)) .. C.GRAY .. " hosts |r" .. C.WHITE .. t.name .. "|r\n" .. C.GRAY .. "Click to join|r", lines = 2, time = 15, click = function() T.openRed("duels"); T.duOpen(t.id) end}) end
+  T.duTurn(t)
+end
+function T.duTurn(t)
+  local x, other, k = T.duNext(t, C.me()); if x and not toldTurn[t.id .. k] then toldTurn[t.id .. k] = true; T.pvpPop({key = "turn" .. t.id, title = C.GOLD .. "Your duel is up|r", text = C.GRAY .. "Against |r" .. C.classed(other, C.classOf(other)) .. C.GRAY .. ", best of " .. t.best .. "\n" .. t.name .. "|r", lines = 2, time = 15, click = function() T.openRed("duels"); T.duOpen(t.id) end}) end
+end
+function T.duHeard(who, rest)
+  if rest == "=TD?" then for _, t in ipairs(T.duAll("ord")) do local h = T.roster()[t.host]; local near = now() - math.max(t.made, t.at or 0) < 14 * 86400; if mine2(t) and near then C_Timer.After(math.random() * 2, function() tell2(t) end) elseif near and not (h and h.on) then C_Timer.After(3 + math.random() * 9, function() if (seenRev[t.id] or {}).at and GetTime() - seenRev[t.id].at < 15 then return end; tell2(t) end) end end; return end
+  local id, on = rest:match("^=TJ;(%d+);([01])$"); if id then local t = duels()[id]; if mine2(t) and t.st == "o" then local i = T.duIn(t, who); if on == "1" and not i and #t.p < MAXP then t.p[#t.p + 1] = who; changed2(t) elseif on == "0" and i then table.remove(t.p, i); changed2(t) end end; return end
+  local rid, i, side, secs, hp = rest:match("^=TR;(%d+);(%d+);([12]);(%d+);(%d+)$"); if rid then heardAt[rid .. "/" .. i] = GetTime(); secs, hp = tonumber(secs), tonumber(hp); result(rid, tonumber(i), tonumber(side), secs > 0 and secs or nil, hp > 0 and hp <= 100 and hp or nil); return end
+  local uid, ui, us, what = rest:match("^=TU;(%d+);(%d+);([12]);([^;]+)$"); if uid then local t = duels()[uid]; local x = mine2(t) and t.m[tonumber(ui)]; if x and x.a > 0 and x.b > 0 and (who == t.p[x.a] or who == t.p[x.b]) then flag(uid, tonumber(ui), tonumber(us), tidy(what, 40)) end; return end
+  local tid, rev, k, n, host, part = rest:match("^=TD;(%d+);(%d+);(%d+);(%d+);([^;]+);(.*)$"); if not tid then return end; rev, k, n = tonumber(rev), tonumber(k), tonumber(n); if n > 14 or k < 1 or k > n or host == C.me() then return end; seenRev[tid] = {at = GetTime()}
+  local old = duels()[tid]; if old and (old.host ~= host or old.rev >= rev) then return end; local key = who .. tid; local g = parts2[key]; if not g or g.rev ~= rev or g.n ~= n then g = {rev = rev, n = n, l = {}}; parts2[key] = g end; g.l[k] = part; for j = 1, n do if not g.l[j] then return end end; parts2[key] = nil
+  local t = unpack2(tid, host, rev, table.concat(g.l)); if not t then return end; duels()[tid] = t; arrived(t, old); C.refresh()
+end
+local e3 = CreateFrame("Frame"); pcall(e3.RegisterUnitEvent, e3, "UNIT_SPELLCAST_SUCCEEDED", "player", "target"); e3:SetScript("OnEvent", function(_, _, unit, _, spell) if began then pcall(onCast, unit, spell) end end)
+local e2 = CreateFrame("Frame"); pcall(e2.RegisterEvent, e2, "CHAT_MSG_SYSTEM"); e2:SetScript("OnEvent", function(_, _, text) if C.db() and C.active() and next(duels()) then pcall(onChat, text) end end)
+C_Timer.After(45 + math.random() * 30, function() if C.db() and C.active() then pcall(T.duAsk) end end)

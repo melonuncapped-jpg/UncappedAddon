@@ -1,6 +1,9 @@
 # Changelog
 
-## 0.71.1 (test version), Dec 31, 2026
+## 0.72.0 (test version), Dec 31, 2026
+- Duel tournaments, on the PvP side: anybody can host. Name, best of 1 or 3, a prize if you like. The others click "I'm in", the host presses Start and everybody sees the bracket. The host can add people from outside the guild. The winner of a duel is filled in when somebody with the addon stands close, the host can always fix it by hand. Best duelists and a hall of fame
+- House rules for duels: engineering, potions and bandages allowed or not. The addon tells the host when it sees one, the host decides who is thrown out
+- Today in Uncapped shows more fun things: raid drops under 3%, our fastest kill of a boss yet, and guildmates who finished the weekly together. Still three lines, the rarest first, and never who won an item
 - The Terminal look is off, everybody has the normal look now. The logo takes you to the Overview, or back from the PvP side
 - Who was there: people who aren't in the guild have a small "pug" behind the name. Their class is filled in when you ran with them before
 - Fixed: a click on the logo on the PvP side mixed up the two sides
