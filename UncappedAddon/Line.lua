@@ -83,6 +83,18 @@ function T.lineParts(parts, g, item)
   if #o == 0 then o[1] = {name = "Nothing reserved has dropped yet", sub = picks .. " test reserves", plain = true, cells = {GRAY .. "nothing reserved has dropped yet|r", GRAY .. picks .. " test reserves|r", "", ""}} end
   parts[#parts + 1] = {t = "list", title = "Soft reserve test, only officers see it", right = hit > 0 and hit .. (hit == 1 and " reserved drop, " or " reserved drops, ") .. diff .. " would go another way" or "it changes nobody's place", cols = {{"Item", w = 200}, {"With soft reserves", w = 240}, {"", w = 218}, {"Who has it", w = 100, right = true}}, rows = o}
 end
+-- the points chart: one item (who has how much), or every item of our raids that somebody has points on
+function T.pityPart(parts, id)
+  local rows = {}; for i, x in ipairs(T.pity(id)) do local t = x.p / 20; rows[i] = {name = C.classed(x.n, C.classOf(x.n)), sub = "went to somebody else " .. (t == 1 and "once" or t .. " times"), r = GOLD .. "+" .. x.p .. "|r", click = function() T.ui.open(function() return T.personPage(x.n) end) end, cells = {C.classed(x.n, C.classOf(x.n)), GRAY .. "went to somebody else " .. (t == 1 and "once" or t .. " times") .. "|r", GOLD .. "+" .. x.p .. "|r"}} end
+  if #rows > 0 then parts[#parts + 1] = {t = "list", title = "Points", right = "added to the next roll for it", cols = {{"Who", w = 230}, {"Reserved it, and it", w = 428}, {"", w = 100, right = true}}, rows = rows} end
+end
+function T.pityList(all)
+  local p, made = T.pity(); local ids = {}; for id, l in pairs(p) do ids[#ids + 1] = {id = id, top = l[1].p, n = #l} end; table.sort(ids, function(a, b) if a.top ~= b.top then return a.top > b.top end; if a.n ~= b.n then return a.n > b.n end; return a.id < b.id end)
+  local rows = {}; for i, x in ipairs(ids) do if all or i <= 8 then local n = T.name(x.id); if not n then pcall(C_Item.RequestLoadItemDataByID, x.id) end; local e = T.entry(x.id); local link = T.look.item(x.id, n or "item " .. x.id); rows[#rows + 1] = {icon = T.itemIcon(x.id), name = link, sub = T.pityText(x.id, 4), link = "item:" .. x.id, click = function() T.ui.open(function() return T.itemPage(x.id) end) end, cells = {link, T.pityText(x.id, 4), GRAY .. (e and e.place[1] or "") .. "|r"}} end end
+  if #ids > #rows then rows[#rows + 1] = {name = ACCENT .. "See all " .. #ids .. "|r", click = function() T.ui.open(function() return {T.pityList(true)} end) end, cells = {ACCENT .. "See all " .. #ids .. "|r", "", ""}} end
+  if #rows == 0 then rows[1] = {name = "Nobody has points yet", sub = "They start with the raid week of January 5", plain = true, cells = {GRAY .. "Nobody has points yet|r", GRAY .. "they start with the raid week of January 5|r", ""}} end
+  return {t = "list", title = "Points", right = made and "from uncapped.win, " .. date("%b %d, %I:%M %p", made):gsub(" 0", " ") or "+20 for every time it went to somebody else", cols = {{"Item", w = 240}, {"Who has points", w = 388}, {"Raid", w = 130, right = true}}, rows = rows}
+end
 ---------------------------------------------------------------- beta test: when soft reserves lock, and are my picks in?
 -- You pick on uncapped.win, never here. "Copy my picks" there gives a receipt for your own addon: UNS1~week~raid~lock~copied~who~item.item~checksum
 -- It stays on this PC, is never sent and never decides loot. After the lock it gets compared with the list the loot master loaded

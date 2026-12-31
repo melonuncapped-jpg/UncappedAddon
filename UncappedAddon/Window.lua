@@ -596,7 +596,7 @@ function P.item(id)                          -- one item: which specs, and who t
     if #rows > 0 then parts[#parts + 1] = {t = "list", title = T.TIER[k] .. " for", cols = {{"Spec", w = 150}, {"Who", w = 210}, {"Why", w = 398}}, rows = rows} end end
   local _, mine = T.specOf(C.me()); local at = ({Cloak = "Back", ["One-hand"] = "Weapon", ["Main hand"] = "Weapon", ["Two-hand"] = "Weapon", Shield = "Off hand"})[T.slot(id)] or T.slot(id); local best = mine and T.enchFor(mine, at)
   if best then parts[#parts + 1] = {t = "list", title = "Your best enchant for it", rows = {{name = best, sub = mine .. ", by SixtySim", r = ACCENT .. "all slots|r", click = function() U.open(function() return T.enchPage(mine, true) end) end, cells = {WHITE .. best .. "|r", GRAY .. mine .. ", by SixtySim|r", ACCENT .. "all slots|r"}}}} end
-  T.itemLine(parts, id)
+  T.itemLine(parts, id); T.pityPart(parts, id)
   if known then parts[#parts + 1] = {t = "note", h = 80, note = "How our list works: 3 of 5 sites = BiS, 2 = Strong, 1 = Side grade. Both sims pick the same item = BiS. Healers go by SixtySim, healing a group. One website alone never makes it BiS. The list is made before the raid and doesn't change during it, for anybody. Think it's wrong? Post it in Discord after the raid, with your link."} end
   if T.nobody(id) then table.insert(parts, 2, {t = "hero", title = WARN .. "NOBODY'S LIST|r", sub = "Not BiS, not Strong, not Side grade for any spec. By our loot rules it gets disenchanted."})
   elseif #parts == 1 then parts[2] = {t = "note", note = "Not on the list of any spec on uncapped.win."} end; return parts
@@ -704,6 +704,7 @@ function weekInfo()
 end
 function P.search(t)
   local low = t:lower(); if low == "pvp" or low == "bg" or low == "battleground" or low == "battlegrounds" or low == "honor" then return P.pv_room() end; if low == "enchant" or low == "enchants" or low == "best enchants" or low == "bis enchants" then local _, full = T.specOf(C.me()); if full and T.ENCH[full] then return T.enchPage(full, true) end end
+  if low == "points" or low == "pity" or low == "soft reserves" then return P.lock() end
   if #low >= 4 and WORDS:find(low, 1, true) then T.fuzzy = nil; local parts = weekInfo(); local ok, more = pcall(searchFor, t); if ok and not more.none then for _, x in ipairs(more) do parts[#parts + 1] = x end end; return parts end
   T.fuzzy = nil; local parts = searchFor(t); if not parts.none or #t < 4 then return parts end
   T.fuzzy = true; local ok, near = pcall(searchFor, t); T.fuzzy = nil; if not ok or near.none then return parts end
@@ -1274,7 +1275,7 @@ local ABOUT = {
     {"Who plays what", "in a guild raid, officers' and the raid leader's copies look at the talents of people without the addon, like with Inspect. It stays on their PC until they log out. It's only there to notice a wrong spec on the roster"},
     {"Roll window (in testing)", "when the loot master turns it on for a raid, your copy tells the raid that the window opened, and if you pass. A roll is the game's own and only happens when you press it. The loot master's copy keeps who was asked, rolls and passes. It never hands an item over"},
     {"Your soft reserve picks (beta test)", "what you paste with Copy my picks stays on your PC and is never sent. Your addon only compares it with the final list from the website"},
-    {"Soft reserve bonus", "+20 for every time somebody else got your reserved item. The website counts it from our raids, it comes with the soft reserve list and shows next to your name"},
+    {"Soft reserve bonus", "+20 for every time somebody else got your reserved item. The website counts it from our raids, it comes with the soft reserve list and the raid times. Everybody in the guild sees who has how much on which item"},
     {"Soft reserve test", "when soft reserves are tried out for a real raid, only officers' copies get that list. They see what would have been different. It changes nobody's place in line"},
     {"Raid buffs", "who has Fortitude, Mark of the Wild, Intellect, Spirit and blessings on right now. Anybody in the raid can see that in the game too. It isn't saved"},
     {"Flasks and food", "who had them before each pull in guild raids. Everybody else only sees their own, with the pulls where something was missing"},
@@ -1400,11 +1401,11 @@ end
 function P.lock()
   local function row(i, a, b) return {name = i .. ". " .. a, sub = b, wide = 20, plain = true, cells = {WHITE .. i .. ". " .. a .. "|r", GRAY .. b .. "|r"}} end; local function say2(a, b) return {name = a, sub = b, wide = 20, plain = true, cells = {WHITE .. a .. "|r", GRAY .. b .. "|r"}} end; local cols = {{"", w = 200}, {"", w = 558}}
   local p = T.lockPart(true); p.title = "Your picks"
-  return {{t = "hero", title = "Soft reserves (beta test)", sub = "This is coming for all raids. Get set up now, not on raid night. Questions? Ask an officer.", btn = {"Website", function() T.link("uncapped.win/#sr") end, 90}}, p,
+  return {{t = "hero", title = "Soft reserves (beta test)", sub = "This is coming for all raids. Get set up now, not on raid night. Questions? Ask an officer.", btn = {"Website", function() T.link("uncapped.win/#sr") end, 90}}, p, T.pityList(),
     {t = "list", title = "How to do it", cols = cols, rows = {row(1, "Connect, only once", "uncapped.win, log in with Discord, pick your character. An officer approves it"), row(2, "Pick on the website", "Hyjal 2, Barrow 2, Onyxia 1. Only items on your own list"), row(3, "Copy my picks", "press it on the website, then paste it in the search box up here. That's your receipt"), row(4, "They lock", (C.now() < 1799125140 and "Barrow this weekend: Saturday, 7:25 PM Eastern. After that: " or "") .. "Tuesday, 8:55 PM Eastern, for all raids of the week"), row(5, "Check it", "the loot master loads the final list, and your addon compares it with your receipt")}},
     {t = "list", title = "What it does", cols = cols, rows = {say2("With a reserve", "you go first within your step: BiS with a reserve, BiS, Strong with a reserve, Strong, and so on"), say2("Without one", "you can still roll, after the reserves in your step"), say2("Somebody else got it", "+20 on your next roll for that item. Starts with the raid week of January 5"), say2("Changed your mind", "change it on the website until they lock, then copy again. The website's list is the one that counts")}}}
 end
-T.lockPage = P.lock
+T.lockPage = P.lock; T.itemPage = P.item; function T.personPage(n) return P.person(n) end
 -- every dungeon and raid you beat, and how often
 function P.beaten()
   local l, rows, all = T.beaten(), {}, 0; for i, x in ipairs(l) do if not x.own then all = all + x.c end; local sub = x.own and "raids with the guild, since you have the addon" or x.boss; rows[i] = {name = x.n, sub = sub, r = GOLD .. x.c .. "|r", plain = true, cells = {WHITE .. x.n .. "|r", GRAY .. sub .. "|r", GOLD .. x.c .. "|r"}} end

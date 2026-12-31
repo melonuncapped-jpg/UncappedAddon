@@ -233,6 +233,7 @@ local function guildLines(tip, id, mine)
   if #w.b + #w.s + #w.g + #w.has > 0 then tip:AddLine(" "); tip:AddLine(GRAY .. "In Uncapped|r") end
   for _, k in ipairs({"b", "s", "g"}) do line(k == "b" and GOLD or k == "s" and ACCENT or GRAY, (mine and BETTER[k] < at and "Ahead of you, " or mine == k and "Same as you, " or "") .. TIER[k], w[k]) end; line(GOOD, "Has it", w.has)
   local l = T.current(); if l and x and T.sameRaid(l.raid, x.place[1]) then local sr, away = T.srSplit(l.sr[id] or {}); tip:AddLine(GOOD .. "Reserved: |r" .. (#sr > 0 and WHITE .. names(sr, 8) or GRAY .. (away > 0 and "nobody here" or not T.locked(l) and "hidden until they lock" or "nobody")) .. (away > 0 and GRAY .. ", " .. away .. " in other groups" or "") .. "|r", 1, 1, 1, true) end
+  local pt = T.pityText(id, 8); if pt then tip:AddLine(GOLD .. "Points: |r" .. pt, 1, 1, 1, true) end
 end
 -- raid drops that aren't gear: what they are and who they are for. They are on nobody's BiS list, so without this they drop and nobody knows
 T.ODD = {[16665] = "Spell book, only for Hunters", [18705] = "Quest item, only for Hunters", [266436] = "For Priests, Shamans and Druids", [280603] = "A mount. It's on nobody's list", [17966] = "An 18 slot bag. It's on nobody's list", [275985] = "Quest item, gives a little reputation"}
@@ -275,6 +276,7 @@ local function onTooltip(tip, data)
   if #by.s > 0 then tip:AddLine(GRAY .. "Strong: " .. table.concat(by.s, ", ") .. "|r", 1, 1, 1, true) end
   if (T.tipId == id or #by.b + #by.s == 0) and #by.g > 0 then tip:AddLine(GRAY .. "Side grade: " .. table.concat(by.g, ", ") .. "|r", 1, 1, 1, true) end
   if T.tipId ~= id and (#by.b + #by.s + #by.g > 0) then local t = T.hereLine(id); if t then tip:AddLine(t, 1, 1, 1, true) end end
+  if T.tipId ~= id then local pt = T.pityText(id, 5); if pt then tip:AddLine(GOLD .. "Points: |r" .. pt, 1, 1, 1, true) end end
   if T.tipId == id then guildLines(tip, id, mine ~= "p" and mine or nil) end
 end
 if TooltipDataProcessor and TooltipDataProcessor.AddTooltipPostCall and Enum and Enum.TooltipDataType then pcall(TooltipDataProcessor.AddTooltipPostCall, Enum.TooltipDataType.Item, function(tip, data) if tip == GameTooltip or tip == ItemRefTooltip then pcall(onTooltip, tip, data) end end)
@@ -388,7 +390,9 @@ function T.farOrNear(n) local _, full = T.specOf(n); if full then return dps({n 
 local function readNext(text)
   local body, sum = text:match("^(UNN1~.*)~(%d+)$"); if not body or C.checksum(body) ~= tonumber(sum) then return nil end
   local made, list = body:match("^UNN1~(%d+)~(.*)$"); if not made then return nil end; local o = {made = tonumber(made), text = text, raids = {}}
-  for one in (list .. ";"):gmatch("([^;]+);") do local f = {}; for x in (one .. "^"):gmatch("([^%^]*)%^") do f[#f + 1] = x end
+  for one in (list .. ";"):gmatch("([^;]+);") do local p = one:match("^pts%^(.*)$")
+    if p then o.pts = {}; for id, who in (p .. "!"):gmatch("(%d+):([^!]*)!") do local l = {}; for n, v in (who .. ","):gmatch("([^,]-)%.(%d+),") do l[#l + 1] = {n = n, p = tonumber(v)} end; if #l > 0 then o.pts[tonumber(id)] = l end end end      -- who has points on which item, the website counts them
+    local f = {}; for x in (one .. "^"):gmatch("([^%^]*)%^") do f[#f + 1] = x end
     if #f >= 7 then local r = {id = f[1], pull = tonumber(f[2]) or 0, title = f[3], raid = f[4], lead = f[5], size = tonumber(f[6]) or 0, who = {}, n = 0}
       for n, role, st, c in f[7]:gmatch("([^:,]+):(%a):(%a):(%d*)") do r.who[#r.who + 1] = {n = n, r = role, s = st, c = CLASS[tonumber(c) or -1]}; if st == "i" or st == "l" then r.n = r.n + 1 end end; o.raids[#o.raids + 1] = r end end
   table.sort(o.raids, function(x, y) return x.pull < y.pull end); return o
@@ -398,6 +402,9 @@ function T.nextRaids()
   local b = T.bis(); if nextRead and nextRead.by ~= (b or 0) then nextRead.by = b or 0; for _, r in ipairs(nextRead.raids) do for _, p in ipairs(r.who) do if p.r ~= "T" and p.r ~= "H" then p.r = dps(p) end end end end
   local o = {}; for _, r in ipairs(nextRead and nextRead.raids or {}) do if r.pull > now() - 3 * 3600 then o[#o + 1] = r end end; return o, nextRead and nextRead.made
 end
+-- points on an item, highest first: +20 for every time it went to somebody else while you had it reserved. nil = the item, else all of them
+function T.pity(id) T.nextRaids(); local p = nextRead and nextRead.pts or {}; if id then return p[id] or {} end; return p, nextRead and nextRead.made end
+function T.pityText(id, max) local l, o = T.pity(id), {}; for i, x in ipairs(l) do if i <= (max or 5) then o[i] = C.classed(x.n, C.classOf(x.n)) .. GOLD .. " +" .. x.p .. "|r" end end; return #o > 0 and table.concat(o, GRAY .. ", |r") .. (#l > #o and GRAY .. " +" .. #l - #o .. " more|r" or "") or nil end
 function T.mySpot(r) for _, p in ipairs(r.who) do if p.n == C.me() then return p end end end
 function T.inTime(t) local m = math.ceil((t - now()) / 60); return m <= 0 and "running" or m < 60 and "in " .. m .. " min" or m < 1440 and "in " .. math.floor(m / 60) .. "h " .. m % 60 .. "m" or "" end
 function T.raidDay(t) return (date("%Y%m%d", t) == date("%Y%m%d", now()) and "Tonight" or date("%Y%m%d", t) == date("%Y%m%d", now() + 86400) and "Tomorrow" or date("%a, %b %d", t):gsub(" 0", " ")) .. ", " .. date("%I:%M %p", t):gsub("^0", "") end

@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.74.0 (test version), Dec 31, 2026
+- Points for soft reserves, open for everybody: +20 for every time your reserved item went to somebody else. See who has how much on the item page, when you point at the item, and as a list on the Soft reserves page (or type "points"). The website counts them, they start with the raid week of January 5
+
 ## 0.73.0 (test version), Dec 31, 2026
 - Soft reserves, beta test this weekend in all Barrow Deeps raids: the Overview counts down to the lock, Saturday, January 2, 7:25 PM Eastern, and shows if your picks are in. Pick 2 on uncapped.win, then Copy my picks and paste them into the search box. No +20 from this test
 - Fixed: "First in line here" on tooltips and item pages, and the Command center, left out the soft reserves of real raids. Now they count once the list is locked
