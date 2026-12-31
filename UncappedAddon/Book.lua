@@ -232,7 +232,7 @@ local function guildLines(tip, id, mine)
   local w, x = T.rivals(id), T.entry(id); local at = BETTER[mine or ""] or 9; local function line(c, head, l) if #l > 0 then tip:AddLine(c .. head .. ": |r" .. WHITE .. names(l, 8) .. "|r", 1, 1, 1, true) end end
   if #w.b + #w.s + #w.g + #w.has > 0 then tip:AddLine(" "); tip:AddLine(GRAY .. "In Uncapped|r") end
   for _, k in ipairs({"b", "s", "g"}) do line(k == "b" and GOLD or k == "s" and ACCENT or GRAY, (mine and BETTER[k] < at and "Ahead of you, " or mine == k and "Same as you, " or "") .. TIER[k], w[k]) end; line(GOOD, "Has it", w.has)
-  local l = T.current(); if l and x and T.sameRaid(l.raid, x.place[1]) then local sr, away = T.srSplit(l.sr[id] or {}); tip:AddLine(GOOD .. "Reserved: |r" .. (#sr > 0 and WHITE .. names(sr, 8) or GRAY .. (away > 0 and "nobody here" or "nobody yet")) .. (away > 0 and GRAY .. ", " .. away .. " in other groups" or "") .. "|r", 1, 1, 1, true) end
+  local l = T.current(); if l and x and T.sameRaid(l.raid, x.place[1]) then local sr, away = T.srSplit(l.sr[id] or {}); tip:AddLine(GOOD .. "Reserved: |r" .. (#sr > 0 and WHITE .. names(sr, 8) or GRAY .. (away > 0 and "nobody here" or not T.locked(l) and "hidden until they lock" or "nobody")) .. (away > 0 and GRAY .. ", " .. away .. " in other groups" or "") .. "|r", 1, 1, 1, true) end
 end
 -- raid drops that aren't gear: what they are and who they are for. They are on nobody's BiS list, so without this they drop and nobody knows
 T.ODD = {[16665] = "Spell book, only for Hunters", [18705] = "Quest item, only for Hunters", [266436] = "For Priests, Shamans and Druids", [280603] = "A mount. It's on nobody's list", [17966] = "An 18 slot bag. It's on nobody's list", [275985] = "Quest item, gives a little reputation"}
