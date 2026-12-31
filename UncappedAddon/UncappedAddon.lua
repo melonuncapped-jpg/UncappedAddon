@@ -1,4 +1,4 @@
--- Uncapped Addon 0.74.0 (test version)
+-- Uncapped Addon 0.74.1 (test version)
 -- The guild addon of <Uncapped>. Works by itself, there is nothing to press.
 -- * In a raid it writes down bosses, pulls, who was there, drops, and who the loot was handed to. Dungeons are saved the same way, but only on this PC: they are never shared or sent.
 -- * Damage, healing and deaths per boss come from the game's own meter. Guild raids are shared with the guild (Nums.lua), dungeons stay on this PC.
@@ -11,7 +11,7 @@
 -- Always on for every character in <Uncapped>, unless it is turned off in the Me tab. Outside <Uncapped> the addon is closed.
 -- /uncapped = open the window. The new window is in Window.lua, recipes and the BiS list are in Book.lua. /uncapped old = the window from 0.15
 
-local ADDON, VERSION, PREFIX, GUILD = "UncappedAddon", "0.74.0", "UNCAPPED3", "Uncapped"
+local ADDON, VERSION, PREFIX, GUILD = "UncappedAddon", "0.74.1", "UNCAPPED3", "Uncapped"
 local db, whoami
 local _, T = ...; T = T or {}   -- shared with Book.lua and Window.lua: practice runs, rolls, kill counters, weekly quest. T.on() = we are in a practice run right now
 local say = function(t) t = "|cffd7b8ff[Uncapped Addon]|r " .. t; local ok, f = pcall(function() return T.chatTab and T.chatTab() end); if ok and f then f:AddMessage(t) else print(t) end end
@@ -562,10 +562,9 @@ local pieces, newer, toasts = {}, nil, {}
 local function verNum(v) local a, b, c = tostring(v):match("(%d+)%.(%d+)%.(%d+)"); return a and a * 10000 + b * 100 + c or 0 end
 ---------------------------------------------------------------- old versions: a newer copy in the guild is enough to notice, and officers can ask everybody at once
 local URL = "github.com/melonuncapped-jpg/UncappedAddon/releases"
-function T.oldVersion(who)
-  pcall(T.mini)
+function T.oldVersion(who)                   -- one line in your chat, never a pop-up (Luna, Dec 31). Once a day for each version, also after a /reload, unless an officer asks
+  pcall(T.mini); local k = db.toldNew; if not who and k and k.v == newer and now() - k.t < 86400 then return end; db.toldNew = {v = newer, t = now()}
   say(WARN .. "version " .. newer .. " is out, you have " .. VERSION .. ".|r Get it at " .. ACCENT .. URL .. "|r" .. (who and ". Asked by " .. who or "") .. ". " .. GRAY .. "We are still building and testing, so updates come often.|r")
-  table.insert(toasts, 1, {title = WARN .. "Uncapped Addon " .. newer .. " is out|r", text = GRAY .. "You have " .. VERSION .. ". Click for the link|r", time = 12, click = T.link}); T.toast()
 end
 function T.askedToUpdate(who, v) if not v:find("^%d+%.%d+%.%d+$") or not T.officer(who) then return end
   if verNum(v) > verNum(db.pushed) then db.pushed = v; if v == VERSION then plan(3, 20); refresh() end end; if verNum(v) <= verNum(VERSION) then return end if verNum(v) > verNum(newer or VERSION) then newer = v end; T.oldVersion(who) end
@@ -595,7 +594,7 @@ function T.paste(text)
   if first then table.insert(out, math.min(first, #out + 1), "Parses loaded, " .. #list .. (#list == 1 and " raid: " or " raids: ") .. table.concat(list, ", ") .. ". Passing them on to the guild.") end
   return #out > 0 and table.concat(out, " ") or "That is not a text from uncapped.win."
 end
----------------------------------------------------------------- the small pop-up: boss kills with their drops, and a newer version. It never says who won something
+---------------------------------------------------------------- the small pop-up: boss kills with their drops and so on. It never says who won something
 -- one at a time, never during a fight
 function T.addToast(x, first) if x.key then for i = #toasts, 1, -1 do if toasts[i].key == x.key then table.remove(toasts, i) end end; if T.toasting and T.shown and T.shown.key == x.key then T.toasting = false end end; if first then table.insert(toasts, 1, x) else toasts[#toasts + 1] = x end; T.toast() end
 function T.dropKillPops() for i = #toasts, 1, -1 do if toasts[i].mute then table.remove(toasts, i) end end end
@@ -604,10 +603,14 @@ function T.toast()
   local x = table.remove(toasts, 1); T.toasting = true; T.shown = x; local f = T.toaster
   if not f then
     f = CreateFrame("Frame", "UncappedAddonPop", UIParent); T.toaster = f; f:SetSize(340, 60); if db.pop then f:SetPoint("TOP", UIParent, "BOTTOMLEFT", db.pop.x, db.pop.y) else f:SetPoint("TOP", 0, -190) end; f:SetMovable(true); f:SetClampedToScreen(true); f:RegisterForDrag("LeftButton"); f:SetFrameStrata("HIGH"); f:EnableMouse(true); local K = T.look; f.card = K.card(f)
-    f.icon = f:CreateTexture(nil, "ARTWORK"); f.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92); K.put(f.icon, f, 14, 14, 36, 36); f.a, f.b = K.text(f, "SemiBold", 13.5), K.text(f, "Regular", 12); K.put(f.a, f, 62, 13, 264, 17); f.b:SetPoint("TOPLEFT", 62, -32); f.b:SetWidth(264); f.b:SetWordWrap(true); f.b:SetSpacing(3)
+    f.icon = f:CreateTexture(nil, "ARTWORK"); f.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92); K.put(f.icon, f, 14, 14, 36, 36); f.a, f.b = K.text(f, "SemiBold", 13.5), K.text(f, "Regular", 12); K.put(f.a, f, 62, 13, 246, 17); f.b:SetPoint("TOPLEFT", 62, -32); f.b:SetWidth(264); f.b:SetWordWrap(true); f.b:SetSpacing(3)
     f:SetScript("OnDragStart", function(self) self.moved = true; self:StartMoving() end)
     f:SetScript("OnDragStop", function(self) self:StopMovingOrSizing(); local x, y = self:GetCenter(), self:GetTop(); if x and y and not isSecret(x) then db.pop = {x = x, y = y}; self:ClearAllPoints(); self:SetPoint("TOP", UIParent, "BOTTOMLEFT", x, y) end; C_Timer.After(0.1, function() self.moved = nil end) end)
     f:SetScript("OnMouseUp", function(self) if self.moved then return end; self:Hide(); if self.click then self.click() end end)
+  end
+  if not f.x then      -- a small x on every pop-up, and Escape closes it too. Neither opens anything
+    local b = CreateFrame("Button", nil, f); f.x = b; b:SetSize(24, 24); b:SetPoint("TOPRIGHT", -4, -4); b:SetFrameLevel(f:GetFrameLevel() + 6); b.t = T.look.text(b, "SemiBold", 14); b.t:SetPoint("CENTER"); b.t:SetText(GRAY .. "×|r")
+    b:SetScript("OnEnter", function(self) self.t:SetText(WARN .. "×|r") end); b:SetScript("OnLeave", function(self) self.t:SetText(GRAY .. "×|r") end); b:SetScript("OnClick", function() f:Hide() end); if UISpecialFrames then table.insert(UISpecialFrames, "UncappedAddonPop") end
   end
   if not f.m1 then f.m1, f.m2 = T.look.button(f, 11), T.look.button(f, 11); f.m1:SetScript("OnClick", function() T.killMute(6) end); f.m2:SetScript("OnClick", function() T.killMute() end); f.m1:ClearAllPoints(); f.m1:SetPoint("BOTTOMLEFT", 62, 10); f.m2:ClearAllPoints(); f.m2:SetPoint("BOTTOMLEFT", 192, 10) end
   f.m1:SetShown(x.mute and true or false); f.m2:SetShown(x.mute and true or false); if x.mute then local dark, light = {0.2, 0.18, 0.28}, {0.78, 0.74, 0.88}; f.m1.label("Mute for 6 hours", 122, dark, light); f.m2.label("Mute for good", 122, dark, light) end

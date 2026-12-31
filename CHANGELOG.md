@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.74.1 (test version), Dec 31, 2026
+- A new version only gets one line in your chat now, once a day. No pop-up any more
+- Every pop-up has a small x, and Escape closes it. Neither opens anything
+
 ## 0.74.0 (test version), Dec 31, 2026
 - Points for soft reserves, open for everybody: +20 for every time your reserved item went to somebody else. See who has how much on the item page, when you point at the item, and as a list on the Soft reserves page (or type "points"). The website counts them, they start with the raid week of January 5
 
