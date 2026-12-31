@@ -1018,6 +1018,7 @@ s("Big window", "Shows more at once. Drag the corner at the bottom right to zoom
   s("Boss kills", "One chat line when another guild raid kills a boss", db.nokills and "off" or "on", function() db.nokills = not db.nokills or nil end)
   s("What they dropped", "Adds the drops to that line, and the pop-up", (db.nokills or db.nonews) and "off" or "on", function() if db.nokills or db.nonews then db.nokills, db.nonews = nil, nil else db.nonews = true end end)
   s("Kill pop-up", "When another guild raid kills a boss. Never while you're in a raid or dungeon", T.killMuted() or "on", T.killSwitch)
+  s("Menu sounds", "A quiet click when you open the window or switch pages", db.map.nosnd and "off" or "on", function() db.map.nosnd = not db.map.nosnd or nil end)
   s("Weekly quest", "A reminder when you don't have it, and who in your group is missing it", db.noweek and "off" or "on", function() db.noweek = not db.noweek or nil end)
   s("Share my auction prices", db.noah and "Off: you only see your own scans" or "You share your scans, the guild shares theirs. Off = only your own", db.noah and "off" or "on", T.ahShare)
   s("Map icon", "The round button at the minimap", db.map.off and "off" or "on", function() db.map.off = not db.map.off or nil; T.mini() end)
@@ -1549,7 +1550,7 @@ local function build()
   win.drop = CreateFrame("Frame", nil, win); win.drop:SetFrameLevel(win:GetFrameLevel() + 30); win.drop:EnableMouse(true); win.drop:SetPoint("TOPRIGHT", win, "TOPRIGHT", -20, -(TOP + 52)); win.drop.edge, win.drop.bg, win.drop.rows = rounded(win.drop, "BACKGROUND"), rounded(win.drop, "BORDER"), {}; win.drop:Hide()
   -- the menu
   win.heads = {}; for i = 1, 4 do win.heads[i] = text(s, "SemiBold", 10.5) end; win.menu = {}
-  for i = 1, #MENUS + #LOW do local b = CreateFrame("Button", nil, win); b:SetFrameLevel(win:GetFrameLevel() + 9); b.bg = rounded(b); b.mark = fill(b, {0.706, 0.361, 1}, "ARTWORK"); put(b.mark, b, 0, 7, 3, 16); b.t, b.r = text(b, "Regular", 12.5), text(b, "Regular", 11, "RIGHT"); put(b.t, b, 12, 7, MENU - 68, 16); put(b.r, b, MENU - 72, 8, 46, 14); b:SetScript("OnClick", function(self) U.go(self.key) end); win.menu[i] = b
+  for i = 1, #MENUS + #LOW do local b = CreateFrame("Button", nil, win); b:SetFrameLevel(win:GetFrameLevel() + 9); b.bg = rounded(b); b.mark = fill(b, {0.706, 0.361, 1}, "ARTWORK"); put(b.mark, b, 0, 7, 3, 16); b.t, b.r = text(b, "Regular", 12.5), text(b, "Regular", 11, "RIGHT"); put(b.t, b, 12, 7, MENU - 68, 16); put(b.r, b, MENU - 72, 8, 46, 14); b:SetScript("OnClick", function(self) if self.key ~= tab or #stack > 0 or q or pvp then T.click(856) end; U.go(self.key) end); win.menu[i] = b
     b:SetScript("OnEnter", function(self) self.hot = true; if not self.on then self.bg.show(true); self.bg.set(0, 0, MENU - 16, 30, 8); self.bg.color(FIELD) end end); b:SetScript("OnLeave", function(self) self.hot = nil; if not self.on then self.bg.show(false) end end) end
   -- the bar on top: logo, Back, where you are, search. It never scrolls away
   local bk = CreateFrame("Button", nil, win); win.backb = bk; bk:SetFrameLevel(win:GetFrameLevel() + 9); put(bk, win, 50, 11, 74, 28); bk.bg = rounded(bk); bk.bg.set(0, 0, 74, 28, 8); bk.bg.color({0.184, 0.137, 0.314}); bk.t = text(bk, "SemiBold", 12.5, "CENTER"); bk.t:SetPoint("CENTER"); bk.t:SetText("‹  Back"); bk:SetScript("OnClick", function() if #hist > 0 then U.back() end end)
@@ -1582,8 +1583,10 @@ local function build()
   local f, n, from, soon = CreateFrame("Frame"), 0, 0, false; pcall(f.RegisterEvent, f, "ITEM_DATA_LOAD_RESULT"); f:SetScript("OnEvent", function() if soon or not T.missing or not win:IsShown() then return end; if GetTime() - from > 60 then from, n = GetTime(), 0 end; if n >= 15 then return end; n = n + 1; soon = true; C_Timer.After(0.4, function() soon = false; T.missing = nil; if win:IsShown() then U.draw() end end) end)
   local late = 0; C_Timer.NewTicker(2, function() if not win:IsShown() then late = 0 elseif T.missing and late < 5 then late, T.missing = late + 1, nil; U.draw() elseif not T.missing then late = 0 end end)      -- and if the game never tells
 end
+-- two quiet sounds of the game itself: 841 = the window opens, 856 = another page in the left menu. Nothing else clicks
+function T.click(id) if not C.db().map.nosnd then pcall(PlaySound, id) end end
 function U.toggle()
   if not win then build() elseif win:IsShown() then win:Hide(); return end
   local run, dungeon = C.rec(); local l = T.current(); stack, q, off, hist, mid.off, mid.sel = {}, nil, 0, {}, 0, nil; fwd = {}; tab = "runs"; mid.quiet, mid.pick = nil, nil
-  win:Show(); box:SetText(""); U.draw()
+  win:Show(); T.click(841); box:SetText(""); U.draw()
 end

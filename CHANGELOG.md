@@ -1,7 +1,8 @@
 # Changelog
 
-## 0.69.1 (test version), Dec 31, 2026
+## 0.69.2 (test version), Dec 31, 2026
 - Recipe page: click the item's name or the "Finished" price for its auction house page, with the price chart and everybody's prices
+- A quiet click when you open the window or switch pages in the left menu, the game's own sounds. Settings, Menu sounds turns it off
 
 ## 0.68.0 (test version), Dec 31, 2026
 - PvP, first try (Members, PvP, or type "pvp"): your rank, how many points you can still get this week, the highest ranks in the guild, and who is up for battlegrounds right now. Press the button to be on that list, it turns itself off after two hours
