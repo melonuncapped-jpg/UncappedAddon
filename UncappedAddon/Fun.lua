@@ -141,14 +141,23 @@ end
 -- "I'm up for battlegrounds": pressed by hand, two hours at most, gone when you log out. Nothing of it is saved
 local BGTIME, up, bgAsked, bgGave = 7200, {}, -999, -999
 local function bgTell() local x = up[C.me()]; C.send("GUILD", "O;=FB;" .. (x and math.max(0, math.floor((x - GetTime()) / 60)) or 0)) end
-function T.bgUp(on) up[C.me()] = on and GetTime() + BGTIME or nil; bgTell(); C.refresh() end
+function T.bgUp(on) up[C.me()] = on and GetTime() + BGTIME or nil; T.sound("pop"); bgTell(); C.refresh() end
 function T.bgMe() local x = up[C.me()]; return x ~= nil and x > GetTime() end
 function T.bgAsk() if GetTime() - bgAsked < 60 then return end; bgAsked = GetTime(); C.send("GUILD", "O;=FB?") end
 function T.bgHeard(who, rest)
   if rest == "=FB?" then if T.bgMe() and GetTime() - bgGave > 20 then bgGave = GetTime(); C_Timer.After(math.random() * 4, bgTell) end; return end
-  local m = tonumber(rest:match("^=FB;(%d+)$")); if not m or who == C.me() then return end; up[who] = m > 0 and GetTime() + math.min(m * 60, BGTIME) or nil; C.refresh()
+  local m = tonumber(rest:match("^=FB;(%d+)$")); if not m or who == C.me() then return end; if m > 0 and T.bgMe() and not (up[who] and up[who] > GetTime()) then T.sound("join") end; up[who] = m > 0 and GetTime() + math.min(m * 60, BGTIME) or nil; C.refresh()
 end
 function T.bgList()                          -- {name, minutes left}
   local o, g, me = {}, T.roster(), C.me(); for n, t in pairs(up) do if t > GetTime() and (n == me or g[n] and g[n].on) then o[#o + 1] = {n, math.ceil((t - GetTime()) / 60)} end end
   table.sort(o, function(a, b) return a[1] < b[1] end); return o
 end
+
+---------------------------------------------------------------- sounds: our own small files (make_sounds.py), only for things worth it. db.snd = {off, nopop, turn = 2, ...}
+T.SOUNDS = {{"turn", "Your turn to roll", "Two notes", "Knock knock", "Little horn"}, {"win", "Raid completed", "Fanfare", "Sparkle", "Old arcade"}, {"join", "Somebody joins you for battlegrounds", "Ding", "Tock tock", "Two bells"}, {"pop", "The pop when you press Roll, Pass or Up for battlegrounds", "Bubble", "Drop", "Double"}}
+local playedAt = {}
+function T.sound(kind, which)                -- which = just listening
+  local s = C.db() and C.db().snd or {}; if not which and (s.off or s[kind] == 0) then return end; if not which and kind ~= "pop" then if GetTime() - (playedAt[kind] or -99) < 3 then return end; playedAt[kind] = GetTime() end
+  pcall(PlaySoundFile, "Interface\\AddOns\\" .. (C.ADDON or "UncappedAddon") .. "\\snd_" .. kind .. (which or s[kind] or 1) .. ".ogg", "SFX"); if kind == "turn" and not which and FlashClientIcon then pcall(FlashClientIcon) end
+end
+function T.pickSound(kind, i) local db = C.db(); db.snd = db.snd or {}; db.snd[kind] = i; if i > 0 then T.sound(kind, i) end end

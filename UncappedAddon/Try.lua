@@ -25,8 +25,8 @@ function T.tryNow() return cur end
 local paint
 local function close() if f then f:Hide() end end
 local function mine(v) return v.may and v.may[C.me()] end
-local function pass() local v = cur; if not v or v.done or not mine(v) or v.press then return close() end; v.press = "pass"; v.pass[C.me()] = true; tell("O;=S;p;" .. v.key .. ";" .. v.turn); paint(); T.tryCheck() end
-local function roll() local v = cur; if not v or v.done or not mine(v) or v.press then return end; v.press = "roll"; RandomRoll(1, 100); paint() end
+local function pass() local v = cur; if not v or v.done or not mine(v) or v.press then return close() end; T.sound("pop"); v.press = "pass"; v.pass[C.me()] = true; tell("O;=S;p;" .. v.key .. ";" .. v.turn); paint(); T.tryCheck() end
+local function roll() local v = cur; if not v or v.done or not mine(v) or v.press then return end; T.sound("pop"); v.press = "roll"; RandomRoll(1, 100); paint() end
 local function build()
   local K = T.look; f = CreateFrame("Frame", "UncappedAddonRoll", UIParent); f:SetSize(360, 176); f:SetPoint("CENTER", 0, 190); f:SetFrameStrata("HIGH"); f:SetMovable(true); f:SetClampedToScreen(true); f:EnableMouse(true); f:RegisterForDrag("LeftButton"); f:SetScript("OnDragStart", f.StartMoving); f:SetScript("OnDragStop", f.StopMovingOrSizing)
   f.card = K.card(f); f.title, f.time = K.text(f, "Bold", 15), K.text(f, "Regular", 12, "RIGHT"); K.put(f.title, f, 16, 12, 230, 19); K.put(f.time, f, 200, 15, 116, 15)
@@ -44,7 +44,7 @@ function paint()
   local names = {}; for i, n in ipairs(v.names or {}) do names[i] = C.classed(n:match("^%S+"), C.classOf(n)) .. (v.got[n] and WHITE .. " " .. v.got[n] .. "|r" or v.pass[n] and GRAY .. " passed|r" or "") end
   if v.done then f.ask:SetText(v.end1 or ""); f.sub:SetText(v.end2 or "") else f.ask:SetText(v.place and GRAY .. "Asked now: |r" .. GOLD .. v.place .. "|r" or GRAY .. "Wait a second|r"); f.sub:SetText(table.concat(names, GRAY .. ", |r")) end
   local show = my and not v.done; f.roll:SetShown(show and true or false); f.pass:SetShown(show and true or false); if show then f.roll.label(v.got[me] and "You rolled " .. v.got[me] or v.press == "roll" and "Rolling" or "Roll", 160, v.press and DARK or PURPLE, v.press and LIGHT or WHITE3); f.pass.label(v.press == "pass" and "You passed" or "Pass", 160, DARK, LIGHT) end
-  local h = show and 172 or 134; f:SetHeight(h); f.card(360, h); f:Show()
+  if show and v.sung ~= (v.turn or 0) and not v.press and not v.got[me] then v.sung = v.turn or 0; T.sound("turn") end; local h = show and 172 or 134; f:SetHeight(h); f.card(360, h); f:Show()
 end
 local function beat()                        -- once a second while an item is up
   local v = cur; if not v or v.done then return end; if GetTime() - v.at > 420 then v.done = true; close(); return end
