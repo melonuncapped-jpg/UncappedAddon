@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.67.0 (test version), Dec 31, 2026
+- Officers: "Addon to website" also copies the raiders: class, rank, addon version, spec, item level and professions of guild members at level 60. The website shows officers when somebody plays another spec than the roster says. It never changes a spec by itself
+- Never in that copy: who is online or when they were, alts, bags, notes
+
 ## 0.66.0 (test version), Dec 31, 2026
 - Who was there: the score card and running raids show everybody as tank, healer, melee or ranged, with the number of items they have. Point at a name for the spec and the loot, click it for the profile
 - Another guild raid that is running has as much detail as our own now: who has each item, wipes, time, top damage and healing, every pull. It fills in as soon as somebody in that raid shared it

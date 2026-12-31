@@ -351,3 +351,17 @@ local function raidEnd()
   T.addToast({key = "card", title = C.GOOD .. "Raid completed!|r", text = C.WHITE .. run.raid .. ", " .. all .. " of " .. all .. "|r\n" .. C.GRAY .. "Click for the score card.|r", lines = 2, time = 20, click = function() T.openScore(run) end})
 end
 local function endLoop() pcall(raidEnd); C_Timer.After(20, endLoop) end; C_Timer.After(30, endLoop)
+
+---------------------------------------------------------------- the raiders for the website, inside the officers' copy
+-- UNV1~by~time~name^class^level^rank^version^spec^points^how^item level^profession:level,...;...~checksum   level 60 guild members only
+-- never in it: who is online or when they were, alts, gear, bags, notes. The website shows officers a spec that doesn't match, it never changes one by itself
+function T.crewText()
+  local g, L, names, key = T.roster(), {}, {}, {}; local function clean(t) return (tostring(t or ""):gsub("[~;%^|@,:=\n\r]", " ")) end; for n, x in pairs(g) do if (x.level or 0) >= 60 and C.unpackCard and T.CLS[x.c or ""] then names[#names + 1] = n end end; table.sort(names)
+  for _, n in ipairs(names) do local x = g[n]; local c = n == C.me() and C.unpackCard(C.myCard()) or C.db().mates[n] or {}; if c.at and C.now() - c.at > 14 * 86400 then c = {} end; local s, p, how = T.plays(n); local jobs = {}
+    for _, j in ipairs(T.jobsOf(n)) do if j[1] and j[2] then jobs[#jobs + 1] = clean(j[1]) .. ":" .. j[2] end end
+    L[#L + 1] = table.concat({clean(n), T.CLS[x.c], x.level, x.rank or 9, c.v and clean(c.tv or c.v) or "", s and clean(s) or "", s and clean(p) or "", s and (how == "inspect" and "i" or "t") or "", c.il and clean(c.il) or "", table.concat(jobs, ",")}, "^"); key[#key + 1] = table.concat({n, x.rank or 9, c.v and (c.tv or c.v) or "", s or ""}, "^") end      -- a new item level alone is no reason to copy again
+  if #L == 0 then return nil end; local all = table.concat(L, ";"); local body = table.concat({"UNV1", clean(C.me()), C.now(), all}, "~"); return body .. "~" .. C.checksum(body), C.checksum(table.concat(key, ";")), #L
+end
+-- something about the raiders changed since my last copy
+function T.crewNew() if not C.isOfficer(C.me()) then return false end; local ok, _, sum = pcall(T.crewText); return ok and sum ~= nil and sum ~= C.db().crewUp end
+function T.crewCopied() C.db().crewUp = select(2, T.crewText()) end
