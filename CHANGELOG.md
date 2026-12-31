@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.71.0 (test version), Dec 31, 2026
+- The Overview is cleaned up: "Needs you" shows only what is open, everything else is one line, a click opens it
+- Today in Uncapped, on the Overview: raids that run or finished, new PvP ranks, new level 60s, who wants company. Three lines at most, gone after a day
+- PvP has its own side now, with its own menu (Members, PvP, or type "pvp"): Battle room, Want company?, Ranks, Champions, My war record
+- Want company?: pick Warsong Gulch, Arathi Basin, Darkspear Islands, Alterac Valley, any battleground, world PvP or duels. Somebody picks the same? You both get a small pop-up, and there is an Invite button
+- Who is raking it up today and where, who can't stop queueing, and who is in a battleground right now
+- The weekly PvP quest, Field of Honor: which one you're on, and who needs the same
+
 ## 0.70.0 (test version), Dec 31, 2026
 - Guild bank: every line says if it was put in (green, +) or taken out (red, -)
 - Recipe page: click the item's name or the "Finished" price for its auction house page, with the price chart and everybody's prices
