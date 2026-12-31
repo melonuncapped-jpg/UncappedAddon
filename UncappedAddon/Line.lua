@@ -78,14 +78,14 @@ end
 -- You pick on uncapped.win, never here. "Copy my picks" there gives a receipt for your own addon: UNS1~week~raid~lock~copied~who~item.item~checksum
 -- It stays on this PC, is never sent and never decides loot. After the lock it gets compared with the list the loot master loaded
 local RAIDS = {"Hyjal Summit", "Barrow Deeps", "Onyxia's Lair"}
-local TEST = {raid = "Hyjal Summit", week = "2026-12-29", lock = 1798682100}      -- one test night, Dec 30, 8:55 PM Eastern
+local TEST = {raid = "Barrow Deeps", week = "2026-12-29", lock = 1798935900, over = 1799125140}      -- the test: all Barrow raids of Jan 2 and 3 lock on Saturday, 7:25 PM Eastern. Over on Monday night
 local function eastern(t)                    -- how far Eastern time is behind, summer time included
   local d = date("!*t", t - 5 * 3600); local sun = d.day - (d.wday - 1); local summer = d.month > 3 and d.month < 11 or d.month == 3 and sun >= 8 or d.month == 11 and sun <= 0; return (summer and -4 or -5) * 3600
 end
 function T.nextLock(t)                       -- Monday, 11:59 PM Eastern, and the Tuesday that raid week starts with
   t = t or C.now(); local e = t + eastern(t); local days = math.floor(e / 86400); local l = (days + (1 - (days + 4) % 7) % 7) * 86400 + 86340; if l <= e then l = l + 7 * 86400 end; return l - eastern(l + 5 * 3600), date("!%Y-%m-%d", l + 3600)
 end
-function T.lockTime(pull) if math.abs(pull - TEST.lock) < 3 * 3600 then return TEST.lock end; return (T.nextLock(pull - 7 * 86400)) end      -- when the soft reserves of a raid locked
+function T.lockTime(pull) if pull >= TEST.lock and pull < TEST.over then return TEST.lock end; return (T.nextLock(pull - 7 * 86400)) end      -- when the soft reserves of a raid locked
 function T.pasteMine(text)
   local body, sum = text:gsub("[\r\n`]", ""):match("(UNS1~.*)~(%d+)%s*$"); if not body or C.checksum(body) ~= tonumber(sum) then return "Part of your picks is missing. Copy them again on uncapped.win." end
   local week, raid, lock, made, who, ids = body:match("^UNS1~([%d%-]+)~([^~]*)~(%d+)~(%d+)~([^~]*)~([%d%.]*)$"); if not week then return "This is from another version." end
@@ -107,7 +107,7 @@ function T.srLockOf(raid, week, lock)
   return x
 end
 function T.lockRows()
-  local o, t = {}, C.now(); if t < TEST.lock + 6 * 3600 then local x = T.srLockOf(TEST.raid, TEST.week, TEST.lock); x.tonight = true; o[1] = x end
+  local o, t = {}, C.now(); if t < TEST.over then local x = T.srLockOf(TEST.raid, TEST.week, TEST.lock); x.tonight = true; o[1] = x end
   local lock, week = T.nextLock(t); for _, raid in ipairs(RAIDS) do o[#o + 1] = T.srLockOf(raid, week, lock) end
   local now2 = date("!%Y-%m-%d", lock + eastern(lock) + 3600 - 7 * 86400); if now2 > TEST.week then for i, raid in ipairs(RAIDS) do local x = T.srLockOf(raid, now2, lock - 7 * 86400); if x.r or x.l then x.running = true; table.insert(o, 1, x) end end end      -- the raid week that runs right now
   return o
@@ -123,7 +123,7 @@ function T.lockText(x)
   return "Your picks: " .. p .. GRAY .. ", " .. (x.st == "in" and "copied " or "on the list from ") .. clock(x.at) .. "|r", left
 end
 function T.lockPart(page)
-  local rows, go = {}, function() T.ui.open(T.lockPage) end; for _, x in ipairs(T.lockRows()) do if page or #rows < 3 then local a, b = T.lockText(x); local n = x.raid .. (x.tonight and ", tonight" or x.running and ", this week" or ", next week")
+  local rows, go = {}, function() T.ui.open(T.lockPage) end; for _, x in ipairs(T.lockRows()) do if page or #rows < 3 then local a, b = T.lockText(x); local n = x.raid .. (x.tonight and ", this weekend" or x.running and ", this week" or ", next week")
     rows[#rows + 1] = {name = n, sub = a, r = b, wide = 110, plain = page, click = not page and go or nil, cells = {WHITE .. n .. "|r", a, b}} end end
   if not page then rows[#rows + 1] = {name = ACCENT .. "How it works|r", sub = "so you don't find out on raid night", click = go, cells = {ACCENT .. "how it works|r", GRAY .. "so you don't find out on raid night|r", ACCENT .. "read|r"}} end
   return {t = "list", title = "Soft reserves (beta test)", right = "locks in", cols = {{"Raid", w = 190}, {"Your picks", w = 468}, {"Locks in", w = 100, right = true}}, rows = rows}
