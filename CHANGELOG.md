@@ -1,6 +1,7 @@
 # Changelog
 
-## 0.69.2 (test version), Dec 31, 2026
+## 0.70.0 (test version), Dec 31, 2026
+- Guild bank: every line says if it was put in (green, +) or taken out (red, -)
 - Recipe page: click the item's name or the "Finished" price for its auction house page, with the price chart and everybody's prices
 - A quiet click when you open the window or switch pages in the left menu, the game's own sounds. Settings, Menu sounds turns it off
 
