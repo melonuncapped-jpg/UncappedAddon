@@ -1,8 +1,7 @@
 # Changelog
 
-## 0.69.0 (test version), Dec 31, 2026
+## 0.69.1 (test version), Dec 31, 2026
 - Recipe page: click the item's name or the "Finished" price for its auction house page, with the price chart and everybody's prices
-- Sounds, a try: when it is your turn to roll (the game's icon flashes too when you're tabbed out), when a raid is completed, when somebody joins you for battlegrounds, and a small pop on Roll and Pass. Settings, Sounds: listen, pick, or turn them off
 
 ## 0.68.0 (test version), Dec 31, 2026
 - PvP, first try (Members, PvP, or type "pvp"): your rank, how many points you can still get this week, the highest ranks in the guild, and who is up for battlegrounds right now. Press the button to be on that list, it turns itself off after two hours

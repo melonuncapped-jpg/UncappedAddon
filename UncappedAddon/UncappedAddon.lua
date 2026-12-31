@@ -1,4 +1,4 @@
--- Uncapped Addon 0.69.0 (test version)
+-- Uncapped Addon 0.69.1 (test version)
 -- The guild addon of <Uncapped>. Works by itself, there is nothing to press.
 -- * In a raid it writes down bosses, pulls, who was there, drops, and who the loot was handed to. Dungeons are saved the same way, but only on this PC: they are never shared or sent.
 -- * Damage, healing and deaths per boss come from the game's own meter. Guild raids are shared with the guild (Nums.lua), dungeons stay on this PC.
@@ -11,7 +11,7 @@
 -- Always on for every character in <Uncapped>, unless it is turned off in the Me tab. Outside <Uncapped> the addon is closed.
 -- /uncapped = open the window. The new window is in Window.lua, recipes and the BiS list are in Book.lua. /uncapped old = the window from 0.15
 
-local ADDON, VERSION, PREFIX, GUILD = "UncappedAddon", "0.69.0", "UNCAPPED3", "Uncapped"
+local ADDON, VERSION, PREFIX, GUILD = "UncappedAddon", "0.69.1", "UNCAPPED3", "Uncapped"
 local db, whoami
 local _, T = ...; T = T or {}   -- shared with Book.lua and Window.lua: practice runs, rolls, kill counters, weekly quest. T.on() = we are in a practice run right now
 local say = function(t) t = "|cffd7b8ff[Uncapped Addon]|r " .. t; local ok, f = pcall(function() return T.chatTab and T.chatTab() end); if ok and f then f:AddMessage(t) else print(t) end end
@@ -1126,8 +1126,8 @@ function T.batchHeard(who, rest)
   T.addRoll(rid, k, total, secs, all == "a", tonumber(id), name, who)
 end
 function T.passHeard(who, rest) local rid, k = rest:match("^(%d+);(%d+)$"); if not T.member(who) then return end; for _, v in ipairs(T.live) do if v.rid == rid and v.k == tonumber(k) then v.passes[who] = true; T.paint(); T.early(v); return end end end
-function T.passOn(v) if not v or v.done or v.got[whoami] then return end; T.sound("pop"); T.pass = v; v.passed = true; if v.k then v.passes[whoami] = true; send(T.runChannel() or "PARTY", "F;" .. v.rid .. ";" .. v.k); T.paint(); T.early(v) end end
-function T.press(v) if v and not v.done and not v.got[whoami] and not v.pressed and T.may(v, whoami) then T.sound("pop"); v.pressed = true; T.pressed = v; T.paint(); RandomRoll((v.lo or 0) + 1, (v.lo or 0) + 100) end end
+function T.passOn(v) if not v or v.done or v.got[whoami] then return end; T.pass = v; v.passed = true; if v.k then v.passes[whoami] = true; send(T.runChannel() or "PARTY", "F;" .. v.rid .. ";" .. v.k); T.paint(); T.early(v) end end
+function T.press(v) if v and not v.done and not v.got[whoami] and not v.pressed and T.may(v, whoami) then v.pressed = true; T.pressed = v; T.paint(); RandomRoll((v.lo or 0) + 1, (v.lo or 0) + 100) end end
 ---------------------------------------------------------------- the winner gets the item
 -- Practice runs, only in the copy of the loot master (an officer), only items that were rolled for and only to the winner of that roll.
 T.owed = {}
@@ -1641,7 +1641,7 @@ function T.paint()
   p.line:SetText(T.open and v.only and not v.got[whoami] and (v.only[whoami] and GOOD .. "Tie! Roll again.|r" or GRAY .. "Tie, they roll again.|r") or T.open and (v.got[whoami] and GOLD .. "You rolled " .. T.rollText({r = v.got[whoami], p = mine and not v.all and T.points(v.id, whoami) or 0}) .. "|r" .. GRAY .. ".  Best: " .. o[1].n .. " " .. T.rollText(o[1]) .. "|r" or mine and not v.all and GOOD .. "You reserved this." .. (T.points(v.id, whoami) > 0 and " +" .. T.points(v.id, whoami) .. " on your roll." or "") .. "|r" or #sr > 0 and (v.all and GRAY .. "Open for everybody now.|r" or GRAY .. "Reserved by " .. names .. ". Only they can roll.|r") or GRAY .. "Nobody reserved this. Everybody can roll.|r") or T.note or ""); p.more:SetText(not T.open and T.mine or "")
   local can = T.open ~= nil and not v.got[whoami] and T.pressed ~= v and T.may(v, whoami); p.roll:SetShown(can); p.no:SetShown(can); local on = T.open ~= nil; p.left:SetShown(on); p.track.show(on); p.bar.show(on)
   if on then p.track.set(16, 78, 328, 4, 2); p.bar.set(16, 78, math.max(4, 328 * math.max(0, v.ends - GetTime()) / v.secs), 4, 2); p.left:SetText(GRAY .. math.ceil(math.max(0, v.ends - GetTime() - 0.05)) .. " s|r") end
-  if can and T.pass ~= v and v.sung ~= (v.only or v) then v.sung = v.only or v; T.sound("turn") end; local h = can and 144 or on and 98 or 82; p:SetHeight(h); p.card(360, h)
+  local h = can and 144 or on and 98 or 82; p:SetHeight(h); p.card(360, h)
   if T.pass ~= v or not T.open then p:Show() end
 end
 -- several drops at once: one line per drop, yours on top
@@ -1667,7 +1667,7 @@ function T.paintAll()
     if v then
       local ok, icon = pcall(function() return C_Item.GetItemIconByID(v.id) end); w.icon:SetTexture(ok and icon or 134400); w.name:SetText(K.item(v.id, v.name))
       local o, sr, first, mine = T.order(v), T.reserved(v.id), {}, false; for j, n in ipairs(sr) do mine = mine or n == whoami; if j <= 3 then first[j] = n:match("^%S+") end end; local names = table.concat(first, ", ") .. (#sr > 3 and " +" .. #sr - 3 or ""); local pts = mine and T.points(v.id, whoami) or 0
-      local btn = not v.done and v.can and not v.got[whoami] and not v.pressed and not v.passed; if btn and T.sung ~= b then T.sung = b; T.sound("turn") end; w.roll:SetShown(btn); w.no:SetShown(btn); w.res:SetShown(not btn); K.put(w.name, w, 51, 9, btn and 205 or 235, 16); K.put(w.sub, w, 51, 27, btn and 205 or 235, 14); K.put(w.res, w, 290, 16, 92, 18)
+      local btn = not v.done and v.can and not v.got[whoami] and not v.pressed and not v.passed; w.roll:SetShown(btn); w.no:SetShown(btn); w.res:SetShown(not btn); K.put(w.name, w, 51, 9, btn and 205 or 235, 16); K.put(w.sub, w, 51, 27, btn and 205 or 235, 14); K.put(w.res, w, 290, 16, 92, 18)
       w.res:SetText(v.done and (v.won == whoami and GOOD .. "You won|r" or v.won and WHITE .. v.won:match("^%S+") .. "|r" or v.tied and WARN .. "Tie|r" or GRAY .. "nobody|r") or v.got[whoami] and GOLD .. T.rollText({r = v.got[whoami]}) .. "|r" or v.passed and GRAY .. "passed|r" or "")
       w.sub:SetText(v.done and (v.won and GRAY .. "with " .. T.rollText(o[1]) .. "|r" .. (v.mine and v.won ~= whoami and "  " .. GOLD .. "+" .. T.after(rec, v.id, whoami, T.list()) .. " for you next run|r" or "") or v.tied and GRAY .. "They roll again.|r" or GRAY .. (not v.all and #sr > 0 and "The loot master decides." or "Nobody rolled.") .. "|r")
         or v.got[whoami] and GRAY .. "Best: " .. o[1].n .. " " .. T.rollText(o[1]) .. "|r" or v.only and (v.can and GOOD .. "Tie! Roll again.|r" or GRAY .. "Tie, they roll again.|r") or not v.can and GRAY .. "Reserved by " .. names .. "|r" or mine and not v.all and GOOD .. "You reserved this" .. (pts > 0 and ", +" .. pts or "") .. "|r" or GRAY .. (v.all and #sr > 0 and "Open for everybody now" or "Nobody reserved this") .. "|r")

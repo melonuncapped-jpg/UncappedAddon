@@ -1003,12 +1003,6 @@ function P.testing()
   parts[#parts + 1] = {t = "list", title = "More", rows = {{name = "Rolls start by themselves", sub = "When you are the loot master and open the loot", r = ACCENT .. (db.map.noauto and "off" or "on") .. "|r", plain = true, click = function() db.map.noauto = not db.map.noauto or nil; U.draw() end, cells = {WHITE .. "Rolls start by themselves|r", GRAY .. "when you are the loot master and open the loot|r", ACCENT .. (db.map.noauto and "off" or "on") .. "|r"}}, {name = "Items go to the winner", sub = "You are the loot master and the loot is open", r = ACCENT .. (db.map.nogive and "by hand" or "by itself") .. "|r", plain = true, click = function() db.map.nogive = not db.map.nogive or nil; U.draw() end, cells = {WHITE .. "Items go to the winner|r", GRAY .. "you are the loot master and the loot is open|r", ACCENT .. (db.map.nogive and "by hand" or "by itself") .. "|r"}}, {name = "Technical test page", sub = "What the game lets the addon read", click = function() win:Hide(); T.oldTest() end, cells = {WHITE .. "Technical test page|r", GRAY .. "what the game lets the addon read|r", ACCENT .. "open|r"}}, {name = "Old window", sub = "The one from 0.15", click = function() win:Hide(); T.oldWindow() end, cells = {WHITE .. "Old window|r", GRAY .. "the one from 0.15|r", ACCENT .. "open|r"}}}}
   return parts
 end
-function P.sounds()
-  local db = C.db(); local s = db.snd or {}; local parts = {{t = "hero", title = "Sounds", sub = "Click one to hear it. That one is yours from then on. In testing, tell Melon which ones you like", btn = {s.off and "Turn on" or "Turn all off", function() db.snd = db.snd or {}; db.snd.off = not db.snd.off or nil; U.draw() end, 112}}}
-  for _, x in ipairs(T.SOUNDS) do local rows, now = {}, s[x[1]] or 1; for i = 1, 4 do local k = i % 4; local mine = now == k; local r = mine and GOOD .. "yours|r" or ACCENT .. (k == 0 and "pick" or "listen") .. "|r"; local n = k == 0 and "None" or x[k + 2]; rows[i] = {name = n, r = r, click = function() T.pickSound(x[1], k); U.draw() end, cells = {(mine and WHITE or GRAY) .. n .. "|r", r}} end
-    parts[#parts + 1] = {t = "list", title = x[2], cols = {{"", w = 600}, {"", w = 158, right = true}}, rows = rows} end
-  parts[#parts + 1] = {t = "note", h = 44, note = "They follow the sound effects volume of the game. Hear nothing? Restart the game once, new sound files only load then."}; return parts
-end
 local function settings()
   local db, me = C.db(), C.me(); local rows = {}
   local function s(name, sub, value, fn) rows[#rows + 1] = {name = name, sub = sub, r = ACCENT .. value .. "|r", click = function() fn(); U.draw() end, plain = true, cells = {WHITE .. name .. "|r", GRAY .. sub .. "|r", ACCENT .. value .. "|r"}} end
@@ -1024,7 +1018,6 @@ s("Big window", "Shows more at once. Drag the corner at the bottom right to zoom
   s("Boss kills", "One chat line when another guild raid kills a boss", db.nokills and "off" or "on", function() db.nokills = not db.nokills or nil end)
   s("What they dropped", "Adds the drops to that line, and the pop-up", (db.nokills or db.nonews) and "off" or "on", function() if db.nokills or db.nonews then db.nokills, db.nonews = nil, nil else db.nonews = true end end)
   s("Kill pop-up", "When another guild raid kills a boss. Never while you're in a raid or dungeon", T.killMuted() or "on", T.killSwitch)
-  s("Sounds", "Your turn to roll, raid completed, battlegrounds. Listen and pick", db.snd and db.snd.off and "off" or "pick", function() U.open(P.sounds) end)
   s("Weekly quest", "A reminder when you don't have it, and who in your group is missing it", db.noweek and "off" or "on", function() db.noweek = not db.noweek or nil end)
   s("Share my auction prices", db.noah and "Off: you only see your own scans" or "You share your scans, the guild shares theirs. Off = only your own", db.noah and "off" or "on", T.ahShare)
   s("Map icon", "The round button at the minimap", db.map.off and "off" or "on", function() db.map.off = not db.map.off or nil; T.mini() end)
