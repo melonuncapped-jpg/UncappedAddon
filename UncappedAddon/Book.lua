@@ -556,7 +556,7 @@ function T.runs(raids)                       -- newest first: {r = full record o
   local db, o, me = C.db(), {}, C.me()
   local function add(r) local wipes, drops = 0, T.dropsIn(r.loot); for _, b in ipairs(r.bosses) do drops = drops + T.dropsIn(b.loot); if not b.ok then wipes = wipes + 1 end end; o[#o + 1] = {r = r, raid = r.raid, start = r.start, size = r.size, down = C.downOf(r), wipes = wipes, drops = drops, deaths = r.deaths, len = #r.bosses > 0 and C.lengthOf(r) or 0, from = r.from, practice = r.practice, live = r == C.rec()} end
   if raids then for _, r in ipairs(db.raids) do local x = r.lockout and db.site[C.raidKey(r.raid) .. r.lockout]; add(r); if x then o[#o].site = C.unpackRaid(x); local w = o[#o].site; local n = #w.loot; for _, b in ipairs(w.bosses) do n = n + #b.loot end; o[#o].drops = n end end
-    for key, x in pairs(db.site) do if not C.ownRaid(key) then add(C.unpackRaid(x)) end end; for key, x in pairs(db.shared) do if not C.ownRaid(key) and not db.site[key] and not T.sameNight(x) then add(C.unpackRaid(x)) end end
+    for key, x in pairs(db.site) do if not C.ownRaid(key) then add(C.unpackRaid(x)) end end; for key, x in pairs(db.shared) do if not C.ownRaid(key) and not db.site[key] and not T.sameNight(x) then add(C.unpackRaid(x)); for _, y in ipairs(T.awayRaids()) do if T.awayRun(y) == o[#o].r then o[#o].live = true end end end end
   else for _, r in ipairs(db.dungeons) do if not r.me or r.me == me then add(r) end end end
   for _, h in ipairs(db.hist) do if (h.isRaid or false) == (raids or false) and (raids or not h.me or h.me == me) then o[#o + 1] = h end end
   table.sort(o, function(a, b) return a.start > b.start end); return o

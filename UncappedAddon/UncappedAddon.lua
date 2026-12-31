@@ -395,7 +395,7 @@ function record.ENCOUNTER_END(id, name, _, size, success)
   rec.bosses[#rec.bosses + 1] = b; T.pullEnd(b)
   local mine = T.fightNow(); mine.stop = T.newestFight(); C_Timer.After(4, function() pcall(meter, b, 0, mine) end)
   if not dungeon then local run = rec; C_Timer.After(b.ok and T.killDelay() or math.random(3, 12), function() pcall(T.tellProgress, run, b, 0) end); C_Timer.After(math.random(15, 45), function() pcall(T.askAway) end) end
-  if b.ok and not dungeon then local run = rec; C_Timer.After(math.random(35, 60), function() pcall(T.tellNews, run, b, 0) end) end
+  if b.ok and not dungeon then local run = rec; C_Timer.After(math.random(35, 60), function() pcall(T.tellNews, run, b, 0) end); C_Timer.After(120, function() if rec == run then pcall(T.offerOne, run) end end) end
   if b.ok then drops = {}; whoIsHere(b, 0); if RequestRaidInfo then C_Timer.After(3, function() pcall(RequestRaidInfo) end) end; C_Timer.After(20, function() pcall(learnLockout) end) end
 end
 function record.LOOT_HISTORY_UPDATE_DROP(boss, key)
@@ -757,21 +757,33 @@ function T.sameRaid(a, b) return raidKey(a) == raidKey(b) end
 -- A raid you were not in reaches you from someone who was, so one file on the website can hold everybody's raids. Damage and healing travel separately (Nums.lua).
 -- UNR1~raid~lockout~size~start~by~names~e^boss^killed^seconds^length^who.who;~boss^item^name^who^roll;~seconds^item^name^from^to^flags;~sr lists;~checksum
 local function plain(t) return (tostring(t or ""):gsub("[~;%^|\n]", " ")) end
+-- the lists field also carries one letter per name for the class and one for the group role (t, h, d): =c^wpd.^td.h, older versions skip it
+T.CLS = {WARRIOR = "w", PALADIN = "p", HUNTER = "h", ROGUE = "r", PRIEST = "i", SHAMAN = "s", MAGE = "m", WARLOCK = "l", DRUID = "d"}; T.CLSBACK = {}; for k, v in pairs(T.CLS) do T.CLSBACK[v] = k end
 local function packRaid(d)
-  local names, at = {}, {}; local function n(x) if not x then return "" end; if not at[x] then names[#names + 1] = plain(x):gsub(",", " "); at[x] = #names end; return at[x] end
+  local X = T; local names, at = {}, {}; local function n(x) if not x then return "" end; if not at[x] then names[#names + 1] = plain(x):gsub(",", " "); at[x] = #names end; return at[x] end
   local B, L, T, S = {}, {}, {}, {}
   local function loot(k, list) for _, l in ipairs(list) do local id, name = l.i:match("item:(%d+).-%[(.-)%]"); if id then L[#L + 1] = table.concat({k, id, plain(name), n(l.w), l.r or "", l.k == "DE" and "d" or nil}, "^") end end end
   for k, b in ipairs(d.bosses) do local here = {}; for _, p in ipairs(b.here or {}) do here[#here + 1] = n(p.n) end; B[#B + 1] = table.concat({b.e, plain(b.name), b.ok and 1 or 0, b.t - d.start, b.len, table.concat(here, ".")}, "^"); loot(k, b.loot) end
   loot(0, d.loot)
   for _, x in ipairs(d.trail or {}) do T[#T + 1] = table.concat({x.t - d.start, x.i, plain(x.n), n(x.f), n(x.w), (x.g and "g" or "") .. (x.r and "r" or "") .. (x.de and "d" or "")}, "^") end
   for _, l in ipairs(d.lists or {}) do S[#S + 1] = table.concat({l.id, l.made, l.sum, plain(l.by)}, "^") end
+  local cls, rol, any, role = {}, {}, false, {}; for _, b in ipairs(d.bosses) do for _, p in ipairs(b.here or {}) do if p.n and p.r then role[p.n] = p.r end end end
+  for x, i in pairs(at) do rol[i] = ({TANK = "t", HEALER = "h", DAMAGER = "d"})[role[x] or ""] or "."; local c = X.CLS[X.core.classOf(x, d) or ""]; cls[i] = c or "."; any = any or c ~= nil end; if any then S[#S + 1] = "=c^" .. table.concat(cls) .. "^" .. table.concat(rol) end
   local body = table.concat({"UNR1", plain(d.raid), d.lockout, d.size, d.start, plain(whoami), table.concat(names, ","), table.concat(B, ";"), table.concat(L, ";"), table.concat(T, ";"), table.concat(S, ";")}, "~")
   return body .. "~" .. checksum(body)
 end
+T.packRaid = packRaid
 local function raidSize(d) local n = #d.loot + #(d.trail or {}); for _, b in ipairs(d.bosses) do n = n + 1 + #b.loot end; return n end
 local offered, wanted, parts4, handing = {}, {}, {}, false          -- offered[key] = {biggest copy somebody announced, when}
-local function ownRaid(key) for _, d in ipairs(db.raids) do if d ~= rec and d.lockout and (d.guild or 0) >= 5 and raidKey(d.raid) .. d.lockout == key then return d, raidSize(d) end end end
+-- a running raid counts too, a minute and a half after its last boss
+function T.shareNow(d) if d ~= rec then return true end; local b = d.bosses[#d.bosses]; return b ~= nil and now() - b.t > 90 end
+local function ownRaid(key) for _, d in ipairs(db.raids) do if T.shareNow(d) and d.lockout and (d.guild or 0) >= 5 and raidKey(d.raid) .. d.lockout == key then return d, raidSize(d) end end end
 local function bestCopy(key) local d, n = ownRaid(key); local s = db.shared[key]; if d and (not s or n >= s.n) then return n, function() return packRaid(d) end, whoami end; if s then return s.n, function() return s.text end, s.from end end
+-- after every boss of a guild raid: the newest copy for everybody who isn't there. One of the raid offers it, the leader first
+function T.offerOne(d)
+  if not d.lockout or (d.guild or 0) < 5 then return end; local key = raidKey(d.raid) .. d.lockout
+  C_Timer.After(T.killDelay() * 5, function() if rec ~= d or InCombatLockdown() then return end; local n, _, from = bestCopy(key); local o = offered[key]; if n and not (o and o[1] >= n) then offered[key] = {n, GetTime()}; send("GUILD", "Y;" .. key .. ";" .. n .. ";" .. from) end end)
+end
 function offerRaids(min, max)
   if T.offerParse then T.offerParse(min, max) end
   if T.offerNums then T.offerNums(min, max + 30, helloAt > GetTime() - 1) end
@@ -790,7 +802,7 @@ function onRaid(kind, who, rest)
     local key, n = rest:match("^(%w+);(%d+);"); n = tonumber(n); if not key then return end
     local o = offered[key]; if not o or n >= o[1] then offered[key] = {n, GetTime()} end
     local mine = bestCopy(key) or 0
-    if mine < n and (wanted[key] or -999) < GetTime() - 120 then wanted[key] = GetTime(); C_Timer.After(math.random(1, 15), function() local p = parts4[key]; if (bestCopy(key) or 0) < n and not (p and GetTime() - p.at < 15) then send("GUILD", "Z;" .. key .. ";" .. n) end end)
+    if mine < n and not (rec and rec.lockout and raidKey(rec.raid) .. rec.lockout == key) and (wanted[key] or -999) < GetTime() - 120 then wanted[key] = GetTime(); C_Timer.After(math.random(1, 15), function() local p = parts4[key]; if (bestCopy(key) or 0) < n and not (p and GetTime() - p.at < 15) then send("GUILD", "Z;" .. key .. ";" .. n) end end)
     elseif mine > n then C_Timer.After(math.random(3, 30), function() local x = offered[key]; if x and x[1] < mine then offered[key] = nil; offerRaids(1, 3) end end) end
   elseif kind == "Z" then
     local key, n = rest:match("^(%w+);(%d+)"); if key and (bestCopy(key) or 0) >= tonumber(n) then C_Timer.After(math.random(1, 12), function() local p = parts4[key]; if not (p and GetTime() - p.at < 15) then handRaid(key) end end) end
@@ -1403,8 +1415,8 @@ local function clock(sec) sec = math.max(0, math.floor(sec)); local h = math.flo
 local function unpackRaid(x)                  -- a raid somebody shared, in the same shape as our own
   if seenRuns[x.text] then return seenRuns[x.text] end
   local f = {}; for v in (x.text .. "~"):gmatch("([^~]*)~") do f[#f + 1] = v end; local names = {}; for v in (f[7] or ""):gmatch("[^,]+") do names[#names + 1] = v end
-  local start = tonumber(f[5]) or x.start; local r = {raid = f[2] or x.raid, size = tonumber(f[4]), start = start, bosses = {}, loot = {}, trail = {}, from = x.from, lock = f[3]}; local nm = function(k) return names[tonumber(k) or 0] end
-  for v in (f[8] or ""):gmatch("[^;]+") do local e, name, ok, t, len, here = v:match("^([^%^]*)%^([^%^]*)%^(%d)%^(%-?%d+)%^(%d+)%^(.*)$"); if e then local b = {e = tonumber(e), name = name, ok = ok == "1", t = start + tonumber(t), len = tonumber(len), here = {}, loot = {}}; for k in here:gmatch("%d+") do b.here[#b.here + 1] = {n = nm(k)} end; r.bosses[#r.bosses + 1] = b end end
+  local start = tonumber(f[5]) or x.start; local r = {raid = f[2] or x.raid, size = tonumber(f[4]), start = start, bosses = {}, loot = {}, trail = {}, from = x.from, lock = f[3]}; local nm = function(k) return names[tonumber(k) or 0] end; local cls, rol = (f[11] or ""):match("=c%^([%a%.]+)%^?([%a%.]*)"); cls, rol = cls or "", rol or ""
+  for v in (f[8] or ""):gmatch("[^;]+") do local e, name, ok, t, len, here = v:match("^([^%^]*)%^([^%^]*)%^(%d)%^(%-?%d+)%^(%d+)%^(.*)$"); if e then local b = {e = tonumber(e), name = name, ok = ok == "1", t = start + tonumber(t), len = tonumber(len), here = {}, loot = {}}; for k in here:gmatch("%d+") do b.here[#b.here + 1] = {n = nm(k), c = T.CLSBACK[cls:sub(tonumber(k), tonumber(k))], r = ({t = "TANK", h = "HEALER", d = "DAMAGER"})[rol:sub(tonumber(k), tonumber(k))]} end; r.bosses[#r.bosses + 1] = b end end
   for v in (f[9] or ""):gmatch("[^;]+") do local k, id, name, w, roll, more = v:match("^(%d+)%^(%d+)%^([^%^]*)%^(%d*)%^(%d*)%^?(.*)$"); if k then local place = r.bosses[tonumber(k)] and r.bosses[tonumber(k)].loot or r.loot; place[#place + 1] = {i = "|cffa335ee|Hitem:" .. id .. "|h[" .. name .. "]|h|r", w = nm(w), r = tonumber(roll), gone = more == "d" or nil, sold = more:match("^s(.+)$")} end end
   for v in (f[10] or ""):gmatch("[^;]+") do local t, id, name, a, b, how = v:match("^(%-?%d+)%^(%d+)%^([^%^]*)%^(%d*)%^(%d*)%^(%a*)"); if id then r.trail[#r.trail + 1] = {t = start + tonumber(t), i = tonumber(id), n = name, f = nm(a), w = nm(b), g = how:find("g") and true, r = how:find("r") and true, de = how:find("d") and true} end end
   seenRuns[x.text] = r; return r

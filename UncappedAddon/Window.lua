@@ -895,17 +895,18 @@ function T.siteRows()
 end
 function T.siteCard() local r = T.siteRows(); return #r > 0 and {t = "list", title = "Website", right = "officers", cols = {{"Website", w = 210}, {"", w = 438}, {"", w = 110, right = true}}, rows = r} or nil end
 -- who was in a guild raid, by what they do. The spec is what they play by their talents, else the roster on uncapped.win. More healing than damage = healer
-function T.roleOf(n, c, d, h)
+function T.roleOf(n, c, d, h, r)      -- r = the role they had in the raid group
   local plays, _, full = T.plays(n), T.specOf(n); full = type(plays) == "string" and plays ~= "" and plays or full; c = c or C.classOf(n) or ""; local s = (full or ""):lower(); local role
   if s:find("protection") or s:find("feral tank") then role = "T" elseif s:find("holy") or s:find("disc") or s:find("resto") then role = "H" elseif s:find("shadow") or s:find("balance") or s:find("elemental") then role = "R" elseif s ~= "" then local k = (tostring(c) .. " " .. s):lower(); role = (k:find("mage") or k:find("warlock") or k:find("hunter")) and "R" or "M" end
   if h and d and h > d * 1.5 and role ~= "T" then role = "H" elseif role == "H" and d and h and d > h * 2 then role = nil end
+  if r == "TANK" then role = "T" elseif r == "HEALER" and not (d and h and d > h * 2) then role = "H" end
   if not role then local k = tostring(c):lower(); role = (k:find("mage") or k:find("warlock") or k:find("hunter")) and "R" or k:find("rogue") and "M" or "X" end; return role, full
 end
 function T.whoWasIn(run)
   local sum, got, by, all = {}, {}, {T = {}, H = {}, M = {}, R = {}, X = {}}, 0; local g, me = T.roster(), C.me()
   for _, b in ipairs(run.bosses) do for n, x in pairs(b.dm or {}) do local s = sum[n] or {d = 0, h = 0}; sum[n] = s; s.d, s.h = s.d + (x.d or 0), s.h + (x.h or 0) end end
   for _, y in ipairs(T.lootRows({loot = run, r = run, raid = run.raid, start = run.start})) do if y.now and not y.de and not y.fd and not y.mat then got[y.now] = got[y.now] or {}; table.insert(got[y.now], item(y.id, T.name(y.id) or y.name)) end end
-  for _, p in ipairs(C.people(run)) do local n = p.n; local c = p.c or C.classOf(n); local s = sum[n]; local role, full = T.roleOf(n, c, s and s.d, s and s.h); all = all + 1; local x = g[n]; local tip = {C.classed(n, c), {full and WHITE .. full .. "|r" or GRAY .. "spec not known|r"}}
+  for _, p in ipairs(C.people(run)) do local n = p.n; local c = p.c or C.classOf(n); local s = sum[n]; local role, full = T.roleOf(n, c, s and s.d, s and s.h, p.r); all = all + 1; local x = g[n]; local tip = {C.classed(n, c), {full and WHITE .. full .. "|r" or GRAY .. "spec not known|r"}}
     for i, l in ipairs(got[n] or {}) do if i <= 8 then tip[#tip + 1] = {l} end end; if #(got[n] or {}) > 8 then tip[#tip + 1] = {GRAY .. "and " .. #got[n] - 8 .. " more|r"} end
     table.insert(by[role], {n = n, name = C.classed(n, c) .. (got[n] and GOLD .. "  " .. #got[n] .. "|r" or ""), on = n == me or x and x.on or false, me = n == me, tip = tip, click = function() U.open(function() return P.person(n) end) end}) end
   local o = {}; for _, k in ipairs({{"T", "Tanks"}, {"H", "Healers"}, {"M", "Melee"}, {"R", "Ranged"}, {"X", "Spec not known"}}) do local l = by[k[1]]; if #l > 0 then table.sort(l, function(a, b) return a.n < b.n end); o[#o + 1] = {title = k[2] .. "  " .. #l, rows = l} end end
