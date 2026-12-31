@@ -99,7 +99,7 @@ local function tell() if C.db().nofun or not C.active() or GetTime() - told < 60
   for i, v in pairs(T.funMine()) do local e = i .. "." .. v; if #text + #e > 235 then out() end; text = text .. (text == "" and "" or ",") .. e end; out() end
 function T.funAsk() if GetTime() - asked < 600 then return end; asked = GetTime(); C.send("GUILD", "O;=F?"); tell() end
 function T.funHeard(who, rest)
-  if rest == "=F?" then C_Timer.After(math.random(1, 20), function() pcall(tell) end); return end
+  if rest:sub(1, 3) == "=FB" then return T.bgHeard(who, rest) end; if rest == "=F?" then C_Timer.After(math.random(1, 20), function() pcall(tell) end); return end
   local t = rest:match("^=F;([%d%.,]+)$"); if not t then return end; local b = book(); local o = b[who] or {v = {}}; o.at = now(); b[who] = o; for i, v in t:gmatch("(%d+)%.(%d+)") do i, v = tonumber(i), tonumber(v); if L[i] and v < 1e9 then o.v[i] = v end end; C.refresh()
 end
 C_Timer.After(180 + math.random(1, 120), function() pcall(tell) end)
@@ -121,3 +121,34 @@ w:SetScript("OnEvent", function(_, event, _, text)
   elseif event == "UI_INFO_MESSAGE" then if giving > 0 and not isSecret(text) and text == ERR_TRADE_COMPLETE then add("water", giving); giving = 0 end
   else local ok, n = pcall(waters); if ok then giving = n end end
 end)
+
+---------------------------------------------------------------- PvP: the rank, and who is up for battlegrounds
+-- the game keeps the rank as a hidden reputation. Each week has a highest rank you can reach
+local RANKREP = 2800
+local function plainNum(v) return type(v) == "number" and not isSecret(v) and v or nil end
+function T.pvpRank()                         -- {rank, into the next one, what it costs, points up to this week's highest rank, that rank}
+  local api = C_MajorFactions; if not api or not api.GetMajorFactionProgressionInfo then return end; local ok, x = pcall(api.GetMajorFactionProgressionInfo, RANKREP); if not ok or type(x) ~= "table" or isSecret(x) then return end
+  local r, have = plainNum(x.renownLevel), plainNum(x.renownReputationEarned); if not r or not have then return end; local cap = plainNum(x.currentWeekProgressiveMaxLevel)
+  local function total(n) if n <= 0 then return 0 end; if not api.GetTotalReputationForRenownLevel then return end; local fine, v = pcall(api.GetTotalReputationForRenownLevel, RANKREP, n); return fine and plainNum(v) or nil end
+  local a, b = total(r), cap and cap > 0 and total(cap); return {r = r, have = have, need = plainNum(x.renownLevelThreshold), cap = cap and cap > 0 and cap or nil, left = a and b and math.max(0, b - a - have) or nil, max = plainNum(x.maxLevel)}
+end
+function T.pvpCard() if C.db().nofun then return end; local x = T.pvpRank(); return x and x.r > 0 and x.r or nil end
+function T.pvpRanks()                        -- {name, rank}, highest first. Only people who have one
+  local o, g, me = {}, T.roster(), C.me(); local x = T.pvpRank(); if x and x.r > 0 then o[1] = {me, x.r} end
+  for n, c in pairs(C.db().mates) do local r = tonumber(c.pr); if n ~= me and r and r > 0 and r <= 14 and g[n] and now() - (c.at or 0) < 45 * 86400 then o[#o + 1] = {n, r} end end
+  table.sort(o, function(a, b) if a[2] ~= b[2] then return a[2] > b[2] end; return a[1] < b[1] end); return o
+end
+-- "I'm up for battlegrounds": pressed by hand, two hours at most, gone when you log out. Nothing of it is saved
+local BGTIME, up, bgAsked, bgGave = 7200, {}, -999, -999
+local function bgTell() local x = up[C.me()]; C.send("GUILD", "O;=FB;" .. (x and math.max(0, math.floor((x - GetTime()) / 60)) or 0)) end
+function T.bgUp(on) up[C.me()] = on and GetTime() + BGTIME or nil; bgTell(); C.refresh() end
+function T.bgMe() local x = up[C.me()]; return x ~= nil and x > GetTime() end
+function T.bgAsk() if GetTime() - bgAsked < 60 then return end; bgAsked = GetTime(); C.send("GUILD", "O;=FB?") end
+function T.bgHeard(who, rest)
+  if rest == "=FB?" then if T.bgMe() and GetTime() - bgGave > 20 then bgGave = GetTime(); C_Timer.After(math.random() * 4, bgTell) end; return end
+  local m = tonumber(rest:match("^=FB;(%d+)$")); if not m or who == C.me() then return end; up[who] = m > 0 and GetTime() + math.min(m * 60, BGTIME) or nil; C.refresh()
+end
+function T.bgList()                          -- {name, minutes left}
+  local o, g, me = {}, T.roster(), C.me(); for n, t in pairs(up) do if t > GetTime() and (n == me or g[n] and g[n].on) then o[#o + 1] = {n, math.ceil((t - GetTime()) / 60)} end end
+  table.sort(o, function(a, b) return a[1] < b[1] end); return o
+end
