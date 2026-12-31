@@ -1,4 +1,4 @@
--- Uncapped Addon: the window. Two looks, same pages: Simple (for everyone) and Terminal (for people who like tables). The logo switches between them.
+-- Uncapped Addon: the window. Two looks, same pages. Simple is for everyone
 -- Left: the menu, always there. Some menu points have a list in the middle (M.raids, ...), what you pick opens on the right.
 -- A page is a list of parts (P.guild, P.runs, ...). Each look draws the same parts in its own way.
 local ADDON, T = ...
@@ -18,7 +18,7 @@ local mid = {off = 0, rows = {}, list = {}}  -- the list in the middle
 local P, M = {}, {}
 local pvp
 local SIDE = {0.063, 0.055, 0.09}
-local function simple() return C.db().map.look ~= "term" end
+local function simple() return C.db().map.egg ~= true end
 local function date2(t) return date("%a, %b %d", t) end
 local QUAL = {[0] = "|cff9d9d9d", [1] = "|cffffffff", [2] = "|cff1eff00", [3] = "|cff3d8eff", [5] = "|cffff8000"}
 local function item(id, n)                   -- in the color of its quality. Terminal: the number of the item too, or only the number (the # button)
@@ -195,12 +195,12 @@ function paint.note(f, d, w, h) font(f.a, simple() and "Regular" or "term", simp
 
 -- Terminal
 function make.bar(f) f.bg = fill(f, CARD); f.bg:SetAllPoints(); f.a, f.r = text(f, "term", 13), text(f, "term", 13, "RIGHT") end
-function paint.bar(f, d, w) if d.live then f.bg:SetColorTexture(0.353, 0.145, 0.565, 1) else f.bg:SetColorTexture(0.173, 0.114, 0.267, 1) end; f.a:SetText((d.live and "|cffffffff" or ACCENT) .. d.title .. "|r"); f.r:SetText((d.click and ACCENT or d.live and "|cffead9ff" or "|cffc3bbd6") .. (d.right or "") .. "|r"); put(f.a, f, 10, 5, w * 0.6 - 10, 15); put(f.r, f, w * 0.4, 5, w * 0.6 - 10, 15) end
+function paint.bar(f, d, w) if d.live then f.bg:SetColorTexture(0.353, 0.145, 0.565, 1) else f.bg:SetColorTexture(0.173, 0.114, 0.267, 1) end; f.a:SetText((d.live and "|cffffffff" or pvp and "|cffffb3a8" or ACCENT) .. d.title .. "|r"); if pvp and not d.live then f.bg:SetColorTexture(0.33, 0.08, 0.09, 1) end; f.r:SetText((d.click and ACCENT or d.live and "|cffead9ff" or "|cffc3bbd6") .. (d.right or "") .. "|r"); put(f.a, f, 10, 5, w * 0.6 - 10, 15); put(f.r, f, w * 0.4, 5, w * 0.6 - 10, 15) end
 local function cells(f, size) f.c = {}; for i = 1, 10 do f.c[i] = text(f, "term", size) end end
 local function place(f, cols, w, y) local x = 0; for i = 1, 10 do local c = cols[i]; f.c[i]:SetShown(c ~= nil); if c then f.c[i]:SetJustifyH(c.right and "RIGHT" or "LEFT"); put(f.c[i], f, x + 10, y, c.w - (c.right and 20 or 12), 15); x = x + c.w end end end
 function make.th(f) f.bg = fill(f, BG); f.bg:SetAllPoints(); f.line = fill(f, LINE, "ARTWORK"); cells(f, 12); f.hit = {}; for i = 1, 10 do local b = CreateFrame("Button", nil, f); b:SetHeight(20); b:SetScript("OnClick", function() if f.d and f.d.pick then f.d.pick(i) end end); f.hit[i] = b end end
 function paint.th(f, d, w, h) place(f, d.cols, w, 4); put(f.line, f, 0, h - 1, w, 1); local x = 0; for i = 1, 10 do local c = d.cols[i]; f.hit[i]:SetShown(c ~= nil and d.pick ~= nil); if c then f.c[i]:SetText((d.by == i and ACCENT or "|cff8d86a3") .. c[1] .. "|r"); put(f.hit[i], f, x, 0, c.w); x = x + c.w end end end
-function make.tr(f) f.bg = fill(f, CARD); f.bg:SetAllPoints(); f.bar = f:CreateTexture(nil, "ARTWORK"); cells(f, 13); f.dot = f:CreateTexture(nil, "ARTWORK"); f.dot:SetTexture(PATH .. "dot.tga"); f.light = function(on) if on then f.bg:SetColorTexture(0.173, 0.137, 0.251, 1) elseif f.odd then f.bg:SetColorTexture(0.09, 0.078, 0.122, 1) else f.bg:SetColorTexture(0.118, 0.102, 0.169, 1) end end end
+function make.tr(f) f.bg = fill(f, CARD); f.bg:SetAllPoints(); f.bar = f:CreateTexture(nil, "ARTWORK"); cells(f, 13); f.dot = f:CreateTexture(nil, "ARTWORK"); f.dot:SetTexture(PATH .. "dot.tga"); f.light = function(on) if pvp then f.bg:SetColorTexture(on and 0.36 or f.odd and 0.16 or 0.2, on and 0.1 or 0.055, 0.06, 1) elseif on then f.bg:SetColorTexture(0.173, 0.137, 0.251, 1) elseif f.odd then f.bg:SetColorTexture(0.09, 0.078, 0.122, 1) else f.bg:SetColorTexture(0.118, 0.102, 0.169, 1) end end end
 function paint.tr(f, d, w, h) f.odd = d.odd; f.light(false); cross(f, d, 2); shade(f, d.bar, 0, w, h or 21); place(f, d.cols, w, (h or 21) / 2 - 7.5); for i = 1, 10 do if d.cols[i] then f.c[i]:SetText(d.cells[i] or "") end end; f.dot:SetShown(d.dot ~= nil); if d.dot ~= nil then put(f.dot, f, 11, (h or 21) / 2 - 3.5, 7, 7); if d.dot then f.dot:SetVertexColor(0.608, 0.906, 0.659) else f.dot:SetVertexColor(0.4, 0.37, 0.48) end end end
 
 ---------------------------------------------------------------- from a page to pieces
@@ -908,11 +908,13 @@ function T.whoWasIn(run)
   local sum, got, by, all = {}, {}, {T = {}, H = {}, M = {}, R = {}, X = {}}, 0; local g, me = T.roster(), C.me()
   for _, b in ipairs(run.bosses) do for n, x in pairs(b.dm or {}) do local s = sum[n] or {d = 0, h = 0}; sum[n] = s; s.d, s.h = s.d + (x.d or 0), s.h + (x.h or 0) end end
   for _, y in ipairs(T.lootRows({loot = run, r = run, raid = run.raid, start = run.start})) do if y.now and not y.de and not y.fd and not y.mat then got[y.now] = got[y.now] or {}; table.insert(got[y.now], item(y.id, T.name(y.id) or y.name)) end end
-  for _, p in ipairs(C.people(run)) do local n = p.n; local c = p.c or C.classOf(n); local s = sum[n]; local role, full = T.roleOf(n, c, s and s.d, s and s.h, p.r); all = all + 1; local x = g[n]; local tip = {C.classed(n, c), {full and WHITE .. full .. "|r" or GRAY .. "spec not known|r"}}
+  -- not in our guild list = a pug. Our own raids write it down once, so somebody who leaves the guild later doesn't turn into one
+  local pug, pugs = run.pug, 0; if not pug and next(g) then pug = {}; for _, p in ipairs(C.people(run)) do if not g[p.n] and p.n ~= me then pug[p.n] = 1 end end; if run.stop and not run.from and C.now() - run.start < 7 * 86400 then run.pug = pug end end
+  for _, p in ipairs(C.people(run)) do local n = p.n; local met = T.met()[n]; local c = p.c or C.classOf(n) or met and met.c; if pug and pug[n] then pugs = pugs + 1 end; local s = sum[n]; local role, full = T.roleOf(n, c, s and s.d, s and s.h, p.r); all = all + 1; local x = g[n]; local tip = {C.classed(n, c), {full and WHITE .. full .. "|r" or GRAY .. "spec not known|r"}}
     for i, l in ipairs(got[n] or {}) do if i <= 8 then tip[#tip + 1] = {l} end end; if #(got[n] or {}) > 8 then tip[#tip + 1] = {GRAY .. "and " .. #got[n] - 8 .. " more|r"} end
-    table.insert(by[role], {n = n, name = C.classed(n, c) .. (got[n] and GOLD .. "  " .. #got[n] .. "|r" or ""), on = n == me or x and x.on or false, me = n == me, tip = tip, click = function() U.open(function() return P.person(n) end) end}) end
+    table.insert(by[role], {n = n, name = C.classed(n, c) .. (got[n] and GOLD .. "  " .. #got[n] .. "|r" or "") .. (pug and pug[n] and "|cff6f6884  pug|r" or ""), on = n == me or x and x.on or false, me = n == me, tip = tip, click = function() U.open(function() return P.person(n) end) end}) end
   local o = {}; for _, k in ipairs({{"T", "Tanks"}, {"H", "Healers"}, {"M", "Melee"}, {"R", "Ranged"}, {"X", "Spec not known"}}) do local l = by[k[1]]; if #l > 0 then table.sort(l, function(a, b) return a.n < b.n end); o[#o + 1] = {title = k[2] .. "  " .. #l, rows = l} end end
-  return all > 0 and {{t = "list", title = "Who was there, " .. all, right = "gold = items they have. Point at a name for spec and loot", plain = true, rows = {}}, {t = "grid", groups = o}} or nil
+  return all > 0 and {{t = "list", title = "Who was there, " .. all .. (pugs > 0 and " · " .. pugs .. (pugs == 1 and " pug" or " pugs") or ""), right = "gold = items they have. Point at a name for spec and loot", plain = true, rows = {}}, {t = "grid", groups = o}} or nil
 end
 -- the score card of one guild raid. Never who was last at something
 function P.score(run, other) run = T.addNums(run)      -- other = I am not in it: no "You", and the caller has its own list of drops
@@ -1007,7 +1009,6 @@ end
 local function settings()
   local db, me = C.db(), C.me(); local rows = {}
   local function s(name, sub, value, fn) rows[#rows + 1] = {name = name, sub = sub, r = ACCENT .. value .. "|r", click = function() fn(); U.draw() end, plain = true, cells = {WHITE .. name .. "|r", GRAY .. sub .. "|r", ACCENT .. value .. "|r"}} end
-  s("Look", "The logo at the top does the same", simple() and "Simple" or "Terminal", function() U.switch() end)
 s("Big window", "Shows more at once. Drag the corner at the bottom right to zoom", C.db().map.big and "on" or "off", function() U.big(not C.db().map.big) end)
   s("BiS on item tooltips", "Point at an item to see who it is BiS for", db.map.notip and "off" or "on", function() db.map.notip = not db.map.notip or nil end)
   s("My missing buffs", "at a ready check in a raid. Only you see it", db.map.nobuff and "off" or "on", function() db.map.nobuff = not db.map.nobuff or nil end)
@@ -1574,7 +1575,7 @@ function U.paintMid()
   for i = n + 1, #mid.rows do mid.rows[i].d = nil; mid.rows[i]:Hide() end
   local much = (mid.total or 0) > vh; mid.thumb:SetShown(much); win.midbar:SetShown(much); if much then local h = math.max(24, vh * vh / mid.total); win.midbar.at, win.midbar.h = (vh - h) * mid.off / (mid.total - vh), h; put(mid.thumb, win.midf, MID - 5 - (win.midbar.hot and 2 or 0), win.midbar.at, win.midbar.hot and 5 or 3, h) end
 end
-function U.switch() pvp = nil; C.db().map.look = simple() and "term" or nil; off = 0; U.draw() end
+function U.switch() C.db().map.egg = simple() or nil; off = 0; U.draw() end
 local function typed(t)
   if t:find("UN[CWBNPS]1[@~]") then local ok, m = pcall(T.paste, t); C.say(ok and m or "that didn't work: " .. C.clean(m)); box:SetText(""); box:ClearFocus(); q, stack, mid.sel = nil, {}, nil
   else t = t:match("^%s*(.-)%s*$"); if t:lower() == "pvp" then if #hist > 0 and q then local h = table.remove(hist); U.show(h) end; return U.redGo("room") end; local new = #t >= 2 and t or nil; if new and not q then keep() end; if not new and q then U.back(); return end; q = new; if q then stack = {} end end; off = 0; U.draw()
@@ -1643,8 +1644,7 @@ local function build()
   local function price(id) if not id then return end; box:SetText(""); box:ClearFocus(); q, stack = nil, {}; U.open(function() return P.ah(id) end) end
   local function drop() local kind, id = GetCursorInfo(); if kind == "item" and tonumber(id) then ClearCursor(); price(tonumber(id)) end end; box:SetScript("OnReceiveDrag", drop); box:SetScript("OnMouseUp", drop)
   local wait = false; box:SetScript("OnTextChanged", function(self, user) if not user or wait then return end; wait = true; C_Timer.After(0.25, function() wait = false; typed(self:GetText() or "") end) end)
-  local logo = CreateFrame("Button", nil, win); logo:SetFrameLevel(win:GetFrameLevel() + 9); logo:SetSize(26, 26); logo:SetPoint("TOPLEFT", win, "TOPLEFT", 14, -12); local lt = logo:CreateTexture(nil, "ARTWORK"); lt:SetTexture(PATH .. "icon.tga"); lt:SetAllPoints(); local lh = logo:CreateTexture(nil, "HIGHLIGHT"); lh:SetTexture(PATH .. "icon.tga"); lh:SetAllPoints(); lh:SetBlendMode("ADD"); lh:SetAlpha(0.35); logo:RegisterForClicks("LeftButtonUp", "RightButtonUp"); win.logo = lt; logo:SetScript("OnClick", function(_, key) if key == "RightButton" then if pvp then U.go(tab) else U.redGo("room") end else U.leave(); U.switch() end end)
-  logo:SetScript("OnEnter", function() GameTooltip:SetOwner(logo, "ANCHOR_LEFT"); GameTooltip:ClearLines(); GameTooltip:AddLine(ACCENT .. "Switch to " .. (simple() and "Terminal" or "Simple") .. "|r"); GameTooltip:AddLine(GRAY .. "Same pages, other look|r"); GameTooltip:Show() end); logo:SetScript("OnLeave", function() GameTooltip:Hide() end)
+  local logo = CreateFrame("Button", nil, win); logo:SetFrameLevel(win:GetFrameLevel() + 9); logo:SetSize(26, 26); logo:SetPoint("TOPLEFT", win, "TOPLEFT", 14, -12); local lt = logo:CreateTexture(nil, "ARTWORK"); lt:SetTexture(PATH .. "icon.tga"); lt:SetAllPoints(); local lh = logo:CreateTexture(nil, "HIGHLIGHT"); lh:SetTexture(PATH .. "icon.tga"); lh:SetAllPoints(); lh:SetBlendMode("ADD"); lh:SetAlpha(0.35); logo:RegisterForClicks("LeftButtonUp", "RightButtonUp"); win.logo = lt; logo:SetScript("OnClick", function(_, key) if IsShiftKeyDown() then if key == "RightButton" and not pvp then U.redGo("room") end; return U.switch() end; if pvp then U.go(tab) elseif key == "RightButton" then U.redGo("room") else U.go("me") end end)
   local ver = CreateFrame("Button", nil, win); win.ver = ver; ver:SetFrameLevel(win:GetFrameLevel() + 9); ver.t = text(ver, "Regular", 11); ver.t:SetPoint("LEFT"); ver:SetScript("OnClick", function() if C.newer() then T.link() end end)
   ver:SetScript("OnEnter", function() GameTooltip:SetOwner(ver, "ANCHOR_LEFT"); GameTooltip:ClearLines(); GameTooltip:AddLine(ACCENT .. "You have version " .. C.VERSION .. "|r"); GameTooltip:AddLine(C.newer() and WARN .. C.newer() .. " is out. Click for the link|r" or GRAY .. "Nobody in the guild has shown a newer one|r"); GameTooltip:AddLine(GRAY .. "Still in testing, so updates come often|r"); GameTooltip:Show() end); ver:SetScript("OnLeave", function() GameTooltip:Hide() end)
   function T.openTesting() if not win:IsShown() then T.toggle() end; if win:IsShown() then U.go("testing") end end

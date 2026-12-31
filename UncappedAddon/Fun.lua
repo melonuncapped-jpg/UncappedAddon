@@ -192,7 +192,7 @@ function T.pvpDay() readKills(); local o = mineP(); if not o then return end; lo
 -- the weekly PvP quests, Field of Honor: one opens every week and the old ones stay open. Week 10 isn't known yet
 local FIRST, HONOR = 96911, {{"Win 10 duels", "u", 500}, {"Finish 3 battles in Warsong Gulch", "w", 500}, {"Kill 25 players in Warsong Gulch", "w", 500}, {"Finish 3 battles in Arathi Basin", "a", 750}, {"Kill 25 players in Arathi Basin", "a", 750}, {"Finish 3 battles on the Darkspear Islands", "d", 750}, {"Kill 25 players on the Darkspear Islands", "d", 750}, {"Kill 25 players in the Battle Ring, Gurubashi Arena", "o", 1000}, {"Kill 200 players in Alterac Valley", "v", 1000}}
 function T.honorText(i) return HONOR[i] end
-function T.honorWeek() local api = C_MajorFactions and C_MajorFactions.GetMajorFactionProgressionInfo; local ok, x = pcall(api or function() end, RANKREP); local w = ok and type(x) == "table" and not isSecret(x) and plainNum(x.weekNumber); return math.max(1, math.min(10, w and w > 0 and w or math.floor((now() - 1793714400) / 604800) + 1)) end
+function T.honorWeek() return math.max(1, math.min(10, math.floor((now() - 1793714400) / 604800) + 1)) end      -- by the date: the game's own week number for the ranks is one lower than the quests
 function T.honorQuest()                      -- {i = the first one not done, week, done = all of them, text, have, need, on = in your quest log}
   local q = C_QuestLog; if not q or not q.IsQuestFlaggedCompleted or (UnitLevel("player") or 0) < 60 then return end; local week = T.honorWeek()
   for i = 1, week do local ok, did = pcall(q.IsQuestFlaggedCompleted, FIRST + i); if not ok or isSecret(did) then return end

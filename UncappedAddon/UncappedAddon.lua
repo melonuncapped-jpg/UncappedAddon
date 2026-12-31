@@ -1,4 +1,4 @@
--- Uncapped Addon 0.71.0 (test version)
+-- Uncapped Addon 0.71.1 (test version)
 -- The guild addon of <Uncapped>. Works by itself, there is nothing to press.
 -- * In a raid it writes down bosses, pulls, who was there, drops, and who the loot was handed to. Dungeons are saved the same way, but only on this PC: they are never shared or sent.
 -- * Damage, healing and deaths per boss come from the game's own meter. Guild raids are shared with the guild (Nums.lua), dungeons stay on this PC.
@@ -11,7 +11,7 @@
 -- Always on for every character in <Uncapped>, unless it is turned off in the Me tab. Outside <Uncapped> the addon is closed.
 -- /uncapped = open the window. The new window is in Window.lua, recipes and the BiS list are in Book.lua. /uncapped old = the window from 0.15
 
-local ADDON, VERSION, PREFIX, GUILD = "UncappedAddon", "0.71.0", "UNCAPPED3", "Uncapped"
+local ADDON, VERSION, PREFIX, GUILD = "UncappedAddon", "0.71.1", "UNCAPPED3", "Uncapped"
 local db, whoami
 local _, T = ...; T = T or {}   -- shared with Book.lua and Window.lua: practice runs, rolls, kill counters, weekly quest. T.on() = we are in a practice run right now
 local say = function(t) t = "|cffd7b8ff[Uncapped Addon]|r " .. t; local ok, f = pcall(function() return T.chatTab and T.chatTab() end); if ok and f then f:AddMessage(t) else print(t) end end
@@ -1746,7 +1746,7 @@ function T.tip(n, c)
   for id, x in (c.k or ""):gmatch("(%d+):(%d+)") do local name = select(2, GetAchievementInfo(tonumber(id)))
     if name and not isSecret(name) and name:lower():find("%f[%a]kills?%f[%A]") then all[#all + 1] = {x, (name:gsub(" [kK]ills?", ""))}
       for _, raid in ipairs(T.RAIDS) do if raidKey(name) == raidKey(raid) then local r = seen[raid] or {0, 0}; seen[raid] = r; r[1], r[2] = r[1] + 1, r[2] + tonumber(x) end end end end
-  if db.map.look ~= "term" then
+  if not db.map.egg then
     local us, week = T.withUs(n), {}; local lo = T.lockOf(n, c); for name, a, b in (lo or ""):gmatch("([^:,]+):(%d+)/(%d+)") do week[raidKey(name)] = a .. " of " .. b .. " this week" end
     for _, raid in ipairs(T.RAIDS) do local key, all2 = raidKey(raid), seen[raid]; local k = all2 and all2[2] or 0; local w = us[key] or 0; local mine2 = {week[key]}
       if k > 0 and k >= w then mine2[#mine2 + 1] = k .. (k == 1 and " kill" or " kills") elseif w > 0 then mine2[#mine2 + 1] = w .. (w == 1 and " kill" or " kills") .. " with us" end

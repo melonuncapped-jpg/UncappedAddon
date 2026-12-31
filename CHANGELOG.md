@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.71.1 (test version), Dec 31, 2026
+- The Terminal look is off, everybody has the normal look now. The logo takes you to the Overview, or back from the PvP side
+- Who was there: people who aren't in the guild have a small "pug" behind the name. Their class is filled in when you ran with them before
+- Fixed: a click on the logo on the PvP side mixed up the two sides
+- Fixed: the weekly PvP quest counted one week too few
+
 ## 0.71.0 (test version), Dec 31, 2026
 - The Overview is cleaned up: "Needs you" shows only what is open, everything else is one line, a click opens it
 - Today in Uncapped, on the Overview: raids that run or finished, new PvP ranks, new level 60s, who wants company. Three lines at most, gone after a day
