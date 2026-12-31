@@ -483,8 +483,9 @@ function T.cardDown(x)
   return best, at
 end
 function T.awayRaids() local db, o = C.db(), {}; for _, x in pairs(db.away or {}) do local _, seen = T.cardDown(x); if now() - math.max(x.at, seen or 0) < 5400 and not T.member(x.lead) and not (x.from and T.member(x.from)) then o[#o + 1] = x end end; table.sort(o, function(p, q) return p.start < q.start end); return o end
--- how many bosses the raid has: the most the guild ever killed in one night
-function T.bossCount(raid) local n = 0; for i = 1, GetNumSavedInstances() or 0 do local name, _, _, _, _, _, _, isRaid, _, _, all = GetSavedInstanceInfo(i); if isRaid and not isSecret(name) and not isSecret(all) and type(all) == "number" and T.sameRaid(name, raid) then n = math.max(n, all) end end; for _, r in ipairs(C.db().raids) do if T.sameRaid(r.raid, raid) then n = math.max(n, C.downOf(r)) end end; for _, x in pairs(C.db().site) do local ok, r = pcall(C.unpackRaid, x); if ok and r and T.sameRaid(r.raid, raid) then n = math.max(n, C.downOf(r)) end end; return n end
+-- how many bosses the raid has: known for the raids of today, else from the lockout or the most the guild ever killed in one night
+local SIZE = {["Hyjal Summit"] = 13, ["Barrow Deeps"] = 8, ["Onyxia's Lair"] = 1}      -- a copy that never raided there only knew what the guild killed so far
+function T.bossCount(raid) local n = 0; for name, all in pairs(SIZE) do if T.sameRaid(name, raid) then n = all end end; for i = 1, GetNumSavedInstances() or 0 do local name, _, _, _, _, _, _, isRaid, _, _, all = GetSavedInstanceInfo(i); if isRaid and not isSecret(name) and not isSecret(all) and type(all) == "number" and T.sameRaid(name, raid) then n = math.max(n, all) end end; for _, r in ipairs(C.db().raids) do if T.sameRaid(r.raid, raid) then n = math.max(n, C.downOf(r)) end end; for _, x in pairs(C.db().site) do local ok, r = pcall(C.unpackRaid, x); if ok and r and T.sameRaid(r.raid, raid) then n = math.max(n, C.downOf(r)) end end; return n end
 
 ---------------------------------------------------------------- passing recipes and the BiS list on
 -- K = "this is what I have" (one number) · I = the list of what I have · A = send me this one · P = a piece of it. Page "=bis" is only believed from officers.
