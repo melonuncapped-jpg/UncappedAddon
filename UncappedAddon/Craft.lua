@@ -14,7 +14,7 @@ local function read(id)                       -- from the game itself
   local basic = Enum and Enum.CraftingReagentType and Enum.CraftingReagentType.Basic or 1
   for _, x in ipairs(s.reagentSlotSchematics) do if x.reagentType == nil or x.reagentType == basic then local i, n = x.reagents and x.reagents[1] and num(x.reagents[1].itemID), num(x.quantityRequired); if i and n then l[#l + 1] = i .. "." .. n end end end
   if #l == 0 then return end; local out = num(s.outputItemID); if not out then local link = call(U.GetRecipeItemLink, id); out = type(link) == "string" and tonumber(link:match("item:(%d+)")) or nil end
-  return ("%d;%d;%s"):format(out or 0, num(s.quantityMin) or 1, table.concat(l, ","))
+  return ("%d;%d;%s"):format(out or 0, out and num(s.quantityMin) or 1, table.concat(l, ","))
 end
 local function store() local db = C.db(); db.mats = db.mats or {}; return db.mats end
 local function known(id) local t = store()[id]; if not t then t = read(id); if t then store()[id] = t end end; return t end
@@ -34,7 +34,8 @@ end
 -- {out = item it makes, made = how many, list = {{id, n, p = price of one, d = days old, shop = true}}, cost = mats for ONE finished, missing = mats without a price, price, day = the finished one}
 function T.craft(id)
   local t = known(id); if not t then T.askMats(id); return nil end
-  local out, made, list = t:match("^(%d+);(%d+);(.+)$"); out, made = tonumber(out), math.max(1, tonumber(made) or 1); if not out then return nil end
+  local out, made, list = t:match("^(%d+);(%d+);(.+)$"); out, made = tonumber(out), math.max(1, tonumber(made) or 1); if out == 0 then made = 1 end;      -- an enchant makes one, the game puts its bonus in that field (+16 = "16")
+  if not out then return nil end
   local o, sum, want, raw = {out = out > 0 and out or nil, made = made, list = {}, missing = 0, old = 0}, 0, {}, 0
   for i, n in list:gmatch("(%d+)%.(%d+)") do i, n = tonumber(i), tonumber(n); local s = shop(i); local p, d = T.newest(i); local x = {id = i, n = n}
     if s and (not p or s <= p) then x.p, x.shop = s, true elseif p then x.p, x.d = p, d; raw = raw + p * n; o.old = math.max(o.old, d or 0) end

@@ -394,7 +394,7 @@ function record.ENCOUNTER_END(id, name, _, size, success)
   if not isSecret(size) and size and size > 0 then rec.size = size end
   rec.bosses[#rec.bosses + 1] = b; T.pullEnd(b)
   local mine = T.fightNow(); mine.stop = T.newestFight(); C_Timer.After(4, function() pcall(meter, b, 0, mine) end)
-  if not dungeon then local run = rec; C_Timer.After(math.random(3, 12), function() pcall(T.tellProgress, run, b, 0) end); C_Timer.After(math.random(15, 45), function() pcall(T.askAway) end) end
+  if not dungeon then local run = rec; C_Timer.After(b.ok and T.killDelay() or math.random(3, 12), function() pcall(T.tellProgress, run, b, 0) end); C_Timer.After(math.random(15, 45), function() pcall(T.askAway) end) end
   if b.ok and not dungeon then local run = rec; C_Timer.After(math.random(35, 60), function() pcall(T.tellNews, run, b, 0) end) end
   if b.ok then drops = {}; whoIsHere(b, 0); if RequestRaidInfo then C_Timer.After(3, function() pcall(RequestRaidInfo) end) end; C_Timer.After(20, function() pcall(learnLockout) end) end
 end
@@ -636,15 +636,15 @@ function T.news(who, rest)
   if rec and not dungeon and T.member(who) then for i = #rec.bosses, 1, -1 do local b = rec.bosses[i]; if b.e == e and b.ok then told[b] = true; break end end; return end      -- same raid: somebody already told the guild
   pcall(T.awayKill, who, leader, tonumber(size), name, len, tonumber(pull), ids)
   if db.nokills then return end
-  local line = GOOD .. name .. " is down!|r " .. WHITE .. (leader ~= "" and leader:match("^%S+") .. "'s " or "") .. (tonumber(size) > 0 and size .. "-man" or "raid") .. "|r" .. GRAY .. ", " .. ("%d:%02d"):format(math.floor(len / 60), len % 60) .. (tonumber(pull) > 1 and ", pull " .. pull or ", first pull") .. "|r"
-  if db.nonews then say(line); return end     -- the kill, the drops and the pop-up are on for everybody (Melon, Dec 28). Both can be turned off in Settings
+  local early = T.killSaid(name); local line = early and GOOD .. name .. "|r" or T.killLine(name, leader, tonumber(size), len, tonumber(pull))
+  if db.nonews then if not early then say(line) end; return end     -- the kill, the drops and the pop-up are on for everybody (Melon, Dec 28). Both can be turned off in Settings
   local list = {}; for id in ids:gmatch("%d+") do list[#list + 1] = tonumber(id); if C_Item.RequestLoadItemDataByID then pcall(C_Item.RequestLoadItemDataByID, tonumber(id)) end end
   local function show(tries)
     local out, wait = {}, false; for i, id in ipairs(list) do local get = C_Item.GetItemInfo or GetItemInfo; local _, link = get(id); if not link then wait = true end; out[i] = link or "item " .. id end
     if wait and tries < 6 then C_Timer.After(1, function() show(tries + 1) end); return end
     local lines = {}; for i, link in ipairs(out) do if i <= 6 then local ok, icon = pcall(function() return C_Item.GetItemIconByID(list[i]) end); lines[i] = "|T" .. (ok and icon or 134400) .. ":13:13:0:0:64:64:5:59:5:59|t " .. link:gsub("|h%[(.-)%]|h", "|h%1|h") end end; if #out > 6 then lines[7] = GRAY .. "and " .. #out - 6 .. " more|r" end
     if not T.killQuiet() and #toasts < 6 then toasts[#toasts + 1] = {mute = true, time = 10, title = GOOD .. name .. " is down!|r", text = #lines > 0 and table.concat(lines, "\n") or GRAY .. "No epics seen|r", lines = math.max(1, #lines), icon = list[1] and select(2, pcall(function() return C_Item.GetItemIconByID(list[1]) end)) or nil} end; T.toast()
-    say(line .. (#out > 0 and GRAY .. ". Dropped:|r " .. table.concat(out, " ") or ""))
+    if early then if #out > 0 then say(line .. GRAY .. " dropped:|r " .. table.concat(out, " ")) end else say(line .. (#out > 0 and GRAY .. ". Dropped:|r " .. table.concat(out, " ") or "")) end
   end
   show(0)
 end

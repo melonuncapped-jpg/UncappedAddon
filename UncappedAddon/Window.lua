@@ -340,7 +340,7 @@ local function mineRaid(r) if r.from then return false end; for _, x in ipairs(C
 function U.run(r, boss)
   if not U.shown() then return false end; T.setView(r, boss)
   local function page() T.setView(r); local nums, rest = {}, {}; for _, d in ipairs(T.lines()) do if d.stat and #rest == 0 then for i = 1, 3, 2 do if d[i] ~= "" then nums[#nums + 1] = {d[i + 1], strip(d[i])} end end else rest[#rest + 1] = d end end
-    local parts = {{t = "hero", title = r.raid, sub = date("%a, %b %d, %H:%M", r.start) .. (r.from and ", from " .. r.from or ""), btn = mineRaid(r) and {"Copy for the website", function() T.link(T.siteText(r), "Press Ctrl+C. Then uncapped.win, Loot Log, Add a raid, and paste it there. Esc closes this.") end, 158} or nil}}; if #nums > 0 then parts[2] = {t = "nums", nums = nums} end; parts[#parts + 1] = {t = "lines", rows = rest}; return parts end
+    local parts = {{t = "hero", title = r.raid, sub = date("%a, %b %d, %H:%M", r.start) .. (r.from and ", from " .. r.from or ""), btn = mineRaid(r) and {"Copy for the website", function() T.link(T.siteText(r), "Press Ctrl+C. Then uncapped.win, Loot Log, Add a raid, and paste it there. Esc closes this.") end, 158} or nil}}; if #nums > 0 then parts[2] = {t = "nums", nums = nums} end; if r.lockout and #(r.bosses or {}) > 0 and r ~= C.rec() then parts[#parts + 1] = {t = "list", rows = {{name = "Score card", sub = "the raid in short, and who was on top", r = ACCENT .. "open|r", click = function() U.open(function() return P.score(r) end) end, cells = {WHITE .. "Score card|r", GRAY .. "the raid in short, and who was on top|r", ACCENT .. "open|r"}}}} end; parts[#parts + 1] = {t = "lines", rows = rest}; return parts end
   U.open(page, true); return true
 end
 
@@ -647,6 +647,11 @@ local function ahRows(t, want)
   for i, x in ipairs(l) do local p, own, who = T.scan(x.id), true, nil; if not p then own = false; p, _, who = T.newest(x.id) end; rows[i] = {name = item(x.id, x.n), icon = T.itemIcon(x.id), sub = "Prices, and where it comes from", r = p and GOLD .. T.gold(p) .. "|r" or "", rsub = p and (own and "your scan" or who) or nil, link = "item:" .. x.id, click = function() U.open(function() return P.ah(x.id) end) end, cells = {item(x.id, x.n), GRAY .. (T.ahAlone() and "your own scans" or "see everyone's prices") .. "|r", p and GOLD .. T.gold(p) .. "|r" or ""}} end
   return #rows > 0 and {t = "list", title = "Auction house", right = l.all > #rows and l.all - #rows .. " more, type a bit more" or nil, cols = {{"Item", w = 330}, {"", w = 270}, {"Newest price", w = 158, right = true}}, rows = rows} or nil
 end
+-- recipes that somebody can still find, and where
+function P.recipeItems(q, exact, title)
+  local rows, l = {}, T.recipeItems(q, exact); for i, x in ipairs(l) do if i <= 10 then rows[i] = {name = x.id and T.name(x.id) and item(x.id, x.n) or WHITE .. x.n .. "|r", icon = x.id and T.itemIcon(x.id) or nil, sub = x.where, r = GRAY .. x.job .. "|r", link = x.id and "item:" .. x.id or nil, plain = not x.id, click = x.id and function() U.open(function() return P.ah(x.id) end) end or nil, cells = {WHITE .. x.n .. "|r", GRAY .. x.where .. "|r", GRAY .. x.job .. "|r"}} end end
+  return #rows > 0 and {t = "list", title = title, right = #l > 10 and #l - 10 .. " more, type a bit more" or nil, cols = {{"Recipe", w = 300}, {"Where", w = 328}, {"", w = 130, right = true}}, rows = rows} or nil
+end
 local function searchFor(t)
   T.preload(); local low, parts = t:lower(), {}
   local rec = T.recipes(t); local top = rec[1]; local ah = ahRows(t, top and top.n)
@@ -658,7 +663,9 @@ local function searchFor(t)
     for i = 2, math.min(#rec, 9) do local r = rec[i]; also[#also + 1] = {name = r.n, icon = T.recipeIcon(r.id), r = GRAY .. #r.m .. (#r.m == 1 and " person|r" or " people|r"), click = function() U.ask(r.n) end, cells = {WHITE .. r.n .. "|r", GRAY .. T.LETTER[r.m.p] .. "|r", GRAY .. #r.m .. (#r.m == 1 and " person|r" or " people|r")}} end
     if #also > 0 then parts[#parts + 1] = {t = "list", title = #rec > 1 and "Also found" or "Recipe", right = #rec > 9 and #rec - 9 .. " more, type a bit more" or nil, rows = also} end
   end
+  if top then local learn = P.recipeItems(top.n, true, "Where to learn it"); if learn then parts[#parts + 1] = learn end end
   if ah and not top then parts[#parts + 1] = ah end
+  local find = P.recipeItems(t, nil, "Recipes to find, and where"); if find and not (top and #find.rows == 1 and T.recipeItems(top.n, true)[1] and T.recipeItems(t)[1].thing == top.n) then parts[#parts + 1] = find end
   local g, who, names = T.roster(), {}, {}; for n in pairs(g) do names[n] = true end; for n in pairs(C.db().mates) do names[n] = true end; for n in pairs(names) do if T.match(low, n) then who[#who + 1] = personRow(n, g) end end
   table.sort(who, function(a, b) if a.on ~= b.on then return a.on end; return a.n < b.n end); while #who > 8 do table.remove(who) end
   if #who > 0 then table.insert(parts, 1, {t = "list", table = true, title = "People", cols = GCOLS, rows = who}) end
@@ -867,9 +874,40 @@ function T.tonightPage()
   if #rows == 0 then return {{t = "note", h = 34, note = "Nothing has dropped yet."}} end
   return {{t = "hero", title = "Who got what", sub = run.raid .. (live and ", so far. Seen" or ", " .. date("%a, %b %d", run.start) .. ". Seen by your addon, trades included." .. (T.deSee() and " Click a drop to confirm who keeps it, or that it goes to disenchant." or ""))}, {t = "list", title = "Newest first", cols = {{"Item", w = 330}, {"Boss", w = 250}, {"Who", w = 178, right = true}}, rows = rows}, T.smallRows(run)}
 end
+-- the two ways to the website, officers only, on top of Next raid and Past raids
+function P.fromSite()
+  local function step(i, a, b, btn) return {name = i .. ". " .. a, sub = b, plain = true, btn = btn, cells = {WHITE .. i .. ". " .. a .. "|r", GRAY .. b .. "|r", btn and ACCENT .. "copy link|r" or ""}} end; local cols = {{"", w = 230}, {"", w = 418}, {"", w = 110, right = true}}
+  return {{t = "hero", title = "Get from the website", sub = "Parses, soft reserves, BiS list and raid times, all with one paste. The guild gets it from you"}, {t = "list", title = "Three steps", cols = cols, rows = {step(1, "Open uncapped.win", "log in with Discord", {"Copy link", function() T.link("uncapped.win") end}), step(2, "Press the yellow button", "\"Copy for addon, soft reserves too\", at the top of every page"), step(3, "Paste it here", "click the search box at the top of this window and press Ctrl+V")}},
+    {t = "note", h = 44, note = "New parses are on the website about half an hour after somebody uploads the log to our guild on Warcraft Logs."}}
+end
+function T.siteRows()
+  if not C.isOfficer(C.me()) then return {} end; local up, bn, o = #T.notOnSite(), T.bankNew(), {}; local w = {}; if up > 0 then w[1] = up .. (up == 1 and " raid" or " raids") end; if bn > 0 then w[#w + 1] = "new lines in the guild bank" end; local n = T.parseNights()[1]; local b = T.bis()
+  local a, c = #w > 0 and "Not there yet: " .. table.concat(w, ", ") or "Every raid is there", "Parses, soft reserves, BiS list. " .. (n and "Newest parses: " .. n.raid .. ", " .. date("%b %d", n.start) or "No parses yet") .. (b and ". List from " .. date("%b %d", b.made) or "")
+  o[1] = {name = "Send to the website", sub = a, r = #w > 0 and GOLD .. "copy|r" or GOOD .. "all there|r", click = function() U.open(P.toSite) end, cells = {WHITE .. "Send to the website|r", GRAY .. a .. "|r", #w > 0 and GOLD .. "copy|r" or GOOD .. "all there|r"}}
+  o[2] = {name = "Get from the website", sub = c, r = ACCENT .. "how|r", click = function() U.open(P.fromSite) end, cells = {WHITE .. "Get from the website|r", GRAY .. c .. "|r", ACCENT .. "how|r"}}; return o
+end
+function T.siteCard() local r = T.siteRows(); return #r > 0 and {t = "list", title = "Website", right = "officers", cols = {{"Website", w = 210}, {"", w = 438}, {"", w = 110, right = true}}, rows = r} or nil end
+-- the score card of one guild raid. Never who was last at something
+function P.score(run) run = T.addNums(run)
+  local kills, wipes, fight, pulls, tough, quick = {}, 0, 0, {}, nil, nil
+  for _, b in ipairs(run.bosses) do local k = b.e or b.name; pulls[k] = (pulls[k] or 0) + 1; fight = fight + (b.len or 0); if b.ok then kills[#kills + 1] = {b = b, n = pulls[k]} else wipes = wipes + 1 end end
+  for _, x in ipairs(kills) do if not tough or x.n > tough.n then tough = x end; if (x.b.len or 0) > 0 and (not quick or x.b.len < quick.b.len) then quick = x end end
+  local down, all, got, me = C.downOf(run), math.max(T.bossCount(run.raid), C.downOf(run)), T.gotRows(run), C.me(); local mine = {}; for _, y in ipairs(T.lootRows({loot = run, r = run, raid = run.raid, start = run.start})) do if y.now == me and not y.fd and not y.de then mine[#mine + 1] = item(y.id, T.name(y.id) or "item " .. y.id) end end
+  local parts = {{t = "hero", title = down >= all and "Raid completed!" or "Score card", sub = run.raid .. ", " .. date("%a, %b %d", run.bosses[#run.bosses] and run.bosses[#run.bosses].t or run.start), btn = {"Every pull", function() U.run(run) end, 100}}, {t = "nums", nums = {{(down >= all and GOOD or WHITE) .. down .. " of " .. all .. "|r", "Bosses down"}, {WHITE .. wipes .. "|r", wipes == 1 and "Wipe" or "Wipes"}, {WHITE .. C.clock(fight) .. "|r", "Fighting bosses"}, {GOLD .. #got .. "|r", "Epics"}}}}
+  local best, you = {}, {}; local function row(t, a, b, c, fn) t[#t + 1] = {name = a, sub = b, r = c, click = fn, plain = not fn, wide = 150, cells = {WHITE .. a .. "|r", b, c or ""}} end
+  for _, k in ipairs({{"d", "damage", "h"}, {"h", "healing", "d"}}) do local l, m, place = T.tops(run, k[1]); local three = {}; for i = 1, math.min(3, #l) do if l[i].p >= l[1].p * 0.15 then three[i] = C.classed(l[i].n, C.classOf(l[i].n)) .. " " .. WHITE .. C.num(l[i].p) .. "|r" end end; if #three > 0 then row(best, "Top " .. k[2], table.concat(three, GRAY .. ", |r"), GRAY .. "per second|r") end
+    local _, o = T.tops(run, k[3]); if m and m.v > (o and o.v or 0) then row(you, "Your " .. k[2], WHITE .. C.num(m.p) .. "|r" .. GRAY .. " per second, " .. C.num(m.v) .. " all together|r", WHITE .. "#" .. place .. "|r") end end
+  if tough and tough.n > 1 then row(best, "Hardest boss", tough.b.name, WHITE .. "pull " .. tough.n .. "|r") end; if quick then row(best, "Fastest kill", quick.b.name, WHITE .. C.clock(quick.b.len) .. "|r") end
+  row(you, "Your loot", #mine > 0 and table.concat(mine, GRAY .. ", |r") or GRAY .. "nothing this time|r", #mine > 0 and WHITE .. #mine .. "|r" or "")
+  local cols = {{"", w = 150}, {"", w = 478}, {"", w = 130, right = true}}; if #best > 0 then parts[#parts + 1] = {t = "list", title = "Best of the raid", cols = cols, rows = best} end; parts[#parts + 1] = {t = "list", title = "You", cols = cols, rows = you}
+  local rows = {}; for i, x in ipairs(kills) do local s = C.clock(x.b.len or 0); rows[i] = {name = x.b.name, sub = x.n == 1 and "first pull" or "pull " .. x.n, r = WHITE .. s .. "|r", plain = true, cells = {WHITE .. x.b.name .. "|r", GRAY .. (x.n == 1 and "first pull" or "pull " .. x.n) .. "|r", WHITE .. s .. "|r"}} end; if #rows > 0 then parts[#parts + 1] = {t = "list", title = "Bosses", cols = {{"", w = 330}, {"", w = 298}, {"", w = 130, right = true}}, rows = rows} end
+  if #got > 0 then parts[#parts + 1] = {t = "list", title = "Who got what", right = tostring(#got), cols = {{"Item", w = 330}, {"Boss", w = 250}, {"Who", w = 178, right = true}}, rows = got} end; return parts
+end
+function T.openScore(run) if not UncappedAddonWindow or not UncappedAddonWindow:IsShown() then T.toggle() end; U.open(function() return P.score(run) end) end
 function P.runs()
   local parts, l, run, dungeon, me = {}, T.current(), nil, nil, C.me(); run, dungeon = C.rec(); local live = run and not dungeon or T.on()
   if l and (not live and l.pull < C.now() - 6 * 3600 or l.id:sub(1, 1) ~= "t" and not next(l.sr)) then l = nil end      -- old, or nobody reserved anything
+  local over = T.raidOver(); if l and not live and over and l.id:sub(1, 1) ~= "t" and T.sameRaid(over.raid, l.raid) and over.bosses[#over.bosses].t > l.pull then l = nil end      -- everything is down, so it isn't the next raid any more
   if l and not live and l.id:sub(1, 1) == "t" then for _, d in ipairs(C.db().dungeons) do if d.practice == l.id and C.now() - (d.last or 0) > 1200 then l = nil; break end end end      -- a practice run that is over
   if l or live then
     local mine, ids, have, others = {}, {}, {}, {}; for id, who in pairs(l and l.sr or {}) do for _, n in ipairs(who) do have[n] = true; if n == me then ids[#ids + 1] = id; others[id] = #who - 1 end end end; table.sort(ids); local picked = 0; for _ in pairs(have) do picked = picked + 1 end
@@ -902,8 +940,8 @@ function P.runs()
     end
   end
   local was, on2 = T.lastRaid(); if was and not on2 and not live then local n, left = #T.gotRows(was), #T.leftWithMe()
-    parts[#parts + 1] = {t = "list", title = "Your last raid", cols = {{"Your last raid", w = 270}, {"", w = 348}, {"", w = 140, right = true}}, rows = {{name = "Who got what", sub = was.raid .. ", " .. n .. " items", r = left > 0 and GOLD .. left .. " to mark for DE|r" or ACCENT .. "open|r", click = function() U.open(T.tonightPage) end, cells = {WHITE .. "Who got what|r", was.raid .. ", " .. n .. " items", left > 0 and GOLD .. left .. " to mark for DE|r" or ACCENT .. "open|r"}}}} end
-  if not live then local al = awayList(); if al then parts[#parts + 1] = al end end; parts[#parts + 1] = T.lockPart(); nextParts(parts, live); return parts
+    parts[#parts + 1] = {t = "list", title = over and "Raid completed!" or "Your last raid", cols = {{over and "Raid completed!" or "Your last raid", w = 270}, {"", w = 348}, {"", w = 140, right = true}}, rows = {{name = "Score card", sub = was.raid .. ", " .. C.downOf(was) .. " down", r = ACCENT .. "open|r", click = function() U.open(function() return P.score(was) end) end, cells = {WHITE .. "Score card|r", was.raid .. ", " .. C.downOf(was) .. " down", ACCENT .. "open|r"}}, {name = "Who got what", sub = was.raid .. ", " .. n .. " items", r = left > 0 and GOLD .. left .. " to mark for DE|r" or ACCENT .. "open|r", click = function() U.open(T.tonightPage) end, cells = {WHITE .. "Who got what|r", was.raid .. ", " .. n .. " items", left > 0 and GOLD .. left .. " to mark for DE|r" or ACCENT .. "open|r"}}}} end
+  if not live then local sc = T.siteCard(); if sc then parts[#parts + 1] = sc end end; if not live then local al = awayList(); if al then parts[#parts + 1] = al end end; parts[#parts + 1] = T.lockPart(); nextParts(parts, live); return parts
 end
 -- Testing: officers only. A practice run from start to end: is everything ready, open the rolls, and does the loot end up with the winner
 function P.testing()
@@ -997,7 +1035,7 @@ function P.toSite()
     {t = "list", title = "What's missing there", right = "as far as the addon knows", cols = {{"Raid", w = 190}, {"Date", w = 120}, {"", w = 150}, {"", w = 140}, {"", w = 158, right = true}}, rows = rows},
     {t = "note", h = 96, note = WHITE .. "1.|r " .. GRAY .. "Press the button, then Ctrl+C.|r\n" .. WHITE .. "2.|r " .. GRAY .. "On uncapped.win: Loot Log, Add a raid, paste it in the box.|r\n" .. WHITE .. "3.|r " .. GRAY .. "Use this raid, check who got what, Publish for everyone. Once for each raid. The bank goes in by itself.|r\n" .. WHITE .. "4.|r " .. GRAY .. "Copy for addon up there, paste it in the search box here. Then this list is empty.|r"}}
 end
-function M.raids() local l, al, up, bn = {}, awayList(), #T.notOnSite(), T.bankNew(); if up + bn > 0 then l[1] = {head = "For the website"}; l[2] = {name = "Copy to the website", sub = up == 0 and "New lines in the guild bank" or up == 1 and "1 raid isn't there yet" or up .. " raids aren't there yet", r = "", click = function() U.open(P.toSite, true) end}; if not al then l[3] = {head = "Past raids"} end end; if al then l[#l + 1] = {head = "Raiding right now"}; lines(l, al); l[#l + 1] = {head = "Past raids"} end; lines(l, runList(true, 5000), true); return l end
+function M.raids() local l, al, up, bn = {}, awayList(), #T.notOnSite(), T.bankNew(); local sr = T.siteRows(); if #sr > 0 then l[1] = {head = "Website"}; lines(l, {rows = sr}); if not al then l[#l + 1] = {head = "Past raids"} end end; if al then l[#l + 1] = {head = "Raiding right now"}; lines(l, al); l[#l + 1] = {head = "Past raids"} end; lines(l, runList(true, 5000), true); return l end
 function M.mine() local l = {}; lines(l, runList(false, 5000), true); return l end
 function M.met() local l = {}; for _, x in ipairs(T.metList()) do local n, m = x.n, x.m; l[#l + 1] = {name = C.classed(n, m.c), sub = m.note or (m.w or "") .. ", " .. date2(m.at), r = strip(T.metWord(m) or ""), click = function() U.open(function() return P.metOne(n) end) end} end; return l end
 function M.bosses() local l = {}; for _, raid in ipairs(T.RAIDS) do local j = T.journal(raid); if #j > 0 then local p = P.bosses(raid); local left, more = 0, 0; for _, o in ipairs(j) do local n, own, strong = T.countBis(o.ids); left, more = left + n - own, more + strong end

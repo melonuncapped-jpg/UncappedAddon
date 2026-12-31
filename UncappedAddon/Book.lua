@@ -438,14 +438,20 @@ local function tick() C_Timer.After(30, tick); pcall(T.raidAlerts) end; C_Timer.
 local function away(key) local db = C.db(); db.away = db.away or {}; for k, x in pairs(db.away) do if now() - x.at > 4 * 3600 then db.away[k] = nil end end; local x = db.away[key] or {lead = key, kills = {}, start = now()}; db.away[key] = x; x.at = now(); return x end
 local function raidOf(boss) for _, raid in ipairs(RAIDS) do for _, o in ipairs(T.journal(raid)) do if o.n ~= "Trash" and o.n ~= "Boss not known yet" and sameBoss(o.n, boss) then return raid end end end; for _, x in pairs(C.db().site) do local ok, r = pcall(C.unpackRaid, x); if ok and r then for _, b in ipairs(r.bosses) do if b.name == boss then return r.raid end end end end end
 local function addKill(x, name, len, pull, ids) for _, k in ipairs(x.kills) do if k.n == name then k.len = len or k.len; k.pull = pull or k.pull; if ids and ids ~= "" then k.ids = ids end; return end end; x.kills[#x.kills + 1] = {n = name, t = now(), len = len, pull = pull, ids = ids} end
+function T.awayDone(x) local all = x.raid and T.bossCount(x.raid) or 0; if all == 0 or x.said or math.max(#x.kills, x.down or 0, T.cardDown(x) or 0) < all then return end; x.said = true; if not C.db().nokills then C.say(GOOD .. (x.lead:match("^%S+") or x.lead) .. "'s " .. x.raid .. " is completed!|r All " .. all .. " down. See it on Next raid.") end end
 function T.awayKill(who, leader, size, name, len, pull, ids)
-  local x = away(leader ~= "" and leader or who); x.from = who; x.size = size and size > 0 and size or x.size; x.raid = raidOf(name) or x.raid; local before = #x.kills; addKill(x, name, len, pull, ids); if #x.kills > before then x.last = {n = name, ok = true, t = now(), pull = pull} end; C.refresh()
+  local x = away(leader ~= "" and leader or who); x.from = who; x.size = size and size > 0 and size or x.size; x.raid = raidOf(name) or x.raid; local before = #x.kills; addKill(x, name, len, pull, ids); if #x.kills > before then x.last = {n = name, ok = true, t = now(), pull = pull} end; T.awayDone(x); C.refresh()
 end
+-- the kill goes out right away, the drops follow when the body is looted. The leader's copy is first, so it isn't said twice
+local born, saidKill = GetTime(), {}
+function T.killDelay() local ok, l, a = pcall(function() return UnitIsGroupLeader("player"), UnitIsGroupAssistant("player") end); return ok and not isSecret(l) and l == true and 0.3 or ok and not isSecret(a) and a == true and 1 + math.random() or 2.5 + math.random() * 5 end
+function T.killSaid(name) return saidKill[name] ~= nil and GetTime() - saidKill[name] < 900 end
+function T.killLine(name, leader, size, len, pull) return GOOD .. name .. " is down!|r " .. WHITE .. ((leader or "") ~= "" and (leader:match("^%S+") or leader) .. "'s " or "") .. ((size or 0) > 0 and size .. "-man" or "raid") .. "|r" .. GRAY .. ", " .. ("%d:%02d"):format(math.floor((len or 0) / 60), (len or 0) % 60) .. ((pull or 1) > 1 and ", pull " .. pull or ", first pull") .. "|r" end
 function T.awayHeard(who, rest)
   local raid, size, leader, down, wipes, name, ok, pull, len = rest:match("^=R;([^;]*);(%d+);([^;]*);(%d+);(%d+);([^;]*);([01]);(%d+);(%d+)$"); if not raid then return end
   T.saidProgress = T.saidProgress or {}; if T.member(who) then T.saidProgress[name .. ok .. pull] = GetTime(); T.heardProgress = GetTime(); return end
   local x = away(leader ~= "" and leader or who); x.from, x.raid, x.size, x.down, x.wipes = who, raid, tonumber(size), tonumber(down), tonumber(wipes)
-  if name ~= "" then local same = x.last and x.last.n == name and x.last.ok == (ok == "1") and x.last.pull == tonumber(pull); if not same then x.last = {n = name, ok = ok == "1", t = now(), pull = tonumber(pull)} end; if ok == "1" then addKill(x, name, tonumber(len), tonumber(pull)) end end; C.refresh()
+  if name ~= "" then local same = x.last and x.last.n == name and x.last.ok == (ok == "1") and x.last.pull == tonumber(pull); if not same then x.last = {n = name, ok = ok == "1", t = now(), pull = tonumber(pull)} end; if ok == "1" then local before = #x.kills; addKill(x, name, tonumber(len), tonumber(pull)); if #x.kills > before and GetTime() - born > 90 and not T.killSaid(name) then saidKill[name] = GetTime(); if not C.db().nokills then C.say(T.killLine(name, leader, tonumber(size), tonumber(len), tonumber(pull))) end end; T.awayDone(x) end end; C.refresh()
 end
 function T.tellProgress(run, b, tries)
   if (run.guild or 0) < 5 or C.rec() ~= run then return end; local pull, wipes, leader = 0, 0, ""
@@ -453,7 +459,7 @@ function T.tellProgress(run, b, tries)
   local name = b.name:gsub("[;\n]", " "):sub(1, 50); local key = name .. (b.ok and 1 or 0) .. pull; T.saidProgress = T.saidProgress or {}; if T.saidProgress[key] and GetTime() - T.saidProgress[key] < 300 then return end
   if IsInRaid() then for i = 1, GetNumGroupMembers() do local n, rank = GetRaidRosterInfo(i); if not isSecret(rank) and rank == 2 then leader = short(n) or "" end end end
   if C.send("GUILD", ("O;=R;%s;%d;%s;%d;%d;%s;%d;%d;%d"):format(run.raid:gsub(";", " "):gsub("^The ", ""), run.size or 0, leader, C.downOf(run), wipes, name, b.ok and 1 or 0, pull, b.len or 0)) == "ok" then T.saidProgress[key] = GetTime(); C_Timer.After(3, function() pcall(T.tellKills, run, leader) end)
-  elseif (tries or 0) < 45 then C_Timer.After(20, function() pcall(T.tellProgress, run, b, (tries or 0) + 1) end) end
+  elseif (tries or 0) < 45 then C_Timer.After(b.ok and (tries or 0) < 8 and 2 or 20, function() pcall(T.tellProgress, run, b, (tries or 0) + 1) end) end
 end
 -- O;=K;leader;boss^seconds ago^length^pull^item.item;... = every kill so far. A copy that missed one (reload, own boss fight) fills it in
 function T.tellKills(run, leader)

@@ -3,6 +3,11 @@
 ## 0.65.0 (test version), Dec 30, 2026
 - The pop-up when another guild raid kills a boss: never while you are in a raid or dungeon yourself. New buttons on it: "Mute for 6 hours" and "Mute for good". Chat still has the kill and the drops, Settings turns the pop-up back on
 - The roll window stays on after a /reload
+- Raid completed! When every boss is down, a pop-up opens the score card: bosses, wipes, top damage and healing, hardest boss, your own numbers and loot, who got what. It is on Next raid and on every raid in Past raids, for everybody in the guild
+- Boss kills of another guild raid are in chat right away now, the drops follow when the body is looted
+- Search for recipes nobody in the guild knows yet, and where to get them. Raid recipes and some vendor formulas are built in, dungeon recipes come from the addon Dungeon Journal if you have it
+- Officers: "Send to the website" and "Get from the website" on top of Next raid and Past raids
+- Fixed: the mats of an enchant showed a price that was far too low
 - Settings, "Our chat lines go to": pick the chat tab
 - Fixed: the addon said soft reserves are locked before they were
 
