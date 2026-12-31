@@ -1,4 +1,4 @@
--- Uncapped Addon 0.64.0 (test version)
+-- Uncapped Addon 0.65.0 (test version)
 -- The guild addon of <Uncapped>. Works by itself, there is nothing to press.
 -- * In a raid it writes down bosses, pulls, who was there, drops, and who the loot was handed to. Dungeons are saved the same way, but only on this PC: they are never shared or sent.
 -- * Damage, healing and deaths per boss come from the game's own meter. Guild raids are shared with the guild (Nums.lua), dungeons stay on this PC.
@@ -11,10 +11,10 @@
 -- Always on for every character in <Uncapped>, unless it is turned off in the Me tab. Outside <Uncapped> the addon is closed.
 -- /uncapped = open the window. The new window is in Window.lua, recipes and the BiS list are in Book.lua. /uncapped old = the window from 0.15
 
-local ADDON, VERSION, PREFIX, GUILD = "UncappedAddon", "0.64.0", "UNCAPPED3", "Uncapped"
+local ADDON, VERSION, PREFIX, GUILD = "UncappedAddon", "0.65.0", "UNCAPPED3", "Uncapped"
 local db, whoami
 local _, T = ...; T = T or {}   -- shared with Book.lua and Window.lua: practice runs, rolls, kill counters, weekly quest. T.on() = we are in a practice run right now
-local say = function(t) print("|cffd7b8ff[Uncapped Addon]|r " .. t) end
+local say = function(t) t = "|cffd7b8ff[Uncapped Addon]|r " .. t; local ok, f = pcall(function() return T.chatTab and T.chatTab() end); if ok and f then f:AddMessage(t) else print(t) end end
 
 ---------------------------------------------------------------- helpers
 local isSecret = issecretvalue or function() return false end
@@ -639,7 +639,7 @@ function T.news(who, rest)
     local out, wait = {}, false; for i, id in ipairs(list) do local get = C_Item.GetItemInfo or GetItemInfo; local _, link = get(id); if not link then wait = true end; out[i] = link or "item " .. id end
     if wait and tries < 6 then C_Timer.After(1, function() show(tries + 1) end); return end
     local lines = {}; for i, link in ipairs(out) do if i <= 6 then local ok, icon = pcall(function() return C_Item.GetItemIconByID(list[i]) end); lines[i] = "|T" .. (ok and icon or 134400) .. ":13:13:0:0:64:64:5:59:5:59|t " .. link:gsub("|h%[(.-)%]|h", "|h%1|h") end end; if #out > 6 then lines[7] = GRAY .. "and " .. #out - 6 .. " more|r" end
-    if #toasts < 6 then toasts[#toasts + 1] = {title = GOOD .. name .. " is down!|r", text = #lines > 0 and table.concat(lines, "\n") or GRAY .. "No epics seen|r", lines = math.max(1, #lines), icon = list[1] and select(2, pcall(function() return C_Item.GetItemIconByID(list[1]) end)) or nil} end; T.toast()
+    if not IsInRaid() and #toasts < 6 then toasts[#toasts + 1] = {title = GOOD .. name .. " is down!|r", text = #lines > 0 and table.concat(lines, "\n") or GRAY .. "No epics seen|r", lines = math.max(1, #lines), icon = list[1] and select(2, pcall(function() return C_Item.GetItemIconByID(list[1]) end)) or nil} end; T.toast()
     say(line .. (#out > 0 and GRAY .. ". Dropped:|r " .. table.concat(out, " ") or ""))
   end
   show(0)
@@ -1231,7 +1231,7 @@ end
 
 T.current = currentList
 -- the list is locked and you are not on it
-function T.locked(l) return l.id:sub(1, 1) == "t" or l.made >= l.pull - 3600 or now() >= l.pull - 3600 end
+function T.locked(l) return l.id:sub(1, 1) == "t" or now() >= T.lockTime(l.pull) end
 function T.noReserve(l) if not l or not next(l.sr) then return end;      -- nobody reserved anything: nothing to warn about
   for _, who in pairs(l.sr) do for _, n in ipairs(who) do if n == whoami then return end end end
   if l.id:sub(1, 1) ~= "t" then return T.locked(l) and "Soft reserves are locked and you have none. You can still roll, after the reserves in your step." or "You have no soft reserve yet. Pick yours on uncapped.win before they lock." end

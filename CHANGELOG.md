@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.65.0 (test version), Dec 30, 2026
+- When you are in a raid, boss kills of another guild raid only show up in chat, no pop-up in the middle of the screen
+- Settings, "Our chat lines go to": pick the chat tab
+- Fixed: the addon said soft reserves are locked before they were
+
 ## 0.64.0 (test version), Dec 30, 2026
 - Buy or craft: green is a gain, red is a loss. One box if you need the item, one if you want to sell it, after the auction house cut, with the percent
 - Price of an item: a small chart of the last 21 days from your own Auctionator scans. Green = up, red = down

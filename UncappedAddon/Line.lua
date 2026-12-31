@@ -85,6 +85,7 @@ end
 function T.nextLock(t)                       -- Monday, 11:59 PM Eastern, and the Tuesday that raid week starts with
   t = t or C.now(); local e = t + eastern(t); local days = math.floor(e / 86400); local l = (days + (1 - (days + 4) % 7) % 7) * 86400 + 86340; if l <= e then l = l + 7 * 86400 end; return l - eastern(l + 5 * 3600), date("!%Y-%m-%d", l + 3600)
 end
+function T.lockTime(pull) if math.abs(pull - TEST.lock) < 3 * 3600 then return TEST.lock end; return (T.nextLock(pull - 7 * 86400)) end      -- when the soft reserves of a raid locked
 function T.pasteMine(text)
   local body, sum = text:gsub("[\r\n`]", ""):match("(UNS1~.*)~(%d+)%s*$"); if not body or C.checksum(body) ~= tonumber(sum) then return "Part of your picks is missing. Copy them again on uncapped.win." end
   local week, raid, lock, made, who, ids = body:match("^UNS1~([%d%-]+)~([^~]*)~(%d+)~(%d+)~([^~]*)~([%d%.]*)$"); if not week then return "This is from another version." end
@@ -141,3 +142,8 @@ function T.lockTell()
 end
 local before = T.noteReserve; function T.noteReserve(...) pcall(T.lockTell); return before(...) end
 local function again() pcall(T.lockTell); C_Timer.After(300, again) end; C_Timer.After(40, again)
+---------------------------------------------------------------- which chat tab our lines go to. Not set, or the tab is gone = the first one, like before
+local function tabs() local o = {}; for i = 1, NUM_CHAT_WINDOWS or 10 do local ok, name, _, _, _, _, _, shown, _, docked = pcall(GetChatWindowInfo, i); if ok and i ~= 2 and type(name) == "string" and name ~= "" and (i == 1 or shown or docked) and _G["ChatFrame" .. i] then o[#o + 1] = {n = name, f = _G["ChatFrame" .. i], i = i} end end; return o end
+function T.chatTab() local db = C.db(); local want = db and db.map and db.map.chat; if not want then return end; for _, x in ipairs(tabs()) do if x.n == want and x.i ~= 1 then return x.f end end end
+function T.chatName() local f = T.chatTab(); return f and C.db().map.chat or "the first tab" end
+function T.chatNext() local l, now2, map = tabs(), 1, C.db().map; for i, x in ipairs(l) do if x.n == map.chat then now2 = i end end; local x = l[now2 % math.max(1, #l) + 1]; map.chat = x and x.i ~= 1 and x.n or nil; C.say("our lines show up here now.") end
