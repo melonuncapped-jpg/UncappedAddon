@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.74.2 (test version), Dec 31, 2026
+- Members: the sign for people with the addon stands in front of the name now. Long names cut it off before, so it looked like they didn't have it
+
 ## 0.74.1 (test version), Dec 31, 2026
 - A new version only gets one line in your chat now, once a day. No pop-up any more
 - Every pop-up has a small x, and Escape closes it. Neither opens anything
