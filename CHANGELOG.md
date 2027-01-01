@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.78.0 (test version), Jan 1, 2027
+- One more thing for you to find yourself
+- A few sounds come a little less fast
+
 ## 0.77.0 (test version), Jan 1, 2027
 - More pages have a voice now: Testing, Command center, Past raids, Pumpers, Soft reserves, My raid check and Connect Discord. All of them are the game's own sounds. Settings, Menu sounds turns them off
 - A few more for you to find yourself. Settings, Fun sounds turns those off

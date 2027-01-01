@@ -293,7 +293,7 @@ end
 function U.draw()
   if not win or not win:IsShown() or mid.quiet then return end
   if T.outside() then return T.drawOutside() end                -- not in our guild: the links and nothing else, whatever was asked for
-  if tab ~= "mybis" or q or #stack > 0 then win.drop:Hide() end; midList(); PW = W - MENU - 1 - (mid.on and MID or 0); lay = {}; T.onPage = nil; local parts = U.page(); local live = q and #stack == 0; local make = T.onPage and T.onPage:find("^make"); T.pageSound(T.onPage, T.noVoice or live and T.onPage and (T.onPage:find("^who") or make and T.madeSaid)); if not q then T.madeSaid = nil elseif live and make then T.madeSaid = true end; total = 6 + (simple() and drawSimple(parts, 16, PW - 32, 6) or drawTerm(parts, 0, PW - 2, 0)); mid.title = parts[1] and parts[1].t == "hero" and parts[1].title or nil; U.chrome(); U.paint(); U.paintMid()
+  if tab ~= "mybis" or q or #stack > 0 then win.drop:Hide() end; midList(); PW = W - MENU - 1 - (mid.on and MID or 0); lay = {}; T.onPage = nil; local parts = U.page(); local live = q and #stack == 0; local make = T.onPage and T.onPage:find("^make"); T.pageSound(T.onPage, T.noVoice or live and T.onPage and (T.onPage:find("^who") or make and T.madeSaid)); if not q then T.madeSaid = nil elseif live and make then T.madeSaid = true end; total = 6 + (simple() and drawSimple(parts, 16, PW - 32, 6) or drawTerm(parts, 0, PW - 2, 0)); mid.title = parts[1] and parts[1].t == "hero" and parts[1].title or nil; U.chrome(); U.paint(); U.paintMid(); pcall(T.corner, win, T.onPage == "me" and simple() and total <= H - TOP - 9 - 112)
 end
 function T.outside() return C.member() ~= true end
 function T.drawOutside()
@@ -1314,6 +1314,7 @@ local ABOUT = {
   {"Good to know",
     {"Your bags", "it looks for five things: items from the BiS list, loot from our raids, potions you used on a boss, what came out of the weekly box, and the three attunement items. Nothing else in there is saved or sent"},
     {"Never", "your whispers, what people write in chat, or your mail. It only reads the game's own lines about loot and /roll"},
+    {"Small things", "your settings, and when some of the sounds last played. Only on your PC"},
     {"It doesn't act for you", "no clicking, trading or writing in chat by itself. Three exceptions: in a practice run the loot master's copy gives the item to whoever won the roll, and when an officer or the raid leader presses Tell the raid, the missing buffs go to raid chat, and when you press Welcome on the Links page, one line with our links goes to guild chat"},
     {"No locks on files", "the pages decide who sees what. But somebody who opens their own addon file on their PC could also find flasks and parses of others in it"},
     {"The website", "gets nothing from this addon by itself, only what somebody uploads there by hand: bosses, who was there, drops who has them, the guild bank log, and for guild members at level 60: class, rank, addon version, spec, item level and professions. Never who is online or when, never alts. Officers see there when a spec doesn't match the roster. The site also reads Blizzard's armory and our public Warcraft Logs, those are open to everybody"},

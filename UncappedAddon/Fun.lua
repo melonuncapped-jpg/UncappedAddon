@@ -393,14 +393,40 @@ function T.deadSound() if GetTime() - lastDead > 6 then lastDead = GetTime(); T.
 local function fighting() return InCombatLockdown() or T.bossFight() and IsInRaid() end
 -- people have a voice too, by race: {men, women}. The game's own guild list says who is what, nothing is written down or sent
 local RACES = {Orc = {6023, 6029}, Scourge = {6044, 6048}, Troll = {5942, 5954}, Tauren = {6010, 6064}}; T.RACES = RACES
-local pokes, calm, mad, lastWho = {}, -999, -999, nil
+local pokes, calm, mad, lastWho, said, at = {}, -999, -999, nil, 0, {5, 10, 15}
+local function voiceOf(n)
+  local x = T.roster()[n]; local ok, _, _, _, race, sex = pcall(GetPlayerInfoByGUID, x and x.g or ""); if not ok or C.isSecret(race) or C.isSecret(sex) then return end
+  local v = RACES[race or ""]; return v and v[sex == 3 and 2 or 1]
+end
+-- now and then somebody answers. Whoever keeps clicking gets one annoyed line, later a second one, and only then they've had enough
 function T.poked(n)
   local t = GetTime(); if t < mad or fighting() then return end
-  pokes[#pokes + 1] = t; while pokes[1] and t - pokes[1] > 30 do table.remove(pokes, 1) end
-  if #pokes >= 8 then pokes, mad = {}, t + 600; T.tick("touch"); return end
-  if t < calm or n == lastWho then return end; lastWho = n; if math.random(10) ~= 1 then return end
-  local x = T.roster()[n]; local ok, _, _, _, race, sex = pcall(GetPlayerInfoByGUID, x and x.g or ""); if not ok or C.isSecret(race) or C.isSecret(sex) then return end
-  local v = RACES[race or ""]; v = v and v[sex == 3 and 2 or 1]; if v then calm = t + 120; SND.race.id = v; T.tick("race") end
+  pokes[#pokes + 1] = t; while pokes[1] and t - pokes[1] > 90 do table.remove(pokes, 1) end
+  local k = #pokes; if k == 1 then said, at = 0, {math.random(4, 6), math.random(9, 11), math.random(14, 17)} end
+  if said >= 2 and k >= at[3] then pokes, mad = {}, t + 600; T.tick("touch"); return end
+  local must = said == 0 and k >= at[1] or said == 1 and k >= at[2]; if not must and (t < calm or n == lastWho or math.random(10) ~= 1) then lastWho = n; return end
+  lastWho = n; local v = voiceOf(n); if v then calm, said = t + 120, said + 1; SND.race.id = v; T.tick("race") end
+end
+---------------------------------------------------------------- somebody lives in the corner of the Overview
+local LIVES, REST = {{id = 6192}, {id = 6196}, {id = 6197}, {file = 558144}, {file = 558133}, {file = 558142}, {file = 558146}}, 3600
+local unit, step, last, busy = nil, 0, -999, false
+local function move(n) pcall(unit.SetAnimation, unit, n) end
+local function dress() pcall(unit.SetDisplayInfo, unit, 10038); move(busy and 69 or 0) end
+local function poke()
+  local t = GetTime(); if busy or t - last < 0.5 then return end; step = t - last > 60 and 1 or step + 1; last = t
+  local s = LIVES[step]; SND.unit = {id = s.id, file = s.file, fun = true, voice = true}; T.snd("unit")
+  if step < #LIVES then move(60); C_Timer.After(2.5, function() if last == t and not busy then move(0) end end); return end
+  busy, step = true, 0; C.db().map.rest = C.now() + REST; unit.b:Hide(); move(69)
+  C_Timer.After(5, function() local a = 1; local function fade() a = a - 0.1; if a > 0 then pcall(unit.SetAlpha, unit, a); C_Timer.After(0.05, fade) else busy = false; unit:Hide(); pcall(unit.SetAlpha, unit, 1) end end; fade() end)
+end
+-- win = our window, room = the corner is free. It never stands on a line
+function T.corner(win, room)
+  local map = C.db().map; local here = room and not map.nofunsnd and not fighting() and (busy or (map.rest or 0) < C.now()); if not here then if unit and not busy then unit:Hide() elseif unit then unit:SetShown(room) end; return end
+  if not unit then
+    local ok, f = pcall(CreateFrame, "PlayerModel", nil, win); if not ok or not f then return end; unit = f; f:SetSize(91, 100); f:SetPoint("BOTTOMRIGHT", win, "BOTTOMRIGHT", -20, 12); f:SetFrameLevel(win:GetFrameLevel() + 12); f:Hide(); f:SetScript("OnShow", dress)
+    local b = CreateFrame("Button", nil, f); f.b = b; b:SetSize(64, 92); b:SetPoint("BOTTOM", f, "BOTTOM", 0, 4); b:SetFrameLevel(f:GetFrameLevel() + 1); b:SetScript("OnClick", poke)
+  end
+  if not unit:IsShown() then unit.b:SetShown(not busy); unit:Show(); dress() end
 end
 function T.askSound() if math.random(40) == 1 and not fighting() then T.tick("ask") end end
 local opens = math.random(2, 3)
