@@ -381,7 +381,7 @@ function T.mainSet(t)
   if not hit then return nil, "Nobody in the guild is called " .. t .. ". Type the whole name of your raider." end; if hit == me then return nil, "That is this character." end; db.altHere[me] = hit; return true, hit
 end
 -- an alt that doesn't raid itself: its raider picks the soft reserves, so nobody asks here
-function T.justAlt() local b = T.bis(); return T.mainOf() ~= nil and not (b and b.who[C.me()]) end
+function T.justAlt() local b = T.bis(); if b and b.who[C.me()] then return false end; local l = UnitLevel("player"); return T.mainOf() ~= nil or type(l) == "number" and not C.isSecret(l) and l > 0 and l < 60 end      -- nobody below 60 raids with us
 function T.connected() local b = T.bis(); if not b or not next(b.link) then return nil end; if b.link[C.me()] or b.link[T.mainOf() or ""] then return true end; for n in pairs(C.db().on) do if b.link[n] then return true end end; return false end
 function T.needLink()
   local db = C.db(); if not db or not C.active() or (UnitLevel("player") or 0) < 60 then return false end; if T.mainOf() then return false end; local c = T.connected(); if c then return false end
