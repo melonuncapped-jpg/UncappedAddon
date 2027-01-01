@@ -399,7 +399,7 @@ function myLoot(few) local l = lootList(C.me(), few); l.title = "My raid loot"; 
 ---------------------------------------------------------------- the Command center
 local room = "loot"
 local SECRET = "Only officers and raid leaders see this page."
-local ROOMS = {{"loot", "Loot"}, {"audit", "Audit"}, {"come", "Attendance"}, {"perf", "Performance"}, {"parse", "Parses"}, {"pot", "Disenchants"}}
+local ROOMS = {{"loot", "Loot"}, {"audit", "Audit"}, {"come", "Attendance"}, {"perf", "Performance"}, {"parse", "Parses"}, {"pot", "Disenchants"}, {"door", "Joined and left"}}
 local MATS2 = {[20725] = "Nexus Crystal", [274030] = "Malleable Essence of Nature", [14344] = "Large Brilliant Shard"}
 local function who(n, c) return C.classed(n, c or C.classOf(n)) end
 local function officerPage(fn) return function() U.open(function() return T.deSee() and fn() or {{t = "note", h = 44, note = SECRET}} end) end end
@@ -450,6 +450,18 @@ local function comeOf(n)
   for _, e in ipairs(p.log) do local st = e.there and GOOD .. "there|r" or e.ok and GOLD .. "excused|r" or WARN .. "missed|r"; local fn = not e.there and C.isOfficer(C.me()) and function() T.excuse(n, e.key, not e.ok) end or nil; local sub = date("week of %b %d", e.week) .. (e.alt and ", on " .. e.alt or "") .. (e.ok and e.by and ", excused by " .. e.by or "")
     rows[#rows + 1] = {name = e.raid, sub = sub, r = not fn and st or nil, plain = true, btn = fn and {e.ok and "Undo" or "Excuse", fn} or nil, cells = {WHITE .. e.raid .. "|r", GRAY .. sub .. "|r", st .. (fn and GRAY .. "  " .. (e.ok and "undo" or "click to excuse") .. "|r" or "")}} end
   return {{t = "hero", title = who(n, p.c), sub = p.came .. " of " .. p.all .. " raids" .. (p.excused > 0 and ", " .. p.excused .. " excused" or "") .. ". " .. SECRET}, {t = "list", title = "Raid by raid", right = "the last 10 weeks, from the first raid with us", cols = {{"Raid", w = 220}, {"", w = 310}, {"", w = 228, right = true}}, rows = rows}}
+end
+-- who joined and who left. Officers only, the raid leader of a night doesn't see it
+function P.door(parts)
+  local l, g, rows, came, went = T.goneList(), T.roster(), {}, 0, 0; local month = C.now() - 30 * 86400
+  for i, x in ipairs(l) do local out = x.k ~= "join"; if x.t > month then if out then went = went + 1 else came = came + 1 end end
+    local long; if out then for j = i + 1, #l do if l[j].n == x.n and l[j].k == "join" then long = math.floor((x.t - l[j].t) / 86400); break end end end
+    local what = x.k == "join" and GOOD .. "+ joined|r" or x.k == "kick" and WARN .. "- removed|r" or WARN .. "- left|r"; local how = x.by and (x.k == "join" and "invited by " or "by ") .. x.by or x.rough and "seen in the guild list" or ""; if long then how = how .. (how ~= "" and ", " or "") .. (long < 1 and "here less than a day" or "here " .. long .. (long == 1 and " day" or " days")) end
+    if x.k == "join" and not g[x.n] then how = how .. (how ~= "" and ", " or "") .. "not in the guild any more" end; local when = date(x.h and "%b %d, about %I %p" or "%b %d, %I:%M %p", x.t):gsub(" 0", " ")
+    rows[i] = {name = C.classed(x.n, x.c), sub = how, r = what, rsub = when, wide = 170, plain = not g[x.n], click = g[x.n] and function() U.open(function() return P.person(x.n) end) end or nil, s = {x.n, out and 1 or 0, how, x.t}, cells = {C.classed(x.n, x.c), what, GRAY .. how .. "|r", WHITE .. when .. "|r"}} end
+  parts[#parts + 1] = {t = "note", h = 44, note = "From the game's own guild log and the guild list. The game only keeps the newest ones, this page keeps what it has seen. It stays on officers' PCs."}
+  if #rows == 0 then parts[#parts + 1] = {t = "note", h = 30, note = "Nothing yet. It looks every ten minutes, and each time you open this page."}; return end
+  parts[#parts + 1] = {t = "list", table = true, key = "door", title = "Last 30 days: " .. GOOD .. "+" .. came .. "|r " .. GRAY .. "joined,|r " .. WARN .. "-" .. went .. "|r " .. GRAY .. "left|r", right = "click a column to sort", cols = {{"Who", w = 190}, {"What", w = 110}, {"How", w = 300}, {"When", w = 158, right = true}}, rows = rows}
 end
 local function roomCome(parts)
   local a = T.attendance(); parts[#parts + 1] = {t = "note", h = 60, note = "Counted from our raid records: at least 5 guild members = a guild run. Hyjal, Barrow and Onyxia count once a week each, whichever raid ID somebody was in. It starts with a person's first raid with us and looks back 10 weeks. A bench or a good excuse is not a miss: click the name, then Excuse."}
@@ -517,8 +529,8 @@ local function roomParse(parts)
 end
 function P.room()
   if not T.deSee() then return {{t = "note", h = 60, note = SECRET}} end
-  local pills = {}; for i, x in ipairs(ROOMS) do pills[i] = {t = x[2], on = room == x[1], fn = function() room = x[1]; off = 0; U.draw() end} end; local parts = {{t = "pills", pills = pills}, {t = "note", h = 26, note = GOLD .. SECRET .. "|r"}}; if room == "audit" then T.onPage = "audit" end
-  if room == "pot" then for _, x in ipairs(P.pot()) do parts[#parts + 1] = x end else (room == "audit" and roomAudit or room == "come" and roomCome or room == "perf" and roomPerf or room == "parse" and roomParse or roomLoot)(parts) end; return parts
+  local officer = C.isOfficer(C.me()); if room == "door" and not officer then room = "loot" end; local pills = {}; for i, x in ipairs(ROOMS) do if x[1] ~= "door" or officer then pills[i] = {t = x[2], on = room == x[1], fn = function() room = x[1]; off = 0; if room == "door" then T.goneAsk() end; U.draw() end} end end; local parts = {{t = "pills", pills = pills}, {t = "note", h = 26, note = GOLD .. (room == "door" and "Only officers see this page." or SECRET) .. "|r"}}; if room == "audit" then T.onPage = "audit" end
+  if room == "pot" then for _, x in ipairs(P.pot()) do parts[#parts + 1] = x end elseif room == "door" then P.door(parts) else (room == "audit" and roomAudit or room == "come" and roomCome or room == "perf" and roomPerf or room == "parse" and roomParse or roomLoot)(parts) end; return parts
 end
 function T.openRoom(x) room = x or "loot"; U.go("room") end
 function P.person(n, job)          -- job = opened from that profession, so its recipes come along
@@ -622,7 +634,7 @@ end
 function T.pricesIn(id) if U.shown() and T.onPage == "price " .. id and #T.prices(id) > 0 then T.snd("done") end end
 function P.ah(id)
   T.onPage = "price " .. id
-  T.askPrice(id); T.askWhere(id); local n = T.name(id); local what, sell, quality, isGear = T.about(id); if not n then pcall(C_Item.RequestLoadItemDataByID, id) end; local l, lo, hi = T.prices(id); local wait = T.asking(id)
+  T.askPrice(id); T.askSpot(id); local n = T.name(id); local what, sell, quality, isGear = T.about(id); if not n then pcall(C_Item.RequestLoadItemDataByID, id) end; local l, lo, hi = T.prices(id); local wait = T.asking(id)
   local parts = {{t = "hero", title = n or "Item " .. id, link = "item:" .. id, icon = T.itemIcon(id), sub = (what and what .. (sell > 0 and (what ~= "" and ", " or "") .. "a vendor pays " .. T.gold(sell) or "") or T.ahAlone() and "Your own auction scans" or "Auction prices from the guild") .. (wait and ", asking the guild for prices..." or ""), btn = {T.watched(id) and "Stop watching" or "Watch", function() T.watch(id); U.draw() end, 112}}}
   if #l == 0 then parts[2] = {t = "note", h = 60, note = wait and "Give it a few seconds." or T.ahAlone() and "None of your own scans has this. You don't share auction prices, so you don't see the guild's. Settings turns it on." or "Nobody online has a price for this. They need Auctionator, this version of the addon, and a scan where the item was up."}; for _, x in ipairs(P.origin(id, n, sell, quality, isGear)) do parts[#parts + 1] = x end; return parts end
   local top = l[1]; parts[2] = {t = "nums", nums = {{GOLD .. T.gold(top.p) .. "|r" .. (top.up and "  " .. GRAY .. top.up .. " up|r" or ""), "Newest scan, " .. dayText(top.d)}, {lo and WHITE .. T.gold(lo) .. "|r" or GRAY .. "-|r", "Lowest, 7 days"}, {hi and WHITE .. T.gold(hi) .. "|r" or GRAY .. "-|r", "Highest, 7 days"}, {WHITE .. #l .. "|r", #l == 1 and "Person with scans" or "People with scans"}}}; local days = T.scanDays(id); if #days > 1 then parts[#parts + 1] = {t = "chart", days = days} end
@@ -1297,6 +1309,7 @@ local ABOUT = {
     {"Soft reserve test", "when soft reserves are tried out for a real raid, only officers' copies get that list. They see what would have been different. It changes nobody's place in line"},
     {"Raid buffs", "who has Fortitude, Mark of the Wild, Intellect, Spirit and blessings on right now. Anybody in the raid can see that in the game too. It isn't saved"},
     {"Flasks and food", "who had them before each pull in guild raids. Everybody else only sees their own, with the pulls where something was missing"},
+    {"Who joined and who left", "from the game's own guild log and the guild list: who, when, who invited or removed them. It stays on the officer's PC, nothing is sent"},
     {"The guild list", "an officer's copy saves it from the game for the website: name, rank, level, class, last online, professions. No notes, no zones"}},
   {"Why we look at raid loot after the raid",
     {"The short answer", "raid is a team sport, not a personal farming device"},

@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.79.0 (test version), Jan 1, 2027
+- New for officers: Command center, Joined and left. Who joined or left the guild, when, and who invited or removed them
+- Fixed: an item page could show an error for an officer who had just been at the guild bank
+
 ## 0.78.0 (test version), Jan 1, 2027
 - One more thing for you to find yourself
 - A few sounds come a little less fast

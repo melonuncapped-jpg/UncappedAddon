@@ -17,7 +17,7 @@ end
 function T.hasJournal() local ok, x = pcall(journal); return ok and x ~= nil end
 ---------------------------------------------------------------- asking the guild
 local got, asked, gave, many, manyAt = {}, {}, {}, 0, 0
-function T.askWhere(id) if T.hasJournal() or got[id] or GetTime() - (asked[id] or -9999) < 600 then return end; asked[id] = GetTime(); if C.send("GUILD", "O;=GW?;" .. id) ~= "ok" then asked[id] = GetTime() - 580 end end
+function T.askSpot(id) if T.hasJournal() or got[id] or GetTime() - (asked[id] or -9999) < 600 then return end; asked[id] = GetTime(); if C.send("GUILD", "O;=GW?;" .. id) ~= "ok" then asked[id] = GetTime() - 580 end end
 function T.whereHeard(who, rest)
   local id = tonumber(rest:match("^=GW%?;(%d+)$"))
   if id then local t = GetTime(); if not T.hasJournal() or InCombatLockdown() or not index[id] or t - (gave[id] or -999) < 30 then return true end; if t - manyAt > 60 then many, manyAt = 0, t end; if many >= 20 then return true end; many = many + 1

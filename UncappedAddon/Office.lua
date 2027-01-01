@@ -365,3 +365,43 @@ end
 -- something about the raiders changed since my last copy
 function T.crewNew() if not C.isOfficer(C.me()) then return false end; local ok, _, sum = pcall(T.crewText); return ok and sum ~= nil and sum ~= C.db().crewUp end
 function T.crewCopied() C.db().crewUp = select(2, T.crewText()) end
+---------------------------------------------------------------- who joined and who left (officers only, stays on their PC)
+-- Three ways to hear about it: the game's own guild log (by the hour, who invited or removed somebody), the line in chat, and the guild list itself compared with last time
+do
+local OUT = {left = true, kick = true}
+local function book() local db = C.db(); db.door = db.door or {}; return db.door end
+local function allowed() return C.active() and C.member() == true and C.isOfficer(C.me()) end
+local function classNow(n) local x = T.roster()[n]; local k = C.db().doorKnown; return x and x.c or k and type(k[n]) == "string" and k[n] ~= "" and k[n] or nil end
+-- near = how many seconds apart the same thing can be told by two of them
+local function note(k, n, t, by, rough, hour)
+  local l, same = book(), nil; for _, x in ipairs(l) do if x.n == n and (x.k == k or OUT[x.k] and OUT[k]) then local d = x.t - t; if math.abs(d) < 7200 or x.rough and d > -7200 or rough and x.t > t - 30 * 86400 then same = x; break end end end
+  if same then if rough then return end; if same.rough then same.rough, same.t, same.h = nil, t, hour end; if k == "kick" then same.k = "kick" end; same.by = same.by or by; return end
+  l[#l + 1] = {k = k, n = n, t = t, by = by, c = classNow(n), rough = rough or nil, h = hour}; table.sort(l, function(a, b) return a.t > b.t end); while #l > 1000 do l[#l] = nil end; return true
+end
+-- the guild list against the last time. A list that came in half (right after login) is not believed
+local function compare()
+  if not allowed() then return end; local g, all, db = T.roster(), 0, C.db(); for _ in pairs(g) do all = all + 1 end; local ok, num = pcall(GetNumGuildMembers); if all < 5 or not ok or isSecret(num) or num ~= all then return end
+  local k = db.doorKnown; local new = {}; for n, x in pairs(g) do new[n] = x.c or "" end
+  if k then local gone, many = {}, 0; for n in pairs(k) do many = many + 1; if not new[n] then gone[#gone + 1] = n end end; if #gone > math.max(8, many / 3) then return end
+    for _, n in ipairs(gone) do note("left", n, now(), nil, true) end; for n in pairs(new) do if not k[n] then note("join", n, now(), nil, true) end end end
+  db.doorKnown = new
+end
+local function readLog()
+  if not allowed() or not GetGuildEventInfo or not GetNumGuildEvents then return end; local ok, all = pcall(GetNumGuildEvents); if not ok or isSecret(all) or not all then return end; local asked, l = {}, {}
+  for i = 1, all do local fine, kind, a, b, _, y, m, d, h = pcall(GetGuildEventInfo, i); if fine and not isSecret(kind) and not isSecret(a) and not isSecret(b) and a then local t = now() - ((((y or 0) * 12 + (m or 0)) * 30 + (d or 0)) * 24 + (h or 0)) * 3600
+      if kind == "invite" and b then asked[C.short(b) or b] = C.short(a) elseif kind == "join" then l[#l + 1] = {"join", C.short(a), t} elseif kind == "quit" then l[#l + 1] = {"left", C.short(a), t} elseif kind == "remove" and b then l[#l + 1] = {"kick", C.short(b), t, C.short(a)} end end end
+  for _, x in ipairs(l) do if x[2] then note(x[1], x[2], x[3], x[4] or x[1] == "join" and asked[x[2]] or nil, nil, true) end end
+end
+local function form(s, back) return "^" .. (s or back):gsub("[%(%)%.%+%-%*%?%[%]%^%$]", "%%%0"):gsub("%%%%?%d?%$?s", "(.+)") .. "$" end
+local JOIN, LEFT, KICK = form(ERR_GUILD_JOIN_S, "%s has joined the guild."), form(ERR_GUILD_LEAVE_S, "%s has left the guild."), form(ERR_GUILD_REMOVE_SS, "%s has been kicked out of the guild by %s.")
+local function heard(text)
+  if isSecret(text) or type(text) ~= "string" or not allowed() then return end
+  local n, by = text:match(KICK); if n then note("kick", C.short(n) or n, now(), C.short(by) or by); return end
+  n = text:match(LEFT); if n then note("left", C.short(n) or n, now()); return end; n = text:match(JOIN); if n then note("join", C.short(n) or n, now()) end
+end
+function T.goneAsk() if allowed() then pcall(C_GuildInfo and C_GuildInfo.QueryGuildEventLog or QueryGuildEventLog); C_Timer.After(2, function() pcall(readLog); pcall(compare); C.refresh() end) end end
+function T.goneList() return allowed() and book() or {} end
+local e = CreateFrame("Frame"); for _, x in ipairs({"CHAT_MSG_SYSTEM", "GUILD_EVENT_LOG_UPDATE"}) do pcall(e.RegisterEvent, e, x) end
+e:SetScript("OnEvent", function(_, what, text) if not C.db() then return end; if what == "CHAT_MSG_SYSTEM" then pcall(heard, text) else pcall(readLog) end end)
+local function look() if C.db() then T.goneAsk() end; C_Timer.After(600, look) end; C_Timer.After(40, look)
+end
