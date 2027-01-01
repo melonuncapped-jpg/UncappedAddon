@@ -26,7 +26,7 @@ local paint
 local function close() if f then f:Hide() end end
 local function mine(v) return v.may and v.may[C.me()] end
 local function pass() local v = cur; if not v or v.done or not mine(v) or v.press then return close() end; v.press = "pass"; v.pass[C.me()] = true; tell("O;=S;p;" .. v.key .. ";" .. v.turn); paint(); T.tryCheck() end
-local function roll() local v = cur; if not v or v.done or not mine(v) or v.press then return end; v.press = "roll"; RandomRoll(1, 100); paint() end
+local function roll() local v = cur; if not v or v.done or not mine(v) or v.press then return end; v.press = "roll"; RandomRoll(1, 100); paint(); T.rollPressed(v) end
 local function build()
   local K = T.look; f = CreateFrame("Frame", "UncappedAddonRoll", UIParent); f:SetSize(360, 176); f:SetPoint("CENTER", 0, 190); f:SetFrameStrata("HIGH"); f:SetMovable(true); f:SetClampedToScreen(true); f:EnableMouse(true); f:RegisterForDrag("LeftButton"); f:SetScript("OnDragStart", f.StartMoving); f:SetScript("OnDragStop", f.StopMovingOrSizing)
   f.card = K.card(f); f.title, f.time = K.text(f, "Bold", 15), K.text(f, "Regular", 12, "RIGHT"); K.put(f.title, f, 16, 12, 230, 19); K.put(f.time, f, 200, 15, 116, 15)
@@ -63,7 +63,7 @@ local function ask(v, sec, place, names)     -- first names are enough when nobo
   setTurn(v, t, sec, place, names); v.longer = nil; C.say(GOLD .. v.name .. "|r, " .. place .. ": " .. few(names, 12))
 end
 local function over(v, who, text, last)
-  tell(("O;=S;w;%s;%s;%s"):format(v.key, who or "", text)); finish(v, who and C.classed(who, C.classOf(who)) .. WHITE .. " gets it|r" or WHITE .. text .. "|r", who and GRAY .. text .. ". The loot master hands it over|r" or "")
+  tell(("O;=S;w;%s;%s;%s"):format(v.key, who or "", text)); pcall(T.rollEnd, v, who, text); finish(v, who and C.classed(who, C.classOf(who)) .. WHITE .. " gets it|r" or WHITE .. text .. "|r", who and GRAY .. text .. ". The loot master hands it over|r" or "")
   C.say(GOLD .. v.name .. "|r: " .. (who and GOOD .. who .. "|r, " .. text .. ". Now give it to them by hand." or text .. "."))
   local got, none, here = 0, {}, group(); for _, n in ipairs(here) do if v.ack[n] then got = got + 1 else none[#none + 1] = n end end; table.sort(none); if #none > 0 then C.say(GRAY .. "Window open for " .. got .. " of " .. #here .. ". Not for: " .. few(none) .. ".|r") end
   local un = T.unknown(); if #un > 0 and not T.saidWho then T.saidWho = true; C.say(WARN .. "No spec on the roster, so never in line: " .. few(un) .. ".|r") end
@@ -91,7 +91,7 @@ function nextOne()
   if r ~= "ok" then y.tries = (y.tries or 0) + 1; if y.tries < 15 then table.insert(queue, 1, y); C_Timer.After(2, nextOne) else C.say(WARN .. "The roll window didn't go out (" .. tostring(r) .. "). Do " .. y.name .. " by hand.|r"); C.save("Roll window", "blocked", tostring(r)) end; return end
   begin(key, y.id, y.name, C.me()); local v = cur; v.sr, v.plan, v.fake = y.sr, steps, y.fake; C_Timer.After(1.5, function() if cur == v and not v.done then onward(v) end end)
 end
-function T.tryItem(id, name) if not C.isOfficer(C.me()) or not grouped() then return C.say("this needs a group with you as an officer.") end; if #queue > 15 then return end; queue[#queue + 1] = {id = id, name = name or T.name(id) or "item " .. id, sr = reserved(id)}; nextOne() end
+function T.tryItem(id, name) if T.KEEP[id] then return C.say(T.KEEP[id] .. ".") end; if not C.isOfficer(C.me()) or not grouped() then return C.say("this needs a group with you as an officer.") end; if #queue > 15 then return end; queue[#queue + 1] = {id = id, name = name or T.name(id) or "item " .. id, sr = reserved(id)}; nextOne() end
 function T.trySet(x)
   if x and (not C.isOfficer(C.me()) or not grouped()) then return C.say("only an officer in a group can turn this on.") end; on = x and true or false; C.db().tryOn = on and C.now() or nil; if not on then queue = {}; if cur and not cur.done and cur.by == C.me() then tell("O;=S;x"); cur.done = true; close() end end
   C.say("the roll window is " .. (on and "on. Open a body as the loot master: whoever is in line gets asked, you give the item by hand." or "off.")); C.refresh()
@@ -101,7 +101,7 @@ function T.tryAll() if not C.isOfficer(C.me()) or not grouped() then return C.sa
 local function look()
   if not on or not grouped() or T.lootMaster() == false then return end; local n = GetNumLootItems(); if isSecret(n) or not n then return end
   for i = 1, n do local link = GetLootSlotLink(i); if not isSecret(link) and type(link) == "string" then local id, name = tonumber(link:match("item:(%d+)")), link:match("%[(.-)%]"); local ok, from = pcall(function() return (GetLootSourceInfo(i)) end); from = ok and not isSecret(from) and tostring(from) or "?"; local k = from .. ":" .. (id or 0) .. ":" .. i
-    if id and (T.entry(id) or T.nobody(id)) and not (seen[k] and GetTime() - seen[k] < 1200) then seen[k] = GetTime(); T.tryItem(id, name) end end end
+    if id and T.KEEP[id] and not seen[k] then seen[k] = GetTime(); C.say(GOLD .. (name or "This one") .. ":|r " .. T.KEEP[id] .. ". The roll window leaves it alone.") elseif id and (T.entry(id) or T.nobody(id)) and not (seen[k] and GetTime() - seen[k] < 1200) then seen[k] = GetTime(); T.tryItem(id, name) end end end
 end
 ---------------------------------------------------------------- what the others say
 function T.tryHeard(who, rest)
@@ -112,13 +112,13 @@ function T.tryHeard(who, rest)
   elseif who ~= v.by then return
   elseif k == "t" or k == "u" then local t, sec, place, l; if k == "t" then t, sec, place, l = more:match("^(%d+);(%d+);([^;]*);(.*)$") else t, l = more:match("^(%d+);(.*)$") end; if not t then return end; local names = {}; for n in l:gmatch("[^,]+") do names[#names + 1] = T.member(n) end
     if k == "t" then setTurn(v, tonumber(t), math.min(60, tonumber(sec)), (place:gsub("|", "")), names) elseif tonumber(t) == v.turn then for _, n in ipairs(names) do v.names[#v.names + 1] = n; v.may[n] = true end; paint() end
-  elseif k == "w" then local n, text = more:match("^([^;]*);(.*)$"); n = n ~= "" and T.member(n) or nil; text = (text or ""):gsub("|", ""); finish(v, n and C.classed(n, C.classOf(n)) .. WHITE .. " gets it|r" or WHITE .. text .. "|r", n and GRAY .. text .. ". The loot master hands it over|r" or "") end
+  elseif k == "w" then local n, text = more:match("^([^;]*);(.*)$"); n = n ~= "" and T.member(n) or nil; text = (text or ""):gsub("|", ""); pcall(T.rollEnd, v, n, text); finish(v, n and C.classed(n, C.classOf(n)) .. WHITE .. " gets it|r" or WHITE .. text .. "|r", n and GRAY .. text .. ". The loot master hands it over|r" or "") end
 end
 local line
 function T.tryRolled(text)
   local v = cur; if not v or v.done or not v.may then return end; if isSecret(text) then v.hidden = v.hidden + 1; return end
   line = line or "^" .. (RANDOM_ROLL_RESULT or "%s rolls %d (%d-%d)"):gsub("[%^%$%(%)%.%[%]%*%+%-%?]", "%%%0"):gsub("%%s", "(.-)"):gsub("%%d", "(%%d+)") .. "$"
-  local who, n, a, b = text:match(line); who = who and T.member(who); if who and a == "1" and b == "100" and v.may[who] and not v.got[who] and not v.pass[who] then v.got[who] = tonumber(n); if who == C.me() then v.press = "roll" end; paint(); T.tryCheck() end      -- the first roll counts, only from people who are asked right now
+  local who, n, a, b = text:match(line); who = who and T.member(who); if who and who == C.me() and a == "1" and b == "100" and v.names and not v.may[who] then T.snd("no") end; if who and a == "1" and b == "100" and v.may[who] and not v.got[who] and not v.pass[who] then v.got[who] = tonumber(n); if who == C.me() then v.press = "roll" end; paint(); T.tryCheck() end      -- the first roll counts, only from people who are asked right now
 end
 local e = CreateFrame("Frame"); for _, x in ipairs({"LOOT_OPENED", "CHAT_MSG_SYSTEM", "GROUP_LEFT"}) do pcall(e.RegisterEvent, e, x) end
 local function safe(fn, ...) local ok, err = pcall(fn, ...); if not ok then C.save("Roll window", "error", C.clean(err)) end end

@@ -242,7 +242,9 @@ local function guildLines(tip, id, mine)
   local pt = T.pityText(id, 8); if pt then tip:AddLine(GOLD .. "Points: |r" .. pt, 1, 1, 1, true) end
 end
 -- raid drops that aren't gear: what they are and who they are for. They are on nobody's BiS list, so without this they drop and nobody knows
-T.ODD = {[16665] = "Spell book, only for Hunters", [18705] = "Quest item, only for Hunters", [266436] = "For Priests, Shamans and Druids", [280603] = "A mount. It's on nobody's list", [17966] = "An 18 slot bag. It's on nobody's list", [275985] = "Quest item, gives a little reputation"}
+-- starts a legendary: no list, no rolls, never "for disenchant"
+T.KEEP = {[266151] = "Starts the legendary Taldramir. Never disenchant, ask an officer"}
+T.ODD = {[266151] = T.KEEP[266151], [16665] = "Spell book, only for Hunters", [18705] = "Quest item, only for Hunters", [266436] = "For Priests, Shamans and Druids", [280603] = "A mount. It's on nobody's list", [17966] = "An 18 slot bag. It's on nobody's list", [275985] = "Quest item, gives a little reputation"}
 for _, id in ipairs({277172, 277174, 277175, 277178, 277179}) do T.ODD[id] = "Quest item. All five shards go to one player" end
 T.LEARN = {}; for job, ids in pairs({E = "279295 279296 279297 279298 279299 279300", T = "279315 279316 279317 279318 279319 279320", L = "279301 279302 279303 279304 279305 279306 279307", B = "279308 279309 279310 279311 279312 279313 279314", G = "18291 279321 279322"}) do for id in ids:gmatch("%d+") do T.LEARN[tonumber(id)] = LETTER[job] end end
 -- who in my group could learn a recipe: has the profession, and isn't known to have it already
@@ -318,7 +320,7 @@ function T.whyFor(id, spec, short)
 end
 -- one short line: what this item is for the person who has it. "BiS" for the raid spec, else the best other spec of the class, else who it is for
 function T.fitText(n, id)
-  local x = T.entry(id); if not x then return end; if T.nobody(id) then return "nobody's list" end
+  local x = T.entry(id); if not x then return end; if T.KEEP[id] then return "starts the legendary" end; if T.nobody(id) then return "nobody's list" end
   local _, full = T.specOf(n); local t = full and x.s[full]; if t and t ~= "p" then return TIER[t] end
   local c = C.classOf(n); c = type(c) == "string" and c:lower() or "?"; local best, spec, other, ospec
   for s, k in pairs(x.s) do if k ~= "p" then if (s:match("(%a+)$") or ""):lower() == c then if not best or BETTER[k] < BETTER[best] or k == best and s < spec then best, spec = k, s end elseif not other or BETTER[k] < BETTER[other] or k == other and s < ospec then other, ospec = k, s end end end
@@ -330,13 +332,13 @@ function T.wanted(id)                        -- names in the group: BiS, Strong,
   local x = T.entry(id); if not x then return end
   local o, all = {b = {}, s = {}, g = {}, w = {}, q = {}}, {C.me()}; for _, u in ipairs(T.others()) do local n = C.short(UnitName(u)); if n and not isSecret(n) then all[#all + 1] = n end end
   for _, n in ipairs(all) do local s = listSpec(n); local t = s and x.s[s]; if not s then o.q[#o.q + 1] = n elseif t == "b" or t == "s" or t == "g" then if wears(n, id) or x.piece and wears(n, x.piece[s]) then if t == "b" then table.insert(o.w, n) end else table.insert(o[t], n) end end end
-  table.sort(o.b); table.sort(o.s); table.sort(o.g); o.none = T.nobody(id); o.off = T.askOff(id, o); return o
+  table.sort(o.b); table.sort(o.s); table.sort(o.g); o.none = T.nobody(id); o.keep = T.KEEP[id]; o.off = T.askOff(id, o); return o
 end
 local function short3(l, max) local o = {}; for i, n in ipairs(l) do if i <= max then o[i] = n == C.me() and GOOD .. "you|r" or WHITE .. (n:match("^%S+") or n) .. "|r" end end; return table.concat(o, ", ") .. (#l > max and GRAY .. " +" .. #l - max .. "|r" or "") end
 T.few = short3
 local function forWhom(w, max)
   if #w.b > 0 then return GOLD .. "BiS: |r" .. short3(w.b, max) end; if #w.s > 0 then return ACCENT .. "Strong: |r" .. short3(w.s, max) end; if #w.g > 0 then return GRAY .. "Side grade: |r" .. short3(w.g, max) end
-  if w.none then return T.NOBODY end; if #w.b + #w.s == 0 and w.off and #w.off > 0 then return GOLD .. "Off-spec, ask: |r" .. short3(w.off, max) end; return GRAY .. (#w.w > 0 and "Everyone with it as BiS has it" or "Nobody here has it on their list" .. (#w.q > 0 and ". Spec not known: |r" .. short3(w.q, 5) or "|r"))
+  if w.keep then return GOLD .. w.keep .. "|r" end; if w.none then return T.NOBODY end; if #w.b + #w.s == 0 and w.off and #w.off > 0 then return GOLD .. "Off-spec, ask: |r" .. short3(w.off, max) end; return GRAY .. (#w.w > 0 and "Everyone with it as BiS has it" or "Nobody here has it on their list" .. (#w.q > 0 and ". Spec not known: |r" .. short3(w.q, 5) or "|r"))
 end
 -- everybody on uncapped.win with this item on their list: spec -> names, and who wears it already
 function T.wantedBy(id)
@@ -462,9 +464,9 @@ function T.killSaid(name) return saidKill[name] ~= nil and GetTime() - saidKill[
 function T.killLine(name, leader, size, len, pull) return GOOD .. name .. " is down!|r " .. WHITE .. ((leader or "") ~= "" and (leader:match("^%S+") or leader) .. "'s " or "") .. ((size or 0) > 0 and size .. "-man" or "raid") .. "|r" .. GRAY .. ", " .. ("%d:%02d"):format(math.floor((len or 0) / 60), (len or 0) % 60) .. ((pull or 1) > 1 and ", pull " .. pull or ", first pull") .. "|r" end
 function T.awayHeard(who, rest)
   local raid, size, leader, down, wipes, name, ok, pull, len = rest:match("^=R;([^;]*);(%d+);([^;]*);(%d+);(%d+);([^;]*);([01]);(%d+);(%d+)$"); if not raid then return end
-  T.saidProgress = T.saidProgress or {}; if T.member(who) then T.saidProgress[name .. ok .. pull] = GetTime(); T.heardProgress = GetTime(); return end
+  T.saidProgress = T.saidProgress or {}; if T.member(who) then if ok == "1" then T.heaven(name, leader) end; T.saidProgress[name .. ok .. pull] = GetTime(); T.heardProgress = GetTime(); return end
   local x = away(leader ~= "" and leader or who); x.from, x.raid, x.size, x.down, x.wipes = who, raid, tonumber(size), tonumber(down), tonumber(wipes)
-  if name ~= "" then local same = x.last and x.last.n == name and x.last.ok == (ok == "1") and x.last.pull == tonumber(pull); if not same then x.last = {n = name, ok = ok == "1", t = now(), pull = tonumber(pull)} end; if ok == "1" then local before = #x.kills; addKill(x, name, tonumber(len), tonumber(pull)); if #x.kills > before and GetTime() - born > 90 and not T.killSaid(name) then saidKill[name] = GetTime(); if not C.db().nokills then C.say(T.killLine(name, leader, tonumber(size), tonumber(len), tonumber(pull))) end end; T.awayDone(x) end end; C.refresh()
+  if name ~= "" then local same = x.last and x.last.n == name and x.last.ok == (ok == "1") and x.last.pull == tonumber(pull); if not same then x.last = {n = name, ok = ok == "1", t = now(), pull = tonumber(pull)} end; if ok == "1" then local before = #x.kills; addKill(x, name, tonumber(len), tonumber(pull)); if #x.kills > before and GetTime() - born > 90 and not T.killSaid(name) then saidKill[name] = GetTime(); T.heaven(name, leader); if not C.db().nokills then C.say(T.killLine(name, leader, tonumber(size), tonumber(len), tonumber(pull))) end end; T.awayDone(x) end end; C.refresh()
 end
 function T.tellProgress(run, b, tries)
   if (run.guild or 0) < 5 or C.rec() ~= run then return end; local pull, wipes, leader = 0, 0, ""

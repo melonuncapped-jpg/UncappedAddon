@@ -61,7 +61,7 @@ end
 function T.askPrice(id)
   if alone() then return end; local t = GetTime(); if t - (asked[id] or -999) < 300 then return end
   if t - lastAsk < 1.5 then C_Timer.After(1.6, function() T.askPrice(id) end); return end
-  asked[id], lastAsk = t, t; if C.send("GUILD", "O;=G?;" .. id) ~= "ok" then asked[id] = t - 280 end
+  asked[id], lastAsk = t, t; if C.send("GUILD", "O;=G?;" .. id) ~= "ok" then asked[id] = t - 280 else C_Timer.After(7, function() T.pricesIn(id) end) end
   C_Timer.After(7, function() C.refresh() end)
 end
 -- many items at once, only for the plan. O;=GL?;id.id = who has prices · O;=GL;id.price.days,... = the last scans
@@ -85,7 +85,7 @@ function T.asking(id) return GetTime() - (asked[id] or -999) < 7 end
 function T.prices(id)
   local o, lo, hi = {}, nil, nil; local me = mine(id); if me then me.n = C.me(); o[1] = me end
   for n, x in pairs(got[id] or {}) do if GetTime() - x.at < OLD then o[#o + 1] = x else got[id][n] = nil end end
-  for _, x in ipairs(o) do if x.lo then lo, hi = math.min(lo or x.lo, x.lo), math.max(hi or x.hi, x.hi) end end
+  for _, x in ipairs(o) do local a, b = x.lo, x.hi; if x.p and (x.d or 99) <= 7 then a, b = math.min(a or x.p, x.p), math.max(b or x.p, x.p) end; if a then lo, hi = math.min(lo or a, a), math.max(hi or b or a, b or a) end end
   table.sort(o, function(a, b) local p, q = a.d or 99, b.d or 99; if p ~= q then return p < q end; if a.p ~= b.p then return a.p < b.p end; return a.n < b.n end); return o, lo, hi
 end
 local many, manyAt = 0, 0

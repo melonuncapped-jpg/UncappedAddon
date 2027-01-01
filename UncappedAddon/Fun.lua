@@ -353,3 +353,56 @@ end
 local e3 = CreateFrame("Frame"); pcall(e3.RegisterUnitEvent, e3, "UNIT_SPELLCAST_SUCCEEDED", "player", "target"); e3:SetScript("OnEvent", function(_, _, unit, _, spell) if began then pcall(onCast, unit, spell) end end)
 local e2 = CreateFrame("Frame"); pcall(e2.RegisterEvent, e2, "CHAT_MSG_SYSTEM"); e2:SetScript("OnEvent", function(_, _, text) if C.db() and C.active() and next(duels()) then pcall(onChat, text) end end)
 C_Timer.After(45 + math.random() * 30, function() if C.db() and C.active() then pcall(T.duAsk) end end)
+---------------------------------------------------------------- sounds (in here and not in a file of its own, so a /reload after an update is enough)
+do
+-- Everything you can hear. The numbers are the game's own sounds, they are already on your PC. confirm.ogg is the only file, made by us from plain tones.
+-- Two switches in Settings: "Menu sounds" (clicks and pages, db.map.nosnd) and "Fun sounds" (rolls, rare drops, our biggest kills, db.map.nofunsnd)
+-- id = a sound, file = one sound file of the game, own = ours, at = seconds to wait, stop = cut it off after that many seconds
+local SND = {
+  open = {id = 841, menu = 9}, back = {id = 854, menu = 8}, page = {id = 856, menu = 2}, click = {id = 854, menu = 1}, over = {id = 869},
+  me = {id = 44344, menu = 5}, testing = {id = 7094, menu = 5}, audit = {id = 12188, menu = 5}, price = {id = 891, menu = 5}, used = {id = 891, menu = 5, ["then"] = {file = 550785, at = 0.5}}, make = {id = 316770, menu = 5}, done = {id = 6199}, dead = {id = 8581}, name = {file = 567741}, yes = {own = "confirm.ogg"},
+  no = {id = 316775, fun = true}, betray = {id = 8584, fun = true}, win = {id = 316769, fun = true}, party = {id = 8485, fun = true, stop = 4}, one = {id = 2775, fun = true}, woah = {id = 316447, fun = true}, heaven = {id = 316733, fun = true}, crow = {id = 316765, fun = true}}
+T.SND = SND
+local function play(s, channel)
+  local ok, fine, handle = pcall(function() if s.own then return PlaySoundFile("Interface\\AddOns\\UncappedAddon\\" .. s.own, channel) elseif s.file then return PlaySoundFile(s.file, channel) end; return PlaySound(s.id, channel) end)
+  if ok and fine and s.stop and handle and StopSound then C_Timer.After(s.stop, function() pcall(StopSound, handle) end) end
+  if s["then"] then C_Timer.After(s["then"].at, function() play(s["then"], channel) end) end
+end
+function T.snd(k) local s, map = SND[k], C.db() and C.db().map; if not s or not map then return end; if s.fun then if not map.nofunsnd then play(s, "Master") end elseif not map.nosnd then play(s, "SFX") end end
+-- one click, one sound: everything that wants to be heard in the same moment is collected, the most special one wins
+local want
+function T.tick(k) local s = SND[k]; if not s then return end; if want then if (s.menu or 0) > (SND[want].menu or 0) then want = k end; return end; want = k; C_Timer.After(0, function() local w = want; want = nil; T.snd(w) end) end
+-- the page that is open says its name while it is drawn. A new name = its sound
+local was
+function T.pageSound(key, quiet) if key ~= was then was = key; if key and not quiet then T.tick((key:match("^%a+"))) end end end
+local lastOver, lastDead = -9, -99
+function T.hoverSound() if GetTime() - lastOver > 0.04 then lastOver = GetTime(); T.snd("over") end end
+function T.deadSound() if GetTime() - lastDead > 6 then lastDead = GetTime(); T.snd("dead") end end
+---------------------------------------------------------------- rolls
+function T.rollPressed(v) local roster, pals = T.roster(), false; for _, n in ipairs(v.names or {}) do if n ~= C.me() and roster[n] then pals = true end end; if pals and not v.fake and math.random(5) == 1 then T.snd("betray") end end
+-- the end of an item on everybody's own copy. text = "SR + BiS, rolled 54 + 20"
+function T.rollEnd(v, who, text)
+  local me = C.me(); local a, b = (text or ""):match("rolled (%d+) %+ (%d+)"); a, b = tonumber(a or (text or ""):match("rolled (%d+)")), tonumber(b) or 0; if not who or not a then return end
+  if who == me then if b >= 80 then T.snd("party") elseif text:find("^SR %+ BiS") then T.snd("win") end; return end
+  local mine = v.got and v.got[me]; if mine and mine + T.plusOf(v.id, me) == a + b - 1 then T.snd("one") end
+end
+---------------------------------------------------------------- the whole guild hears about it
+local function fighting() return InCombatLockdown() or T.bossFight() and IsInRaid() end
+-- the hardest last bosses. Add new ones here when a new raid comes out
+T.HARDEST = {["Umbrinoth"] = true, ["The Wild King"] = true}
+local sung = {}
+function T.heaven(name, leader) if not T.HARDEST[name] then return end; local k = name .. (leader or ""); if sung[k] and GetTime() - sung[k] < 900 then return end; for o, t in pairs(sung) do if o:sub(1, #name) == name and GetTime() - t < 120 then return end end; sung[k] = GetTime()
+  local tries = 0; local function go() tries = tries + 1; if fighting() then if tries < 120 then C_Timer.After(5, go) end; return end; T.snd("heaven") end; C_Timer.After(1, go) end
+-- the two drops that make everybody look up
+T.WOAH = {[266151] = "Twisted Bough of the World Tree", [280603] = "Mossmane Groverunner"}
+local shown = {}
+function T.woah(id, boss, leader)
+  local n = T.WOAH[id]; if not n or shown[id] and GetTime() - shown[id] < 1800 then return end; shown[id] = GetTime(); n = T.name(id) or n
+  local where = "from " .. boss .. ((leader or "") ~= "" and ", in " .. (leader:match("^%S+") or leader) .. "'s raid" or ""); C.say(C.GOLD .. "WOAH!|r |cffa335ee" .. n .. "|r just dropped, " .. where .. ".")
+  if fighting() and IsInRaid() then return end; local ok, icon = pcall(function() return C_Item.GetItemIconByID(id) end)
+  T.addToast({key = "woah" .. id, snd = "woah", title = "|cffa335ee" .. n .. "|r", text = C.GOLD .. "This just dropped!|r\n" .. C.GRAY .. where .. "|r", icon = ok and icon or nil, lines = 2, time = 12}, true)
+end
+function T.woahIn(ids, boss, leader) for id in tostring(ids or ""):gmatch("%d+") do T.woah(tonumber(id), boss, leader) end end
+---------------------------------------------------------------- the clock
+local function clock() C_Timer.After(20, clock); local db = C.db(); if not db or date("%H:%M") ~= "07:00" or db.crow == date("%Y%m%d") or not C.active() or fighting() then return end; db.crow = date("%Y%m%d"); T.snd("crow") end; C_Timer.After(20, clock)
+end

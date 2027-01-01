@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.76.0 (test version), Jan 1, 2027
+- Sounds! Clicks, pages, prices and crafting have their own now, and so do rolls: winning your reserved BiS, losing by 1, and a few you have to find yourself. Almost all of them are the game's own sounds. Two switches in Settings: Menu sounds and Fun sounds
+- When a guild raid kills The Wild King or Umbrinoth, everybody hears it. In a fight it waits until you are out
+- A very rare drop in a guild raid gives everybody a pop-up, only a chat line if you are in a raid fight. It never says who won it
+- Fixed: the Twisted Bough of the World Tree said "nobody's list, gets disenchanted". It starts the legendary Taldramir. Now it says so, the roll window leaves it alone, and it can't be marked for disenchant
+- Fixed: the lowest and highest price of the last 7 days could leave out the newest one
+
 ## 0.75.0 (test version), Jan 1, 2027
 - New: Attunement (Members, Attunement, or type "attunement"). Who can open what: Onyxia (Drakefire Amulet), UBRS (Seal of Ascension) and the prison in Barrow Deeps (Brooch of the Wardens). It is off until you say yes, and it only looks for these three things
 - The page of an Onyxia raid shows who can't go in yet, the page of a Barrow Deeps raid shows who has the Brooch. Signed up for Onyxia and your amulet isn't with you? Your Overview tells you

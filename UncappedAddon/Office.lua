@@ -72,9 +72,9 @@ local function setMark(id, who, on, by)
   for _, x in ipairs(T.lootRows({loot = run, r = run, raid = run.raid, start = run.start, live = live})) do if x.id == id and x.now == who and not x.de and (on == 2 and not x.kept or on == 1 and not x.fd or on == 0 and (x.fd or x.kept)) then x.l.fd = on == 1 and by or nil; x.l.kp = on == 2 and {who, by} or nil; cache = nil; T.hereKept = nil; C.refresh(); return true end end; return false
 end
 function T.canKeep(x) return not x.de and x.now ~= nil and T.deSee() end
-function T.canMark(x) if x.de or not x.now or not T.deSee() then return false end; if x.fd or x.now == C.me() then return true end; for _, n in ipairs(T.deers()) do if n == x.now then return true end end; return false end
+function T.canMark(x) if T.KEEP[x.id] or x.de or not x.now or not T.deSee() then return false end; if x.fd or x.now == C.me() then return true end; for _, n in ipairs(T.deers()) do if n == x.now then return true end end; return false end
 function T.markDE(id, who, on)             -- on: true or 1 = for disenchant, 2 = keeps it, false = undo
-  on = on == true and 1 or tonumber(on) or 0
+  on = on == true and 1 or tonumber(on) or 0; if on == 1 and T.KEEP[id] then return C.say(T.KEEP[id] .. ".") end; if on == 2 then T.snd("yes") end
   if not T.deSee() or not setMark(id, who, on, C.me()) then return end; local tries = 0
   local function go() tries = tries + 1; local to = T.runChannel() or C.member() == true and "GUILD" or nil; if to and C.send(to, "O;=I;" .. id .. ";" .. who .. ";" .. on) ~= "ok" and tries < 10 then C_Timer.After(5, go) end end; go()
 end
@@ -82,7 +82,7 @@ end
 function T.names(r) local o = {}; for _, p in ipairs(C.people(r)) do o[#o + 1] = p.n end; return o end
 function T.leftWithMe()
   local run, live = T.lastRaid(); local o = {}; if not run or not T.deSee() or not T.specOf(C.me()) then return o end
-  for _, x in ipairs(T.lootRows({loot = run, r = run, raid = run.raid, start = run.start, live = live})) do if x.now == C.me() and not x.de and not x.fd and not x.kept and not x.mat and not x.sr and not x.sold and not T.tierFor(C.me(), x.id) and #T.lineup(x.id, {people = T.names(run), g = {loot = run, r = run, raid = run.raid, start = run.start, live = live}, drop = x}) == 0 then o[#o + 1] = x end end; return o
+  for _, x in ipairs(T.lootRows({loot = run, r = run, raid = run.raid, start = run.start, live = live})) do if x.now == C.me() and not T.KEEP[x.id] and not x.de and not x.fd and not x.kept and not x.mat and not x.sr and not x.sold and not T.tierFor(C.me(), x.id) and #T.lineup(x.id, {people = T.names(run), g = {loot = run, r = run, raid = run.raid, start = run.start, live = live}, drop = x}) == 0 then o[#o + 1] = x end end; return o
 end
 function T.markHeard(who, rest)
   local id, n, on = rest:match("^=I;(%d+);([^;]+);([012])$"); if not id or who == C.me() or not (T.member(who) or T.rankOf(who)) or not (C.isOfficer(who) or T.leads(who)) then return end; setMark(tonumber(id), n, tonumber(on), who)

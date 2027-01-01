@@ -196,7 +196,7 @@ function T.door(n, i)
   local w = tonumber((c.ke or ""):sub(i, i)); if w then return w end; return nil, T.verNum(c.tv or c.v) < T.verNum("0.75.0") and "older addon version, just ask" or "doesn't share it, just ask"
 end
 function T.doorText(w, x) return w == 1 and GOOD .. "has it|r" or w == 2 and GOLD .. "in the bank|r" or w == 0 and (x.own and WARN .. "not in the bags|r" or GRAY .. "no|r") or GRAY .. "not known|r" end
-function T.attSet(on) C.db().att = on; T.changed(); T.ui.draw() end
+function T.attSet(on) C.db().att = on; if on then T.snd("yes") end; T.changed(); T.ui.draw() end
 local function open() T.ui.open(T.attPage) end
 local function toPerson(n) return function() T.ui.open(function() return T.personPage(n) end) end end
 function T.doorOf(raid) for i, x in ipairs(T.DOORS) do if x.raid and (raid or ""):lower():find(x.k, 1, true) then return i, x end end end

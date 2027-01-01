@@ -54,7 +54,7 @@ end
 local function button(parent, size, fn)      -- the small round button of the Simple look
   local b = CreateFrame("Button", nil, parent); b.bg = rounded(b); b.t = text(b, "SemiBold", size or 12, "CENTER"); b.t:SetPoint("CENTER"); b:SetHeight(26)
   function b.label(t, w, c, tc) b.t:SetText(t); b:SetWidth(w); b.bg.set(0, 0, w, 26, 7); b.bg.color(c or {0.22, 0.157, 0.353}); b.c = c or {0.22, 0.157, 0.353}; b.t:SetTextColor(unpack(tc or {0.902, 0.827, 1})) end
-  b:SetScript("OnClick", function(self) if self.fn then self.fn() end end); return b
+  b:SetScript("OnClick", function(self) if self.fn then if win and win:IsShown() then T.tick("click") end; self.fn() end end); return b
 end
 -- what the small pop-ups are made of, the same look as the window
 T.look = {button = button, text = text, put = put, rounded = rounded, item = item, logo = PATH .. "icon.tga",
@@ -63,6 +63,7 @@ T.look = {button = button, text = text, put = put, rounded = rounded, item = ite
     b:SetScript("OnEnter", function() b.bg.color({math.min(1, c[1] + 0.07), math.min(1, c[2] + 0.07), math.min(1, c[3] + 0.07)}) end); b:SetScript("OnLeave", function() b.bg.color(c) end); b:SetScript("OnClick", fn); return b end}
 local function whisper(raw) local fn = ChatFrameUtil and ChatFrameUtil.SendTell or ChatFrame_SendTell; if fn then fn(raw) end end
 local function hover(f, d)
+  if d.dead then T.deadSound() end
   T.tipId = d.link and not (d.who and f.hot) and T.entry(tonumber(d.link:match("item:(%d+)")) or 0) and tonumber(d.link:match("item:(%d+)")) or nil
   if d.link or d.tip then GameTooltip:SetOwner(f, "ANCHOR_CURSOR"); GameTooltip:ClearLines(); if d.link then pcall(GameTooltip.SetHyperlink, GameTooltip, d.link:match("item:[%-%d:]+") or d.link) else for _, t in ipairs(d.tip) do T.tipLine(t) end end; GameTooltip:Show() end
 end
@@ -104,7 +105,7 @@ function T.hideBit(k) local db = C.db(); db.hide = db.hide or {}; db.hide[k] = n
 local function clicked(d)
   if d.hide and IsShiftKeyDown() then return T.hideBit(d.hide) end
   if d.link and IsShiftKeyDown() then local id = tonumber(d.link:match("item:(%d+)")); if id then T.toChat(id) end; return end
-  if d.click then d.click() end
+  if d.click then if not d.plain then T.tick("click") end; d.click() end
 end
 
 ---------------------------------------------------------------- the pieces a page is made of, one pool per kind
@@ -292,7 +293,7 @@ end
 function U.draw()
   if not win or not win:IsShown() or mid.quiet then return end
   if T.outside() then return T.drawOutside() end                -- not in our guild: the links and nothing else, whatever was asked for
-  if tab ~= "mybis" or q or #stack > 0 then win.drop:Hide() end; midList(); PW = W - MENU - 1 - (mid.on and MID or 0); lay = {}; local parts = U.page(); total = 6 + (simple() and drawSimple(parts, 16, PW - 32, 6) or drawTerm(parts, 0, PW - 2, 0)); mid.title = parts[1] and parts[1].t == "hero" and parts[1].title or nil; U.chrome(); U.paint(); U.paintMid()
+  if tab ~= "mybis" or q or #stack > 0 then win.drop:Hide() end; midList(); PW = W - MENU - 1 - (mid.on and MID or 0); lay = {}; T.onPage = nil; local parts = U.page(); T.pageSound(T.onPage); total = 6 + (simple() and drawSimple(parts, 16, PW - 32, 6) or drawTerm(parts, 0, PW - 2, 0)); mid.title = parts[1] and parts[1].t == "hero" and parts[1].title or nil; U.chrome(); U.paint(); U.paintMid()
 end
 function T.outside() return C.member() ~= true end
 function T.drawOutside()
@@ -515,7 +516,7 @@ local function roomParse(parts)
 end
 function P.room()
   if not T.deSee() then return {{t = "note", h = 60, note = SECRET}} end
-  local pills = {}; for i, x in ipairs(ROOMS) do pills[i] = {t = x[2], on = room == x[1], fn = function() room = x[1]; off = 0; U.draw() end} end; local parts = {{t = "pills", pills = pills}, {t = "note", h = 26, note = GOLD .. SECRET .. "|r"}}
+  local pills = {}; for i, x in ipairs(ROOMS) do pills[i] = {t = x[2], on = room == x[1], fn = function() room = x[1]; off = 0; U.draw() end} end; local parts = {{t = "pills", pills = pills}, {t = "note", h = 26, note = GOLD .. SECRET .. "|r"}}; if room == "audit" then T.onPage = "audit" end
   if room == "pot" then for _, x in ipairs(P.pot()) do parts[#parts + 1] = x end else (room == "audit" and roomAudit or room == "come" and roomCome or room == "perf" and roomPerf or room == "parse" and roomParse or roomLoot)(parts) end; return parts
 end
 function T.openRoom(x) room = x or "loot"; U.go("room") end
@@ -600,6 +601,7 @@ function P.item(id)                          -- one item: which specs, and who t
   if best then parts[#parts + 1] = {t = "list", title = "Your best enchant for it", rows = {{name = best, sub = mine .. ", by SixtySim", r = ACCENT .. "all slots|r", click = function() U.open(function() return T.enchPage(mine, true) end) end, cells = {WHITE .. best .. "|r", GRAY .. mine .. ", by SixtySim|r", ACCENT .. "all slots|r"}}}} end
   T.itemLine(parts, id); T.pityPart(parts, id)
   if known then parts[#parts + 1] = {t = "note", h = 80, note = "How our list works: 3 of 5 sites = BiS, 2 = Strong, 1 = Side grade. Both sims pick the same item = BiS. Healers go by SixtySim, healing a group. One website alone never makes it BiS. The list is made before the raid and doesn't change during it, for anybody. Think it's wrong? Post it in Discord after the raid, with your link."} end
+  if T.KEEP[id] then table.insert(parts, 2, {t = "note", h = 34, note = GOLD .. T.KEEP[id] .. "|r"}) end
   if T.nobody(id) then table.insert(parts, 2, {t = "hero", title = WARN .. "NOBODY'S LIST|r", sub = "Not BiS, not Strong, not Side grade for any spec. By our loot rules it gets disenchanted."})
   elseif #parts == 1 then parts[2] = {t = "note", note = "Not on the list of any spec on uncapped.win."} end; return parts
 end
@@ -615,7 +617,9 @@ function P.origin(id, n, sell, quality, isGear)
   if known == 0 then table.insert(parts, 1, {t = "note", h = 44, note = (isGear and quality == 2 and "No boss is known for it. Green gear like this mostly drops anywhere in the world, from mobs around its level." or "We don't know where it comes from yet.") .. (T.hasJournal() and "" or " Dungeon drops show up when somebody online has the addon Dungeon Journal.")}) end
   return parts
 end
+function T.pricesIn(id) if U.shown() and T.onPage == "price " .. id and #T.prices(id) > 0 then T.snd("done") end end
 function P.ah(id)
+  T.onPage = "price " .. id
   T.askPrice(id); T.askWhere(id); local n = T.name(id); local what, sell, quality, isGear = T.about(id); if not n then pcall(C_Item.RequestLoadItemDataByID, id) end; local l, lo, hi = T.prices(id); local wait = T.asking(id)
   local parts = {{t = "hero", title = n or "Item " .. id, link = "item:" .. id, icon = T.itemIcon(id), sub = (what and what .. (sell > 0 and (what ~= "" and ", " or "") .. "a vendor pays " .. T.gold(sell) or "") or T.ahAlone() and "Your own auction scans" or "Auction prices from the guild") .. (wait and ", asking the guild for prices..." or ""), btn = {T.watched(id) and "Stop watching" or "Watch", function() T.watch(id); U.draw() end, 112}}}
   if #l == 0 then parts[2] = {t = "note", h = 60, note = wait and "Give it a few seconds." or T.ahAlone() and "None of your own scans has this. You don't share auction prices, so you don't see the guild's. Settings turns it on." or "Nobody online has a price for this. They need Auctionator, this version of the addon, and a scan where the item was up."}; for _, x in ipairs(P.origin(id, n, sell, quality, isGear)) do parts[#parts + 1] = x end; return parts end
@@ -633,6 +637,7 @@ function P.mats(id)
   local cost = c.missing == 0 and GOLD .. T.gold(c.cost) .. "|r" or GRAY .. "-|r"; local mats = {cost, "Mats" .. one .. (c.missing > 0 and ", a price is missing" or "")}
   if c.out then
     local big, small = GRAY .. "Can't say yet|r", not c.price and "No price for the finished one" or "A mat has no price"
+    if c.say == "make" then T.onPage = "make " .. id end
     if c.say == "buy" then big, small = WARN .. "Don't craft, -" .. T.gold(c.gap) .. "|r", "Need one? Buying wins" elseif c.say == "make" then big, small = GOOD .. "Craft it, +" .. T.gold(c.gap) .. "|r", "Need one? Crafting wins" elseif c.say == "same" then big, small = WHITE .. "About the same|r", "Need one? Take what's easier" end
     local win, pct = c.win, c.win and c.cost > 0 and math.floor(math.abs(c.win) / c.cost * 100 + 0.5) or 0; local sell = win and (math.abs(win) < math.max(100, c.price * 0.01) and WHITE .. "Break even|r" or (win > 0 and GOOD .. "Profit, +" or WARN .. "Loss, -") .. T.gold(math.abs(win)) .. " (" .. pct .. "%)|r")
     parts[1] = {t = "nums", nums = {{big, small}, {sell or GRAY .. "Can't say yet|r", "Sell it? Each, after the 5% cut"}, mats, {c.price and GOLD .. T.gold(c.price) .. "|r" or GRAY .. "-|r", "Finished, " .. (c.price and dayText(c.day) or "no price"), click = function() U.open(function() return P.ah(c.out) end) end, link = "item:" .. c.out}}}
@@ -676,7 +681,7 @@ local function searchFor(t)
   local specs = {}; for _, s in ipairs(T.specs(t)) do specs[#specs + 1] = {name = T.nickFull(s), sub = "BiS list", r = GRAY .. #T.bisFor(s, "b") .. " BiS|r", click = function() U.open(function() return P.bis(s) end) end, cells = {WHITE .. T.nickFull(s) .. "|r", GRAY .. "BiS list|r", GRAY .. #T.bisFor(s, "b") .. " BiS|r"}} end
   if #specs > 0 then table.insert(parts, #who > 0 and 2 or 1, {t = "list", title = "BiS lists", rows = specs}) end
   local items, worn = {}, {}; local b = T.bis()
-  for id in pairs(b and b.items or {}) do local n = T.name(id); if n and T.match(low, n) then local by, x, mine = T.bisLine(id); local text = (#by.b > 0 and "BiS for " .. table.concat(by.b, ", ") or "") .. (#by.b > 0 and #by.s > 0 and ". " or "") .. (#by.s > 0 and "Strong for " .. table.concat(by.s, ", ") or "") .. (#by.b + #by.s == 0 and (#by.g > 0 and "Side grade for " .. table.concat(by.g, ", ") or #by.p > 0 and "Pre-raid for " .. table.concat(by.p, ", ") or T.nobody(id) and WARN .. "NOBODY'S LIST|r" or "On nobody's list") or "")
+  for id in pairs(b and b.items or {}) do local n = T.name(id); if n and T.match(low, n) then local by, x, mine = T.bisLine(id); local text = (#by.b > 0 and "BiS for " .. table.concat(by.b, ", ") or "") .. (#by.b > 0 and #by.s > 0 and ". " or "") .. (#by.s > 0 and "Strong for " .. table.concat(by.s, ", ") or "") .. (#by.b + #by.s == 0 and (#by.g > 0 and "Side grade for " .. table.concat(by.g, ", ") or #by.p > 0 and "Pre-raid for " .. table.concat(by.p, ", ") or T.nobody(id) and WARN .. "NOBODY'S LIST|r" or T.KEEP[id] or "On nobody's list") or "")
     local got = T.haveText(id); if got then text = GOOD .. "You have it, " .. got .. ".|r " .. text end
     items[#items + 1] = {n = n, icon = T.itemIcon(id), name = item(id, n), sub = text, r = mine and GOLD .. T.TIER[mine] .. " for you|r" or GRAY .. (x.place[2] ~= "" and x.place[2] or x.place[1]) .. "|r", rsub = mine and x.place[2] or x.place[2] ~= "" and x.place[1] or nil, link = "item:" .. id, click = function() U.open(function() return P.item(id) end) end, cells = {item(id, n), WHITE .. (x.place[2] ~= "" and x.place[2] or x.place[1]) .. "|r", (mine and GOLD or WHITE) .. text .. "|r"}} end end
   table.sort(items, function(a, c) return a.n < c.n end); while #items > 12 do table.remove(items) end; if #items > 0 then parts[#parts + 1] = {t = "list", title = "BiS list", right = "from " .. date("%b %d", b.made), cols = {{"Item", w = 230}, {"From", w = 160}, {"Good for", w = 368}}, rows = items} end
@@ -775,7 +780,7 @@ function P.boss(raid, o)
     local mark = t == "b" and STAR .. GOLD .. "BiS for you|r" or t == "s" and GEM .. ACCENT .. "Strong for you|r" or t == "g" and MOON .. SILVER .. "Side grade for you|r" or ""; local ot = T.forOff(id); if ot and mark == "" then mark = GRAY .. T.TIER[ot] .. ", off-spec|r" end; local note = have and GOOD .. "you have it|r" or mineSR and GOOD .. "you reserved it|r" or ""
     if t and note == "" then local w = T.rivals(id, cards); if t ~= "b" and w.up > 0 then note = GRAY .. w.up .. " ahead of you|r" elseif t == "b" and #w.b > 0 then note = GRAY .. "and for " .. #w.b .. (#w.b == 1 and " other|r" or " others|r") end end
     local list, room = {}, 4; for _, k in ipairs({"b", "s", "g"}) do local l = by[k]; table.sort(l); if #l > 0 and room > 0 then local m = math.min(#l, room, 3); list[#list + 1] = (k == "g" and "Side" or T.TIER[k]) .. ": " .. table.concat(l, ", ", 1, m) .. (#l > m and " +" .. #l - m or ""); room = room - m end end
-    local more = #sr > 0 and "SR: " .. table.concat(first, ", ") .. (#sr > 3 and " +" .. #sr - 3 or "") or table.concat(list, "  ·  ")
+    local more = #sr > 0 and "SR: " .. table.concat(first, ", ") .. (#sr > 3 and " +" .. #sr - 3 or "") or T.KEEP[id] or table.concat(list, "  ·  ")
     rows[#rows + 1] = {o = (t == "b" and 0 or t == "s" and 1 or t == "g" and 2 or #by.b > 0 and 3 or 4) + (have and 0.5 or 0), n = n or "zz", name = (n and item(id, n) or GRAY .. "loading item " .. id .. "|r"), icon = T.itemIcon(id), sub = (slot ~= "" and slot .. (more ~= "" and "  ·  " or "") or "") .. more, r = mark ~= "" and mark or note, rsub = mark ~= "" and note or "", link = "item:" .. id, wide = 130, who = (mark ~= "" or note ~= "") and id or nil,
       cells = {"|T" .. T.itemIcon(id) .. ":14:14:0:0:64:64:5:59:5:59|t " .. (n and item(id, n) or GRAY .. "item " .. id .. "|r"), GRAY .. slot .. "|r", GRAY .. more .. "|r", mark ~= "" and mark or note}} end
   table.sort(rows, function(p, q) if p.o ~= q.o then return p.o < q.o end; return p.n < q.n end)
@@ -979,6 +984,7 @@ function P.runs()
 end
 -- Testing: officers only. A practice run from start to end: is everything ready, open the rolls, and does the loot end up with the winner
 function P.testing()
+  T.onPage = "testing"
   if not C.isOfficer(C.me()) and not T.on() then return {{t = "note", h = 60, note = "Only officers see this page, and the loot master during a practice run."}} end
   local l, run, dungeon = nil, C.rec(); if T.on() then l = T.list() end; local db = C.db()
   if not l then for _, x in pairs(db.lists) do if x.id:sub(1, 1) == "t" and (not l or x.made > l.made) then l = x end end end
@@ -1025,7 +1031,8 @@ s("Big window", "Shows more at once. Drag the corner at the bottom right to zoom
   s("Boss kills", "One chat line when another guild raid kills a boss", db.nokills and "off" or "on", function() db.nokills = not db.nokills or nil end)
   s("What they dropped", "Adds the drops to that line, and the pop-up", (db.nokills or db.nonews) and "off" or "on", function() if db.nokills or db.nonews then db.nokills, db.nonews = nil, nil else db.nonews = true end end)
   s("Kill pop-up", "When another guild raid kills a boss. Never while you're in a raid or dungeon", T.killMuted() or "on", T.killSwitch)
-  s("Menu sounds", "A quiet click when you open the window or switch pages", db.map.nosnd and "off" or "on", function() db.map.nosnd = not db.map.nosnd or nil end)
+  s("Fun sounds", "Rolls, very rare drops and our biggest kills", db.map.nofunsnd and "off" or "on", function() db.map.nofunsnd = not db.map.nofunsnd or nil end)
+  s("Menu sounds", "Clicks and pages in this window", db.map.nosnd and "off" or "on", function() db.map.nosnd = not db.map.nosnd or nil end)
   s("PvP pop-ups", "Somebody wants the same as you, a duel tournament opens, your duel is up", db.map.nopvppop and "off" or "on", function() db.map.nopvppop = not db.map.nopvppop or nil end)
   s("Weekly quest", "A reminder when you don't have it, and who in your group is missing it", db.noweek and "off" or "on", function() db.noweek = not db.noweek or nil end)
   s("Share my attunement", "Onyxia amulet, UBRS seal and Barrow brooch. Nothing else in your bags", db.att and "on" or "off", function() T.attSet(not db.att) end)
@@ -1044,7 +1051,7 @@ s("Big window", "Shows more at once. Drag the corner at the bottom right to zoom
 end
 function P.settings()
   local rows = {}; for i, x in ipairs(BITS) do local on = not hidden(x[1]); local sub = x[1] == "box" and "Off = yours isn't written down or shared, and you don't see the others'" or x[1] == "loot" and "Off only hides it here, raid loot is tracked for everyone" or "Shown in your Overview"; rows[i] = {name = x[2], sub = sub, r = ACCENT .. (on and "on" or "off") .. "|r", plain = true, click = function() T.hideBit(x[1]) end, cells = {WHITE .. x[2] .. "|r", GRAY .. sub .. "|r", ACCENT .. (on and "on" or "off") .. "|r"}} end
-  return {{t = "hero", title = "Settings", sub = "Uncapped Addon " .. C.VERSION}, settings(), {t = "list", title = "Your Overview", right = "or shift-click a title there", cols = {{"", w = 200}, {"", w = 458}, {"", w = 100, right = true}}, rows = rows}, {t = "list", rows = {{name = GRAY .. "Made by <Uncapped>" .. (T.signed and ", by Melon Melon, 100% vibe coded." or "") .. "|r", sub = T.signed and "|T" .. PATH .. "sig.tga:16:64:0:0|t" or nil, plain = true, click = function() T.signed = not T.signed or nil; U.draw() end, cells = {GRAY .. "Made by <Uncapped>" .. (T.signed and ", by Melon Melon, 100% vibe coded.|r  |T" .. PATH .. "sig.tga:14:56:0:0|t" or "") .. "|r"}}}}}
+  return {{t = "hero", title = "Settings", sub = "Uncapped Addon " .. C.VERSION}, settings(), {t = "list", title = "Your Overview", right = "or shift-click a title there", cols = {{"", w = 200}, {"", w = 458}, {"", w = 100, right = true}}, rows = rows}, {t = "list", rows = {{name = GRAY .. "Made by <Uncapped>" .. (T.signed and ", by Melon Melon, 100% vibe coded." or "") .. "|r", sub = T.signed and "|T" .. PATH .. "sig.tga:16:64:0:0|t" or nil, plain = true, click = function() T.snd("name"); T.signed = not T.signed or nil; U.draw() end, cells = {GRAY .. "Made by <Uncapped>" .. (T.signed and ", by Melon Melon, 100% vibe coded.|r  |T" .. PATH .. "sig.tga:14:56:0:0|t" or "") .. "|r"}}}}}
 end
 local function linkRow(name, sub, to, label) return {name = name, sub = sub, r = ACCENT .. (label or "Copy the link") .. "|r", click = function() T.link(to) end, cells = {WHITE .. name .. "|r", GRAY .. sub .. "|r", ACCENT .. (label or "copy the link") .. "|r"}} end
 function P.link()
@@ -1236,6 +1243,7 @@ function T.usedRow()
   return {t = "list", title = "What I use up", right = "only on your PC", rows = rows}
 end
 function T.usedPage()
+  T.onPage = "used"
   local l, n, c, no = T.usedList(); local rows = {}
   for i, x in ipairs(l) do local name = item(x.id, T.name(x.id) or "item " .. x.id); local r = x.c > 0 and WHITE .. T.gold(x.c) .. "|r" or GRAY .. "no price|r"; rows[i] = {icon = T.itemIcon(x.id), name = name, sub = "used " .. x.n .. (x.n == 1 and " time" or " times") .. ", last " .. date2(x.t), r = r, link = "item:" .. x.id, cells = {name, x.n .. "x", GRAY .. date2(x.t) .. "|r", r}} end
   if #rows == 0 then return {{t = "hero", title = "What I use up", sub = "Nothing yet. It counts from now on."}} end; local n1, c1 = T.usedIn(1); local n7, c7 = T.usedIn(7)
@@ -1419,6 +1427,7 @@ function P.beaten()
   return {{t = "hero", title = "Places you beat", sub = all .. " dungeons and raids finished on this character. From the game's own Statistics page: how often the last boss died."}, {t = "list", cols = {{"Place", w = 300}, {"Last boss", w = 358}, {"Times", w = 100, right = true}}, rows = rows}}
 end
 function P.me()
+  if not P.meRaw then T.onPage = "me" end
   local me, w = C.me(), T.week(); local name, best = T.fastest(); local c = C.unpackCard(C.myCard()); local cds, rows, side = T.cooldowns(), {}, {"Cooldowns", "", rows = {}}
   local function add2(a, b) side.rows[#side.rows + 1] = {cells = {WHITE .. a .. "|r", b}} end
   local cdRow = function(x) return {name = x.name, sub = C.classed(x.who, C.classOf(x.who)), icon = T.recipeIcon(x.id), r = x.ready and GOOD .. "Ready|r" or WHITE .. T.wait(x.left) .. "|r", plain = true} end; local allCds = cds; if #cds > 8 then local few = {}; for i = 1, 7 do few[i] = cds[i] end; cds = few end
@@ -1490,7 +1499,7 @@ local function big(n) local t = tostring(math.floor(n)); while true do local k; 
 local function awards(red)
   local rows, me = {}, C.me(); for i, x in ipairs(T.FUNLIST) do if (x.pvp or false) == red then local l = T.funRank(i); if l[1] then local place, mine; for k, y in ipairs(l) do if y[1] == me then place, mine = k, y[2] end end; local tip = {x[1], GRAY .. x[2] .. "|r"}; for k = 1, math.min(10, #l) do tip[#tip + 1] = GRAY .. k .. ".|r " .. C.classed(l[k][1], C.classOf(l[k][1])) .. "  " .. WHITE .. big(l[k][2]) .. "|r" end
     local who, you = C.classed(l[1][1], C.classOf(l[1][1])), mine and (place == 1 and GOLD .. "that's you|r" or GRAY .. "you: " .. big(mine) .. ", " .. place .. " of " .. #l .. "|r") or GRAY .. "you: none|r"
-    rows[#rows + 1] = {name = x[1], sub = x[2], r = who .. "  " .. WHITE .. big(l[1][2]) .. "|r", rsub = you, wide = 260, tip = tip, plain = true, cells = {WHITE .. x[1] .. "|r", GRAY .. x[2] .. "|r", who, WHITE .. big(l[1][2]) .. "|r", you}} end end end; return rows
+    rows[#rows + 1] = {name = x[1], sub = x[2], r = who .. "  " .. WHITE .. big(l[1][2]) .. "|r", rsub = you, wide = 260, tip = tip, dead = x[1]:find("^Menace") and true or nil, plain = true, cells = {WHITE .. x[1] .. "|r", GRAY .. x[2] .. "|r", who, WHITE .. big(l[1][2]) .. "|r", you}} end end end; return rows
 end
 local AWARDS = {{"Award", w = 180}, {"For", w = 210}, {"Winner", w = 150}, {"", w = 78, right = true}, {"You", w = 140, right = true}}
 function P.fun()
@@ -1639,7 +1648,7 @@ function U.paintMid()
   if not mid.on then return end; local vh = H - TOP - 9; mid.off = math.max(0, math.min(mid.off, (mid.total or 0) - vh)); local n = 0; local face, bold = simple() and "Regular" or "term", simple() and "SemiBold" or "term"
   for _, d in ipairs(mid.list) do if d.y + d.h > mid.off and d.y < mid.off + vh then n = n + 1; local b = mid.rows[n]
       if not b then b = CreateFrame("Button", nil, win.midf); b.bg = rounded(b); b.mark = fill(b, {0.706, 0.361, 1}, "ARTWORK"); b.a, b.b, b.r = text(b, "SemiBold", 12.5), text(b, "Regular", 11), text(b, "Regular", 11, "RIGHT"); mid.rows[n] = b
-        b:SetScript("OnClick", function(self) local x = self.d; if x and x.head then local m = C.db().map; m.shut = m.shut or {}; m.shut[x.key] = not m.shut[x.key] or nil; U.draw(); return end; if x and x.click then if not self.d.head and #stack > 1 then keep() end; stack, off, mid.sel = {}, 0, x.k; mid.pick = true; x.click(); mid.pick = nil end end)
+        b:SetScript("OnClick", function(self) local x = self.d; if x and x.head then local m = C.db().map; m.shut = m.shut or {}; m.shut[x.key] = not m.shut[x.key] or nil; U.draw(); return end; if x and x.click then if not self.d.head and #stack > 1 then keep() end; stack, off, mid.sel = {}, 0, x.k; mid.pick = true; T.tick("click"); x.click(); mid.pick = nil end end)
         b.soft = b:CreateTexture(nil, "BACKGROUND", nil, -7); b.soft:SetColorTexture(0.706, 0.361, 1, 0.09); b.softm = b:CreateTexture(nil, "BACKGROUND", nil, -6); b.softm:SetColorTexture(0.706, 0.361, 1, 0.38); b:SetScript("OnEnter", function(self) if self.d and self.d.click and not self.sel then self.bg.show(true); self.bg.set(0, 0, MID - 14, 39, 8); self.bg.color(CARD) end end); b:SetScript("OnLeave", function(self) if not self.sel then self.bg.show(false) end end) end
       b.d = d; b.sel = not d.head and d.k == mid.sel; put(b, win.midf, 7, d.y - mid.off, MID - 14, d.h - 2); b.bg.show(false); if b.sel then b.bg.show(true); b.bg.set(0, 0, MID - 14, 39, 8); b.bg.color({0.157, 0.125, 0.227}) end; b.mark:SetShown(b.sel); put(b.mark, b, 0, 8, 3, 23); local soft = d.mine and not b.sel and true or false; b.soft:SetShown(soft); b.softm:SetShown(soft); if soft then put(b.soft, b, 0, 1, MID - 14, 37); put(b.softm, b, 0, 1, 2, 37) end; b.b:SetShown(not d.head)
       if d.head then font(b.a, bold, 12.5); b.a:SetText(GRAY .. (d.shut and "+" or "-") .. "|r  " .. ACCENT .. d.head .. "|r"); b.r:SetText(GRAY .. (d.right or "") .. "|r"); b.bg.show(true); b.bg.set(0, d.gap, MID - 14, 27, 8); b.bg.color({0.173, 0.133, 0.263}); put(b.a, b, 9, d.gap + 7, 130, 14); put(b.r, b, 130, d.gap + 7, MID - 153, 14)
@@ -1649,7 +1658,7 @@ function U.paintMid()
 end
 function U.switch() C.db().map.egg = simple() or nil; off = 0; U.draw() end
 local function typed(t)
-  if t:find("UN[CWBNPS]1[@~]") then local ok, m = pcall(T.paste, t); C.say(ok and m or "that didn't work: " .. C.clean(m)); box:SetText(""); box:ClearFocus(); q, stack, mid.sel = nil, {}, nil
+  if t:find("UN[CWBNPS]1[@~]") then local ok, m = pcall(T.paste, t); if ok and m and not (m:find("didn't work") or m:find("missing") or m:find("^Only") or m:find("another version") or m:find("^That is not")) then T.snd("yes") end; C.say(ok and m or "that didn't work: " .. C.clean(m)); box:SetText(""); box:ClearFocus(); q, stack, mid.sel = nil, {}, nil
   else t = t:match("^%s*(.-)%s*$"); if t:lower() == "pvp" then if #hist > 0 and q then local h = table.remove(hist); U.show(h) end; return U.redGo("room") end; local new = #t >= 2 and t or nil; if new and not q then keep() end; if not new and q then U.back(); return end; q = new; if q then stack = {} end end; off = 0; U.draw()
 end
 -- normal or big: the big one shows more, it is not a zoom. Everything with a fixed place is put here
@@ -1700,10 +1709,10 @@ local function build()
   win.drop = CreateFrame("Frame", nil, win); win.drop:SetFrameLevel(win:GetFrameLevel() + 30); win.drop:EnableMouse(true); win.drop:SetPoint("TOPRIGHT", win, "TOPRIGHT", -20, -(TOP + 52)); win.drop.edge, win.drop.bg, win.drop.rows = rounded(win.drop, "BACKGROUND"), rounded(win.drop, "BORDER"), {}; win.drop:Hide()
   -- the menu
   win.heads = {}; for i = 1, 4 do win.heads[i] = text(s, "SemiBold", 10.5) end; win.menu = {}
-  for i = 1, #MENUS + #LOW do local b = CreateFrame("Button", nil, win); b:SetFrameLevel(win:GetFrameLevel() + 9); b.bg = rounded(b); b.mark = fill(b, {0.706, 0.361, 1}, "ARTWORK"); put(b.mark, b, 0, 7, 3, 16); b.t, b.r = text(b, "Regular", 12.5), text(b, "Regular", 11, "RIGHT"); put(b.t, b, 12, 7, MENU - 68, 16); put(b.r, b, MENU - 72, 8, 46, 14); b:SetScript("OnClick", function(self) local red = self.key:match("^pv_(.+)"); if red and red ~= pvp or not red and self.key ~= tab or #stack > 0 or q or pvp and not red then T.click(856) end; if red then U.redGo(red) else U.go(self.key) end end); win.menu[i] = b
-    b:SetScript("OnEnter", function(self) self.hot = true; if not self.on then self.bg.show(true); self.bg.set(0, 0, MENU - 16, 30, 8); self.bg.color(FIELD) end end); b:SetScript("OnLeave", function(self) self.hot = nil; if not self.on then self.bg.show(false) end end) end
+  for i = 1, #MENUS + #LOW do local b = CreateFrame("Button", nil, win); b:SetFrameLevel(win:GetFrameLevel() + 9); b.bg = rounded(b); b.mark = fill(b, {0.706, 0.361, 1}, "ARTWORK"); put(b.mark, b, 0, 7, 3, 16); b.t, b.r = text(b, "Regular", 12.5), text(b, "Regular", 11, "RIGHT"); put(b.t, b, 12, 7, MENU - 68, 16); put(b.r, b, MENU - 72, 8, 46, 14); b:SetScript("OnClick", function(self) local red = self.key:match("^pv_(.+)"); if red and red ~= pvp or not red and self.key ~= tab or #stack > 0 or q or pvp and not red then T.tick("page") end; if red then U.redGo(red) else U.go(self.key) end end); win.menu[i] = b
+    b:SetScript("OnEnter", function(self) self.hot = true; T.hoverSound(); if not self.on then self.bg.show(true); self.bg.set(0, 0, MENU - 16, 30, 8); self.bg.color(FIELD) end end); b:SetScript("OnLeave", function(self) self.hot = nil; if not self.on then self.bg.show(false) end end) end
   -- the bar on top: logo, Back, where you are, search. It never scrolls away
-  local bk = CreateFrame("Button", nil, win); win.backb = bk; bk:SetFrameLevel(win:GetFrameLevel() + 9); put(bk, win, 50, 11, 74, 28); bk.bg = rounded(bk); bk.bg.set(0, 0, 74, 28, 8); bk.bg.color({0.184, 0.137, 0.314}); bk.t = text(bk, "SemiBold", 12.5, "CENTER"); bk.t:SetPoint("CENTER"); bk.t:SetText("‹  Back"); bk:SetScript("OnClick", function() if #hist > 0 then U.back() end end)
+  local bk = CreateFrame("Button", nil, win); win.backb = bk; bk:SetFrameLevel(win:GetFrameLevel() + 9); put(bk, win, 50, 11, 74, 28); bk.bg = rounded(bk); bk.bg.set(0, 0, 74, 28, 8); bk.bg.color({0.184, 0.137, 0.314}); bk.t = text(bk, "SemiBold", 12.5, "CENTER"); bk.t:SetPoint("CENTER"); bk.t:SetText("‹  Back"); bk:SetScript("OnClick", function() if #hist > 0 then T.tick("back"); U.back() end end)
   bk:SetScript("OnEnter", function() if #hist > 0 then bk.bg.color({0.255, 0.188, 0.42}) end end); bk:SetScript("OnLeave", function() bk.bg.color({0.184, 0.137, 0.314}) end); win.crumb = text(s, "SemiBold", 13.5); local cb = CreateFrame("Button", nil, win); win.crumbb = cb; cb:SetFrameLevel(win:GetFrameLevel() + 9); put(cb, win, 134, 11, 100, 28)
   cb:SetScript("OnClick", function() if #stack == 0 then return end; if q then keep(); stack, off = {}, 0; U.draw() elseif pvp then U.redGo(pvp) else U.go(tab) end end); cb:SetScript("OnEnter", function(self) if #stack == 0 then return end; GameTooltip:SetOwner(self, "ANCHOR_BOTTOM"); GameTooltip:ClearLines(); GameTooltip:AddLine("Back to " .. (win.crumbTo or "the start")); GameTooltip:Show() end); cb:SetScript("OnLeave", function() GameTooltip:Hide() end); local side = CreateFrame("Frame", nil, win); T.sideFrame = side; pcall(side.RegisterEvent, side, "GLOBAL_MOUSE_UP"); side:SetScript("OnEvent", function(_, e, b) if e == "GLOBAL_MOUSE_UP" and (b == "Button4" or b == "Button5") and win:IsShown() and win:IsMouseOver() then U.side(b) end end)
   
@@ -1733,9 +1742,8 @@ local function build()
   local late = 0; C_Timer.NewTicker(2, function() if not win:IsShown() then late = 0 elseif T.missing and late < 5 then late, T.missing = late + 1, nil; U.draw() elseif not T.missing then late = 0 end end)      -- and if the game never tells
 end
 -- two quiet sounds of the game itself: 841 = the window opens, 856 = another page in the left menu. Nothing else clicks
-function T.click(id) if not C.db().map.nosnd then pcall(PlaySound, id) end end
 function U.toggle()
   if not win then build() elseif win:IsShown() then win:Hide(); return end
   local run, dungeon = C.rec(); local l = T.current(); stack, q, off, hist, mid.off, mid.sel = {}, nil, 0, {}, 0, nil; fwd = {}; tab = "runs"; mid.quiet, mid.pick = nil, nil
-  win:Show(); T.click(841); box:SetText(""); U.draw()
+  win:Show(); T.tick("open"); box:SetText(""); U.draw()
 end

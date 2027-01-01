@@ -1,4 +1,4 @@
--- Uncapped Addon 0.75.0 (test version)
+-- Uncapped Addon 0.76.0 (test version)
 -- The guild addon of <Uncapped>. Works by itself, there is nothing to press.
 -- * In a raid it writes down bosses, pulls, who was there, drops, and who the loot was handed to. Dungeons are saved the same way, but only on this PC: they are never shared or sent.
 -- * Damage, healing and deaths per boss come from the game's own meter. Guild raids are shared with the guild (Nums.lua), dungeons stay on this PC.
@@ -11,7 +11,7 @@
 -- Always on for every character in <Uncapped>, unless it is turned off in the Me tab. Outside <Uncapped> the addon is closed.
 -- /uncapped = open the window. The new window is in Window.lua, recipes and the BiS list are in Book.lua. /uncapped old = the window from 0.15
 
-local ADDON, VERSION, PREFIX, GUILD = "UncappedAddon", "0.75.0", "UNCAPPED3", "Uncapped"
+local ADDON, VERSION, PREFIX, GUILD = "UncappedAddon", "0.76.0", "UNCAPPED3", "Uncapped"
 local db, whoami
 local _, T = ...; T = T or {}   -- shared with Book.lua and Window.lua: practice runs, rolls, kill counters, weekly quest. T.on() = we are in a practice run right now
 local say = function(t) t = "|cffd7b8ff[Uncapped Addon]|r " .. t; local ok, f = pcall(function() return T.chatTab and T.chatTab() end); if ok and f then f:AddMessage(t) else print(t) end end
@@ -392,7 +392,7 @@ function record.ENCOUNTER_END(id, name, _, size, success)
   if all(id, name, success) ~= "ok" then rec.hidden = (rec.hidden or 0) + 1; return end
   local b = {e = id, name = name, ok = success == 1, t = now(), len = pull and pull.e == id and now() - pull.at or 0, here = {}, loot = {}}; pull = nil; if dungeon then rec.last = now(); if T.on() then b.m = T.method(); C_Timer.After(10, T.snap) end else b.m = T.method(); rec.who, rec.v = whoami, VERSION; C_Timer.After(10, T.snap) end
   if not isSecret(size) and size and size > 0 then rec.size = size end
-  rec.bosses[#rec.bosses + 1] = b; T.pullEnd(b)
+  rec.bosses[#rec.bosses + 1] = b; T.pullEnd(b); if b.ok and not dungeon and not private() then pcall(T.heaven, name, "") end
   local mine = T.fightNow(); mine.stop = T.newestFight(); C_Timer.After(4, function() pcall(meter, b, 0, mine) end)
   if not dungeon then local run = rec; C_Timer.After(b.ok and T.killDelay() or math.random(3, 12), function() pcall(T.tellProgress, run, b, 0) end); C_Timer.After(math.random(15, 45), function() pcall(T.askAway) end) end
   if b.ok and not dungeon then local run = rec; C_Timer.After(math.random(35, 60), function() pcall(T.tellNews, run, b, 0) end); C_Timer.After(120, function() if rec == run then pcall(T.offerOne, run) end end) end
@@ -615,7 +615,7 @@ function T.toast()
   end
   if not f.m1 then f.m1, f.m2 = T.look.button(f, 11), T.look.button(f, 11); f.m1:SetScript("OnClick", function() T.killMute(6) end); f.m2:SetScript("OnClick", function() T.killMute() end); f.m1:ClearAllPoints(); f.m1:SetPoint("BOTTOMLEFT", 62, 10); f.m2:ClearAllPoints(); f.m2:SetPoint("BOTTOMLEFT", 192, 10) end
   f.m1:SetShown(x.mute and true or false); f.m2:SetShown(x.mute and true or false); if x.mute then local dark, light = {0.2, 0.18, 0.28}, {0.78, 0.74, 0.88}; f.m1.label("Mute for 6 hours", 122, dark, light); f.m2.label("Mute for good", 122, dark, light) end
-  f.click = x.click; f.icon:SetTexture(x.icon or T.look.logo); f.a:SetText(x.title); f.b:SetText(x.text); local h = math.max(64, 46 + 16 * (x.lines or 1)) + (x.mute and 34 or 0); f:SetHeight(h); f.card(340, h); f:Show()
+  f.click = x.click; f.icon:SetTexture(x.icon or T.look.logo); f.a:SetText(x.title); f.b:SetText(x.text); local h = math.max(64, 46 + 16 * (x.lines or 1)) + (x.mute and 34 or 0); f:SetHeight(h); f.card(340, h); f:Show(); if x.snd then T.snd(x.snd) end
   local held = 0; local function over() local ok, on = pcall(f.IsMouseOver, f); return x.mute and held < 30 and f:IsShown() and ok and on == true end      -- it stays while you point at it
   local function fade() if T.shown ~= x then return end; if over() then held = held + 1; C_Timer.After(1, fade); return end; f:Hide(); C_Timer.After(0.6, function() if T.shown == x then T.toasting = false; T.toast() end end) end; C_Timer.After(x.time or 8, fade)
 end
@@ -635,13 +635,13 @@ function T.tellNews(run, b, tries)
   local pull, leader = 0, ""; for _, x in ipairs(run.bosses) do if x.e == b.e and x.t <= b.t then pull = pull + 1 end end
   if IsInRaid() then for i = 1, GetNumGroupMembers() do local n, rank = GetRaidRosterInfo(i); if not isSecret(rank) and rank == 2 then leader = short(n) or "" end end end
   while #ids > 12 do table.remove(ids) end
-  if send("GUILD", ("O;=B;%d;%d;%d;%d;%s;%s;%s"):format(b.e, b.len or 0, pull, run.size or 0, leader, b.name:gsub("[;\n]", " "):sub(1, 50), table.concat(ids, "."))) == "ok" then told[b] = true else again() end
+  if send("GUILD", ("O;=B;%d;%d;%d;%d;%s;%s;%s"):format(b.e, b.len or 0, pull, run.size or 0, leader, b.name:gsub("[;\n]", " "):sub(1, 50), table.concat(ids, "."))) == "ok" then told[b] = true; T.woahIn(table.concat(ids, "."), b.name, leader) else again() end
 end
 function T.news(who, rest)
-  local e, len, pull, size, leader, name, ids = rest:match("^(%d+);(%d+);(%d+);(%d+);([^;]*);([^;]*);([%d%.]*)$"); if not e then return end; e, len = tonumber(e), tonumber(len)
+  local e, len, pull, size, leader, name, ids = rest:match("^(%d+);(%d+);(%d+);(%d+);([^;]*);([^;]*);([%d%.]*)$"); if not e then return end; e, len = tonumber(e), tonumber(len); T.woahIn(ids, name, leader)
   if rec and not dungeon and T.member(who) then for i = #rec.bosses, 1, -1 do local b = rec.bosses[i]; if b.e == e and b.ok then told[b] = true; break end end; return end      -- same raid: somebody already told the guild
   pcall(T.awayKill, who, leader, tonumber(size), name, len, tonumber(pull), ids)
-  if db.nokills then return end
+  if not T.killSaid(name) then T.heaven(name, leader) end; if db.nokills then return end
   local early = T.killSaid(name); local line = early and GOOD .. name .. "|r" or T.killLine(name, leader, tonumber(size), len, tonumber(pull))
   if db.nonews then if not early then say(line) end; return end     -- the kill, the drops and the pop-up are on for everybody (Melon, Dec 28). Both can be turned off in Settings
   local list = {}; for id in ids:gmatch("%d+") do list[#list + 1] = tonumber(id); if C_Item.RequestLoadItemDataByID then pcall(C_Item.RequestLoadItemDataByID, tonumber(id)) end end
