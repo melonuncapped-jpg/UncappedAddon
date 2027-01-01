@@ -45,7 +45,11 @@ function T.jobsOf(n)
   else if GetTime() - (listed.at or -999) > 300 then listed = {at = GetTime(), g = call(C.guildList) or {}} end; local m = listed.g[n]; if m then if m.a then o[#o + 1] = {m.a} end; if m.b then o[#o + 1] = {m.b} end end end
   return o
 end
-local SPEC = {Protection = "Prot", Discipline = "Disc", Restoration = "Resto", Marksmanship = "MM", ["Beast Mastery"] = "BM", Assassination = "Assa", Retribution = "Ret", Destruction = "Destro", Affliction = "Affli", Demonology = "Demo", Enhancement = "Enh", Elemental = "Ele"}
+local SPEC = {Protection = "Prot", Discipline = "Disc", Restoration = "Resto", Marksmanship = "MM", ["Beast Mastery"] = "BM", Assassination = "Assa", Retribution = "Ret", Destruction = "Destro", Affliction = "Affli", Demonology = "Demo", Enhancement = "Enh", Elemental = "Ele", Balance = "Boomkin"}
+-- what everybody calls them. Only for showing: the lists and the website keep the real name
+function T.nick(s) return s and (s:gsub("Balance Druid", "Boomkin"):gsub("Boomkin Druid", "Boomkin")) or nil end
+function T.nickFull(s) return s == "Balance Druid" and "Balance Druid (Boomkin)" or s end
+local ALSO = {["Balance Druid"] = "moonkin boomie", ["Feral Tank Druid"] = "bear", ["Feral DPS Druid"] = "cat kitty", ["Restoration Druid"] = "rdruid tree", ["Shadow Priest"] = "spriest", ["Holy Priest"] = "hpriest", ["Holy Paladin"] = "hpal hpally", ["Protection Paladin"] = "prot pally", ["Retribution Paladin"] = "ret pally", ["Restoration Shaman"] = "rsham rshaman", ["Enhancement Shaman"] = "enhance"}
 function T.specOf(n) local b = T.bis(); local full = b and b.who[n]; if full then local s = full:match("^(.*) %a+$") or full; return SPEC[s] or s, full end; local c = n == C.me() and C.unpackCard(C.myCard()) or C.db().mates[n]; if n == C.me() then local own = (C.db().map.spec or {})[n]; if own then local s = own:match("^(.*) %a+$") or own; return SPEC[s] or s, own end end; local pf = T.playsFull and T.playsFull(n); if pf then local s = pf:match("^(.*) %a+$") or pf; return SPEC[s] or s, pf end; if c and c.sp then return SPEC[c.sp] or c.sp end end
 -- the specs of your class on the BiS list, and is this character on the raid roster (then the site knows the spec)
 function T.mySpecs() local _, c = UnitClass("player"); local o = {}; if type(c) ~= "string" or C.isSecret(c) then return o end; c = " " .. c:sub(1, 1) .. c:sub(2):lower(); for _, s in ipairs((T.bis() or {}).specs or {}) do if s:sub(-#c) == c then o[#o + 1] = s end end; table.sort(o); return o end
@@ -201,13 +205,15 @@ end
 function T.forMe(id) local _, full = T.specOf(C.me()); local x = T.entry(id); local t = x and full and x.s[full] or nil; return t ~= "p" and t or nil, T.have and (T.have(id) or t and x.piece and T.have(x.piece[full])) or nil end
 function T.countBis(ids) local n, own, strong, side = 0, 0, 0, 0; for _, id in ipairs(ids) do local t, have = T.forMe(id); if t == "b" then n = n + 1; if have then own = own + 1 end elseif t == "s" and not have then strong = strong + 1 elseif t == "g" and not have then side = side + 1 end end; return n, own, strong, side end
 T.TIER = TIER
+-- the same for the off-spec on the roster. Only BiS and Strong count there, like in the loot rules
+function T.forOff(id) local off = T.offOf and T.offOf(C.me()); local x = off and T.entry(id); local t = x and x.s[off]; if t == "b" or t == "s" then return t, off end end
 -- "BiS: Disc Priest, ..." for one item. mine = is it on the list of your own spec
 function T.bisLine(id)
-  local x = T.entry(id); if not x then return end; local by, _, mine = {b = {}, s = {}, g = {}, p = {}}, T.specOf(C.me()); for s, t in pairs(x.s) do table.insert(by[t], s) end; for _, l in pairs(by) do table.sort(l) end
+  local x = T.entry(id); if not x then return end; local by, _, mine = {b = {}, s = {}, g = {}, p = {}}, T.specOf(C.me()); for s, t in pairs(x.s) do table.insert(by[t], T.nick(s)) end; for _, l in pairs(by) do table.sort(l) end
   return by, x, mine and x.s[mine]
 end
 function T.bisFor(spec, tier) local b, o = T.bis(), {}; for id, x in pairs(b and b.items or {}) do if x.s[spec] == tier then o[#o + 1] = {id = id, slot = T.slot(id), place = x.place} end end; table.sort(o, function(a, c) local p, q = ORDER[a.slot] or 99, ORDER[c.slot] or 99; if p ~= q then return p < q end; return a.id < c.id end); return o end
-function T.specs(q) local o, words = {}, {}; for w in q:lower():gmatch("%S+") do words[#words + 1] = w end; for _, s in ipairs((T.bis() or {}).specs or {}) do local low, ok = " " .. s:lower() .. " " .. (SPEC[s:match("^(.*) %a+$") or ""] or ""):lower(), #words > 0; for _, w in ipairs(words) do ok = ok and low:find(" " .. w, 1, true) ~= nil end; if ok then o[#o + 1] = s end end; return o end
+function T.specs(q) local o, words = {}, {}; for w in q:lower():gmatch("%S+") do words[#words + 1] = w end; for _, s in ipairs((T.bis() or {}).specs or {}) do local low, ok = " " .. s:lower() .. " " .. ((SPEC[s:match("^(.*) %a+$") or ""] or "") .. " " .. (ALSO[s] or "")):lower(), #words > 0; for _, w in ipairs(words) do ok = ok and low:find(" " .. w, 1, true) ~= nil end; if ok then o[#o + 1] = s end end; return o end
 -- the people on uncapped.win who want this drop and don't have it: b, s, g = names without me, has = names, up = how many have it higher on their list than me
 function T.rivals(id, cards)
   local b, x, me = T.bis(), T.entry(id), C.me(); local o = {b = {}, s = {}, g = {}, has = {}, up = 0}; if not b or not x then return o end; cards = cards or {}; local _, full = T.specOf(me); local mine = BETTER[full and x.s[full] or ""] or 9
@@ -263,16 +269,16 @@ function T.hereLine(id)
 end
 -- the BiS line has to be seen in a hurry, in the middle of a raid: a star, capitals, and every spec in its class color
 local STAR = "|TInterface\\TargetingFrame\\UI-RaidTargetingIcon_1:16:16:0:-1|t"
-local function loud(l) local o = {}; for i, s in ipairs(l) do o[i] = C.classed(s:upper(), (s:match("(%a+)$") or ""):upper()) end; return table.concat(o, GRAY .. ", |r") end
+local function loud(l) local o = {}; for i, s in ipairs(l) do o[i] = C.classed(s:upper(), (s == "Boomkin" and "DRUID" or s:match("(%a+)$") or ""):upper()) end; return table.concat(o, GRAY .. ", |r") end
 local function onTooltip(tip, data)
   local db = C.db(); if not db or db.map.notip and not T.tipId or not db.bis or not C.active() then return end
   local id = type(data) == "table" and data.id or nil; if not id and tip.GetItem then local _, link = tip:GetItem(); if link and not isSecret(link) then id = tonumber(link:match("item:(%d+)")) end end; if not id or isSecret(id) then return end
   local odd = T.ODD[id] or T.LEARN[id] and "Recipe for " .. T.LEARN[id]; if odd then tip:AddLine(" "); tip:AddLine(STAR .. " " .. GOLD .. odd .. "|r", 1, 1, 1, true); if T.LEARN[id] then local t = T.hereLine(id); if t then tip:AddLine(t, 1, 1, 1, true) end end; return end
   local by, _, mine = T.bisLine(id); if not by then return end
   if T.nobody(id) then tip:AddLine(" "); tip:AddLine(T.NOBODY, 1, 1, 1, true); if T.tipId ~= id then tip:AddLine(GRAY .. "By our loot rules it gets disenchanted|r", 1, 1, 1, true) end end
-  if mine then tip:AddLine(mine == "b" and STAR .. " " .. GOLD .. "BiS FOR YOU|r" or GOLD .. TIER[mine] .. " for you|r") end; local got = T.haveText and T.haveText(id); if got then tip:AddLine(GOOD .. "You have it: |r" .. WHITE .. got .. "|r") end
+  if mine then tip:AddLine(mine == "b" and STAR .. " " .. GOLD .. "BiS FOR YOU|r" or GOLD .. TIER[mine] .. " for you|r") end; local ot, os = T.forOff(id); if ot then tip:AddLine(GOLD .. TIER[ot] .. " for your off-spec|r" .. GRAY .. " (" .. T.nick(os) .. ")|r") end; local got = T.haveText and T.haveText(id); if got then tip:AddLine(GOOD .. "You have it: |r" .. WHITE .. got .. "|r") end
   if HEAD[id] then tip:AddLine(GRAY .. "Quest: pick one of Tooth Pendant (melee, hunter), Blood Talisman (tank) or Dragonslayer's Signet (caster, healer)|r", 1, 1, 1, true) end
-  if #by.b > 0 then tip:AddLine(" "); tip:AddLine(STAR .. " " .. GOLD .. "BiS FOR:|r " .. loud(by.b), 1, 1, 1, true) end; if #by.b > 0 then local w, all = {}, {}; for s, t in pairs((T.entry(id) or {s = {}}).s) do if t == "b" then all[#all + 1] = s end end; table.sort(all); for i, s in ipairs(all) do local y = T.whyFor(id, s, true); if y and i <= 5 then w[#w + 1] = s .. ": " .. y end end; if #w > 0 then tip:AddLine(GRAY .. "Why (sites that pick it)  " .. table.concat(w, ". ") .. (#all > 5 and ". +" .. #all - 5 or "") .. "|r", 1, 1, 1, true) end end
+  if #by.b > 0 then tip:AddLine(" "); tip:AddLine(STAR .. " " .. GOLD .. "BiS FOR:|r " .. loud(by.b), 1, 1, 1, true) end; if #by.b > 0 then local w, all = {}, {}; for s, t in pairs((T.entry(id) or {s = {}}).s) do if t == "b" then all[#all + 1] = s end end; table.sort(all); for i, s in ipairs(all) do local y = T.whyFor(id, s, true); if y and i <= 5 then w[#w + 1] = T.nick(s) .. ": " .. y end end; if #w > 0 then tip:AddLine(GRAY .. "Why (sites that pick it)  " .. table.concat(w, ". ") .. (#all > 5 and ". +" .. #all - 5 or "") .. "|r", 1, 1, 1, true) end end
   if #by.s > 0 then tip:AddLine(GRAY .. "Strong: " .. table.concat(by.s, ", ") .. "|r", 1, 1, 1, true) end
   if (T.tipId == id or #by.b + #by.s == 0) and #by.g > 0 then tip:AddLine(GRAY .. "Side grade: " .. table.concat(by.g, ", ") .. "|r", 1, 1, 1, true) end
   if T.tipId ~= id and (#by.b + #by.s + #by.g > 0) then local t = T.hereLine(id); if t then tip:AddLine(t, 1, 1, 1, true) end end
@@ -317,7 +323,7 @@ function T.fitText(n, id)
   local c = C.classOf(n); c = type(c) == "string" and c:lower() or "?"; local best, spec, other, ospec
   for s, k in pairs(x.s) do if k ~= "p" then if (s:match("(%a+)$") or ""):lower() == c then if not best or BETTER[k] < BETTER[best] or k == best and s < spec then best, spec = k, s end elseif not other or BETTER[k] < BETTER[other] or k == other and s < ospec then other, ospec = k, s end end end
   if best then local s = spec:match("^(.*) %a+$") or spec; return TIER[best] .. " for " .. (SPEC[s] or s) .. (full and ", off-spec" or "") end
-  if other then local s, cl = ospec:match("^(.*) (%a+)$"); return TIER[other] .. " for " .. (SPEC[s] or s or "") .. " " .. (cl or "") end
+  if other then local s, cl = ospec:match("^(.*) (%a+)$"); return TIER[other] .. " for " .. T.nick((SPEC[s] or s or "") .. " " .. (cl or "")) end
 end
 T.NOBODY = WARN .. "NOBODY'S LIST.|r " .. GRAY .. "Not BiS, Strong or Side grade for any spec|r"
 function T.wanted(id)                        -- names in the group: BiS, Strong, and who wears it already

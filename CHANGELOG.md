@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.75.0 (test version), Jan 1, 2027
+- New: Attunement (Members, Attunement, or type "attunement"). Who can open what: Onyxia (Drakefire Amulet), UBRS (Seal of Ascension) and the prison in Barrow Deeps (Brooch of the Wardens). It is off until you say yes, and it only looks for these three things
+- The page of an Onyxia raid shows who can't go in yet, the page of a Barrow Deeps raid shows who has the Brooch. Signed up for Onyxia and your amulet isn't with you? Your Overview tells you
+- Item tooltips and the boss pages say when something is BiS or Strong for your off-spec. My BiS has your off-spec's list one click away
+- Balance Druids are called Boomkin now. Search knows more nicknames: boomkin, moonkin, bear, cat, spriest and so on
+
 ## 0.74.2 (test version), Dec 31, 2026
 - Members: the sign for people with the addon stands in front of the name now. Long names cut it off before, so it looked like they didn't have it
 

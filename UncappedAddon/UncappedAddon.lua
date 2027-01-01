@@ -1,4 +1,4 @@
--- Uncapped Addon 0.74.2 (test version)
+-- Uncapped Addon 0.75.0 (test version)
 -- The guild addon of <Uncapped>. Works by itself, there is nothing to press.
 -- * In a raid it writes down bosses, pulls, who was there, drops, and who the loot was handed to. Dungeons are saved the same way, but only on this PC: they are never shared or sent.
 -- * Damage, healing and deaths per boss come from the game's own meter. Guild raids are shared with the guild (Nums.lua), dungeons stay on this PC.
@@ -11,7 +11,7 @@
 -- Always on for every character in <Uncapped>, unless it is turned off in the Me tab. Outside <Uncapped> the addon is closed.
 -- /uncapped = open the window. The new window is in Window.lua, recipes and the BiS list are in Book.lua. /uncapped old = the window from 0.15
 
-local ADDON, VERSION, PREFIX, GUILD = "UncappedAddon", "0.74.2", "UNCAPPED3", "Uncapped"
+local ADDON, VERSION, PREFIX, GUILD = "UncappedAddon", "0.75.0", "UNCAPPED3", "Uncapped"
 local db, whoami
 local _, T = ...; T = T or {}   -- shared with Book.lua and Window.lua: practice runs, rolls, kill counters, weekly quest. T.on() = we are in a practice run right now
 local say = function(t) t = "|cffd7b8ff[Uncapped Addon]|r " .. t; local ok, f = pcall(function() return T.chatTab and T.chatTab() end); if ok and f then f:AddMessage(t) else print(t) end end
@@ -529,6 +529,7 @@ local function myCard()
   add("ib", function() local il = select(2, GetAverageItemLevel()); if isSecret(il) or not il then return end; db.best[whoami] = math.max(db.best[whoami] or 0, math.floor(il * 10 + 0.5) / 10); return db.best[whoami] end)
   add("pr", function() return T.pvpCard and T.pvpCard() end)
   add("pt", function() return T.pvpSince and T.pvpSince() end); add("lt", function() return T.sixtySince and T.sixtySince() end)
+  add("ke", function() return T.attCard and T.attCard() end)
   add("mn", function() return db.alt and db.alt[whoami] end)
   add("w", T.weekly); add("wu", T.reset); for _, k in ipairs({"wq", "wt", "wh"}) do add(k, function() return T.wkCard(k) end) end; for _, k in ipairs({"wf", "wg"}) do add(k, function() return T.wkDone(k) end) end; for _, k in ipairs({"bc", "bh", "bw", "bb"}) do add(k, function() return T.boxCard(k) end) end
   add("k", function() local o, size = {}, 0; for _, x in ipairs(T.kills()) do local t = x[1] .. ":" .. x[3]; size = size + #t + 1; if size > 800 then break end; o[#o + 1] = t end; return #o > 0 and table.concat(o, ",") or nil end)

@@ -176,3 +176,64 @@ function T.killMute(hours)
   C.say("no more kill pop-ups" .. (hours and " for " .. hours .. " hours" or "") .. ". Chat still tells you. Settings, Kill pop-up turns it back on.")
 end
 function T.killSwitch() local m = C.db().map; if T.killMuted() then m.nokillpop, m.killmute = nil, nil else m.nokillpop = true end end
+---------------------------------------------------------------- attunement: who can open what. Looks for these three things by name and nothing else, and tells nobody until you say yes (db.att = true, nil = not asked yet, false = no)
+-- own = everybody needs their own. Card key "ke": one number for each, 1 = with you, 2 = in the bank, 0 = neither
+T.DOORS = {{id = 16309, k = "onyxia", n = "Onyxia", raid = "Onyxia's Lair", thing = "Drakefire Amulet", own = true}, {id = 12344, k = "ubrs", n = "UBRS", thing = "Seal of Ascension"}, {id = 277136, k = "barrow", n = "Barrow prison", raid = "Barrow Deeps", thing = "Brooch of the Wardens"}}
+local lastAtt = {}
+local function amount(id, bank) local get = C_Item and C_Item.GetItemCount or GetItemCount; local ok, n = pcall(get, id, bank); if ok and not isSecret(n) and type(n) == "number" then return n end end
+local function onRing(id)      -- a key can sit on the key ring, which may not count as a bag
+  local box = C_Container; if not box or not box.GetContainerNumSlots then return false end; local ok, n = pcall(box.GetContainerNumSlots, -2); if not ok or isSecret(n) or type(n) ~= "number" then return false end
+  for i = 1, n do local fine, x = pcall(box.GetContainerItemID, -2, i); if fine and not isSecret(x) and x == id then return true end end; return false
+end
+function T.myDoor(i)
+  local x = T.DOORS[i]; local here = amount(x.id, false); if not here then return lastAtt[i] end      -- the game hides it in some fights: what it was before
+  local w = here > 0 and 1 or onRing(x.id) and 1 or nil; if not w then local h = T.have(x.id); w = (h == "worn" or h == "bags") and 1 or h == "bank" and 2 or 0 end; lastAtt[i] = w; return w
+end
+function T.attCard() if not C.db().att then return end; local o = ""; for i = 1, #T.DOORS do local w = T.myDoor(i); if not w then return end; o = o .. w end; return o end
+-- 1, 2, 0, or nil and why it isn't known
+function T.door(n, i)
+  if n == C.me() then return T.myDoor(i) end; local c = C.db().mates[n]; if not c then return nil, "no addon seen, just ask" end
+  local w = tonumber((c.ke or ""):sub(i, i)); if w then return w end; return nil, T.verNum(c.tv or c.v) < T.verNum("0.75.0") and "older addon version, just ask" or "doesn't share it, just ask"
+end
+function T.doorText(w, x) return w == 1 and GOOD .. "has it|r" or w == 2 and GOLD .. "in the bank|r" or w == 0 and (x.own and WARN .. "not in the bags|r" or GRAY .. "no|r") or GRAY .. "not known|r" end
+function T.attSet(on) C.db().att = on; T.changed(); T.ui.draw() end
+local function open() T.ui.open(T.attPage) end
+local function toPerson(n) return function() T.ui.open(function() return T.personPage(n) end) end end
+function T.doorOf(raid) for i, x in ipairs(T.DOORS) do if x.raid and (raid or ""):lower():find(x.k, 1, true) then return i, x end end end
+-- the whole guild
+function T.attPage()
+  local db, me, tiles, rows, g = C.db(), C.me(), {}, {}, T.roster()
+  for i, x in ipairs(T.DOORS) do local w = T.myDoor(i); tiles[i] = {w == 1 and GOOD .. "with you|r" or w == 2 and GOLD .. "in your bank|r" or w == 0 and (x.own and WARN .. "not in your bags|r" or GRAY .. "no|r") or GRAY .. "?|r", x.n} end
+  local function add(n, c, on) local cells, s, any = {"", C.classed(n, c)}, {on and 0 or 1, n}, false; for i, x in ipairs(T.DOORS) do local w = T.door(n, i); any = any or w ~= nil; cells[i + 2] = T.doorText(w, x); s[i + 2] = w == 1 and 0 or w == 2 and 1 or w == 0 and 2 or 3 end; if any then rows[#rows + 1] = {name = cells[2], on = on, n = n, cells = cells, s = s, click = toPerson(n), dot = on} end end
+  for n, c in pairs(db.mates) do if g[n] and c.ke then add(n, g[n].c or c.c, g[n].on or false) end end; if db.att then add(me, C.classOf(me), true) end
+  table.sort(rows, function(a, b) if a.on ~= b.on then return a.on end; return a.n < b.n end)
+  local parts = {{t = "hero", title = "Attunement", sub = "Who can open what. Only people who said yes to sharing it", btn = {db.att and "Stop sharing mine" or "Share mine", function() T.attSet(not db.att) end, 138}}, {t = "nums", nums = tiles}}
+  if db.att == nil then parts[#parts + 1] = {t = "list", title = "Show the guild what you have?", rows = {{name = "Yes, share it", sub = "only these three things, nothing else in your bags", r = ACCENT .. "share|r", plain = true, click = function() T.attSet(true) end, cells = {WHITE .. "Yes, share it|r", GRAY .. "only these three things|r", ACCENT .. "share|r"}}, {name = "No thanks", sub = "you still see your own, up there", r = ACCENT .. "no|r", plain = true, click = function() T.attSet(false) end, cells = {WHITE .. "No thanks|r", GRAY .. "you still see your own|r", ACCENT .. "no|r"}}}} end
+  if #rows > 0 then local cols = {{" ", w = 24}, {"Name", w = 194}}; for i, x in ipairs(T.DOORS) do cols[i + 2] = {x.n, w = 180} end; parts[#parts + 1] = {t = "list", table = true, key = "att", title = "In the guild", right = "online first, click a column to sort", cols = cols, rows = rows} else parts[#parts + 1] = {t = "note", h = 30, note = "Nobody shares it yet. People need version 0.75.0 and have to say yes once."} end
+  parts[#parts + 1] = {t = "note", h = 60, note = WHITE .. "Onyxia: |r" .. GRAY .. "everybody needs their own Drakefire Amulet, in the bags. In the bank doesn't count.|r\n" .. WHITE .. "UBRS: |r" .. GRAY .. "one Seal of Ascension per group.|r\n" .. WHITE .. "Barrow prison: |r" .. GRAY .. "one Brooch of the Wardens per raid.|r"}; return parts
+end
+-- for the page of a raid: names = who is coming, c = their class if known. Everybody needs their own: who can't go in. One is enough: who has it
+function T.attPart(raid, who)
+  local i, x = T.doorOf(raid); if not i or #who == 0 then return end; local yes, rest, have, bank, no, dunno, coming = {}, {}, 0, 0, 0, 0, {}
+  for _, p in ipairs(who) do coming[p.n] = true; local w, why = T.door(p.n, i); local r = {name = C.classed(p.n, p.c or C.classOf(p.n)), n = p.n, click = toPerson(p.n), r = T.doorText(w, x)}
+    if w == 1 then have = have + 1; yes[#yes + 1] = r else if w == 2 then bank = bank + 1; r.o, r.sub = 1, "has it, but it must be in the bags" elseif w == 0 then no = no + 1; r.o, r.sub = 2, x.own and "not attuned, or the game doesn't show the bank" or "" else dunno = dunno + 1; r.o, r.sub = 3, why end; rest[#rest + 1] = r end end
+  local rows = {}; table.sort(rest, function(a, b) if a.o ~= b.o then return a.o < b.o end; return a.n < b.n end); table.sort(yes, function(a, b) return a.n < b.n end)
+  if x.own then
+    for k, r in ipairs(rest) do if k <= 5 then rows[k] = r end end; if #rest == 0 then rows[1] = {name = GOOD .. "Everybody has the amulet|r", plain = true, cells = {GOOD .. "everybody has the amulet|r"}} end
+    rows[#rows + 1] = {name = ACCENT .. "See everybody|r", r = GRAY .. have .. " can go in" .. (#rest > 5 and ", " .. #rest - 5 .. " more here" or "") .. "|r", click = function() T.ui.open(function() local all = {}; for _, r in ipairs(rest) do all[#all + 1] = r end; for _, r in ipairs(yes) do all[#all + 1] = r end; return {{t = "hero", title = x.raid, sub = x.thing .. ", everybody needs their own", btn = {"Whole guild", open, 120}}, {t = "nums", nums = {{GOOD .. have .. "|r", "Can go in"}, {GOLD .. bank .. "|r", "In the bank"}, {WARN .. no .. "|r", "Not in the bags"}, {GRAY .. dunno .. "|r", "Not known"}}}, {t = "list", rows = all}} end) end}
+  else
+    for k, r in ipairs(yes) do if k <= 3 then r.sub = "in this raid"; rows[k] = r end end
+    if #yes == 0 then local other = {}; for n, c in pairs(C.db().mates) do if not coming[n] and T.roster()[n] and T.door(n, i) == 1 then other[#other + 1] = {name = C.classed(n, C.classOf(n) or c.c), n = n, sub = "has it, but isn't in this raid", r = GOLD .. "could help|r", click = toPerson(n)} end end; table.sort(other, function(a, b) return a.n < b.n end)
+      rows[1] = {name = dunno > 0 and "Nobody we know of" or WARN .. "Nobody has it|r", sub = dunno > 0 and dunno .. (dunno == 1 and " person" or " people") .. " not known, just ask" or "the prison stays closed", plain = true, r = ""}; for k, r in ipairs(other) do if k <= 3 then rows[#rows + 1] = r end end end
+    rows[#rows + 1] = {name = ACCENT .. "See the whole guild|r", click = open}
+  end
+  for _, r in ipairs(rows) do r.cells = r.cells or {r.name, r.sub and GRAY .. r.sub .. "|r" or "", r.r or ""} end
+  return {t = "list", title = x.own and "At the door" or "Who has the Brooch", right = x.own and x.thing .. ", everybody needs their own" or "one per raid is enough", cols = {{"", w = 220}, {"", w = 388}, {"", w = 150, right = true}}, rows = rows}
+end
+-- only for a raid you signed up for in the next 7 days, and only when your own is missing
+function T.attNeed()
+  for _, r in ipairs(T.nextRaids()) do local i, x = T.doorOf(r.raid ~= "" and r.raid or r.title); local me = i and T.mySpot(r); if me and x.own and r.pull - C.now() < 7 * 86400 then local w = T.myDoor(i); if w == 2 then return "Onyxia amulet", GOLD .. "in your bank, take it with you|r", open elseif w == 0 then return "Onyxia amulet", WARN .. "not in your bags|r", open end end
+    if me and C.db().att == nil then return "Attunement", GOLD .. "share yours?|r", open end end
+end
+local ASK = {attunement = true, attuned = true, attunements = true, keys = true, key = true, ubrs = true, ony = true, brooch = true, amulet = true, ["drakefire amulet"] = true, ["seal of ascension"] = true, ["brooch of the wardens"] = true}
+function T.attAsk(low) return ASK[low] end
