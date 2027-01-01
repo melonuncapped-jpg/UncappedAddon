@@ -2,6 +2,7 @@
 
 ## 0.80.0 (test version), Jan 1, 2027
 - New: ask the search box like a person. "What is my best trinket?", "When is the next raid?", "Who can make Flask of the Titans?", "How do soft reserves work?". The answer is on top, one click takes you to the page. Small typing mistakes are fine. It doesn't know? "Ask the guild" puts your question in guild chat, only when you press it
+- Soft reserves: see who is locked in for which raid. What they picked stays hidden until the lock
 - What I use up: missing prices get filled in later. Opening the page asks the guild for them, and a later price is marked with ~
 - Alts: Connect Discord has "This is an alt". Say who your raider is, and the reminders about Discord and soft reserves are gone. Only on your PC, nobody sees it
 - Bosses and loot opens faster, My BiS too

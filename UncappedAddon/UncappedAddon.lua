@@ -530,6 +530,7 @@ local function myCard()
   add("pr", function() return T.pvpCard and T.pvpCard() end)
   add("pt", function() return T.pvpSince and T.pvpSince() end); add("lt", function() return T.sixtySince and T.sixtySince() end)
   add("ke", function() return T.attCard and T.attCard() end)
+  add("sk", function() return T.lockCard and T.lockCard() end)
   add("mn", function() return db.alt and db.alt[whoami] end)
   add("w", T.weekly); add("wu", T.reset); for _, k in ipairs({"wq", "wt", "wh"}) do add(k, function() return T.wkCard(k) end) end; for _, k in ipairs({"wf", "wg"}) do add(k, function() return T.wkDone(k) end) end; for _, k in ipairs({"bc", "bh", "bw", "bb"}) do add(k, function() return T.boxCard(k) end) end
   add("k", function() local o, size = {}, 0; for _, x in ipairs(T.kills()) do local t = x[1] .. ":" .. x[3]; size = size + #t + 1; if size > 800 then break end; o[#o + 1] = t end; return #o > 0 and table.concat(o, ",") or nil end)

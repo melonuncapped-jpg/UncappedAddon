@@ -97,7 +97,7 @@ function T.pityList(all)
 end
 ---------------------------------------------------------------- beta test: when soft reserves lock, and are my picks in?
 -- You pick on uncapped.win, never here. "Copy my picks" there gives a receipt for your own addon: UNS1~week~raid~lock~copied~who~item.item~checksum
--- It stays on this PC, is never sent and never decides loot. After the lock it gets compared with the list the loot master loaded
+-- What you picked stays on this PC and never decides loot. The guild only hears THAT you are locked in, never for what. After the lock it gets compared with the list the loot master loaded
 local RAIDS = {"Hyjal Summit", "Barrow Deeps", "Onyxia's Lair"}
 local TEST = {raid = "Barrow Deeps", week = "2026-12-29", lock = 1798935900, over = 1799125140}      -- the test: all Barrow raids of Jan 2 and 3 lock on Saturday, 7:25 PM Eastern. Over on Monday night
 local function eastern(t)                    -- how far Eastern time is behind, summer time included
@@ -112,8 +112,25 @@ function T.pasteMine(text)
   local week, raid, lock, made, who, ids = body:match("^UNS1~([%d%-]+)~([^~]*)~(%d+)~(%d+)~([^~]*)~([%d%.]*)$"); if not week then return "This is from another version." end
   if who ~= C.me() then return "These are the picks of " .. C.clean(who) .. ". Log in with that character to load them." end
   local db, r = C.db(), {raid = raid, week = week, lock = tonumber(lock), at = tonumber(made), ids = {}}; for i in ids:gmatch("%d+") do r.ids[#r.ids + 1] = tonumber(i); pcall(C_Item.RequestLoadItemDataByID, tonumber(i)) end
-  db.picks = db.picks or {}; local mine = db.picks[who] or {}; for k, x in pairs(mine) do if C.now() - x.lock > 21 * 86400 then mine[k] = nil end end; mine[week .. "|" .. raid] = r; db.picks[who] = mine
-  return raid .. ": " .. (#r.ids == 0 and "nothing picked." or #r.ids .. (#r.ids == 1 and " pick" or " picks") .. " saved, " .. T.pickNames(r.ids) .. ".")
+  db.picks = db.picks or {}; local mine = db.picks[who] or {}; for k, x in pairs(mine) do if C.now() - x.lock > 21 * 86400 then mine[k] = nil end end; mine[week .. "|" .. raid] = r; db.picks[who] = mine; C.changed()
+  return raid .. ": " .. (#r.ids == 0 and "nothing picked." or #r.ids .. (#r.ids == 1 and " pick" or " picks") .. " saved, " .. T.pickNames(r.ids) .. ". The guild sees that you're locked in, not for what.")
+end
+-- who is locked in for which raid and week: "2026-12-29:b". Only that, never which items
+local LETTER = {["Hyjal Summit"] = "h", ["Barrow Deeps"] = "b", ["Onyxia's Lair"] = "o"}
+function T.lockCard()
+  local db, o = C.db(), {}; for _, r in pairs(db.picks and db.picks[C.me()] or {}) do if #r.ids > 0 and LETTER[r.raid] and C.now() < r.lock + 3 * 86400 then o[#o + 1] = r.week .. ":" .. LETTER[r.raid] end end
+  table.sort(o); return #o > 0 and table.concat(o, ",") or nil
+end
+function T.lockedIn(x)
+  local o, key = {}, x.week .. ":" .. (LETTER[x.raid] or "?"); local g = T.roster(); local function look(n, v) if v and ("," .. v .. ","):find("," .. key .. ",", 1, true) then o[#o + 1] = n end end
+  look(C.me(), T.lockCard()); for n, c in pairs(C.db().mates) do if n ~= C.me() and (g[n] or not next(g)) then look(n, c.sk) end end; table.sort(o); return o
+end
+-- the list on the Soft reserves page, for every raid that isn't locked yet
+function T.lockedPart()
+  local rows = {}; for _, x in ipairs(T.lockRows()) do if x.left > 0 then local l = T.lockedIn(x); local names, tip = {}, {WHITE .. x.raid .. "|r", GRAY .. "Locked in. What they picked shows after the lock.|r"}; for i, n in ipairs(l) do local c = C.classed(n, C.classOf(n)); tip[#tip + 1] = c; if i <= 8 then names[i] = c end end
+    local who = #l == 0 and GRAY .. "nobody yet|r" or table.concat(names, ", ") .. (#l > 8 and GRAY .. " +" .. #l - 8 .. "|r" or ""); local n = x.raid .. (x.tonight and ", this weekend" or x.running and ", this week" or ", next week"); local r = (#l > 0 and GOOD or GRAY) .. #l .. " locked in|r"
+    rows[#rows + 1] = {name = n, sub = who, r = r, wide = 110, plain = true, tip = #l > 0 and tip or nil, cells = {WHITE .. n .. "|r", who, r}} end end
+  return #rows > 0 and {t = "list", title = "Who is locked in", right = "what they picked shows after the lock", cols = {{"Raid", w = 190}, {"Who", w = 458}, {"", w = 110, right = true}}, rows = rows} or nil
 end
 function T.pickNames(ids, color) local o = {}; for i, id in ipairs(ids) do o[i] = color and T.look.item(id, T.name(id) or "item " .. id) or T.name(id) or "item " .. id end; return table.concat(o, ", ") end
 local function sameIds(a, b) if #a ~= #b then return false end; for _, x in ipairs(a) do local hit = false; for _, y in ipairs(b) do hit = hit or x == y end; if not hit then return false end end; return true end
