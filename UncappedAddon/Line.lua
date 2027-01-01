@@ -135,8 +135,13 @@ end
 function T.pickNames(ids, color) local o = {}; for i, id in ipairs(ids) do o[i] = color and T.look.item(id, T.name(id) or "item " .. id) or T.name(id) or "item " .. id end; return table.concat(o, ", ") end
 local function sameIds(a, b) if #a ~= #b then return false end; for _, x in ipairs(a) do local hit = false; for _, y in ipairs(b) do hit = hit or x == y end; if not hit then return false end end; return true end
 -- st: none, in (receipt), early (on a list from before the lock), wait (locked, no final list yet), ok, diff, out (locked without a pick)
+-- whose picks: mine, else my raider's, else those of another character of mine on this PC. Nobody else hears that
+local function pickOwner(key)
+  local db, me = C.db(), C.me(); local all = db.picks or {}; local function has(n) return n and all[n] and all[n][key] end; local main = T.mainOf(); if has(me) then return me end; if has(main) then return main end
+  for n in pairs(db.on) do if has(n) then return n end end; return T.justAlt() and main or me
+end
 function T.srLockOf(raid, week, lock)
-  local me, db, t = C.me(), C.db(), C.now(); local x = {raid = raid, week = week, lock = lock, left = lock - t}; local r = db.picks and db.picks[me] and db.picks[me][week .. "|" .. raid]; local l
+  local db, t = C.db(), C.now(); local me = pickOwner(week .. "|" .. raid); local x = {raid = raid, week = week, lock = lock, left = lock - t, who = me ~= C.me() and me or nil}; local r = db.picks and db.picks[me] and db.picks[me][week .. "|" .. raid]; local l
   for _, y in pairs(db.lists or {}) do if y.id:sub(1, 1) ~= "t" and T.sameRaid(y.raid, raid) and y.pull > lock and y.pull < lock + 7 * 86400 and (not l or y.made > l.made) then l = y end end
   local on = {}; if l then for id, who in pairs(l.sr) do for _, n in ipairs(who) do if n == me then on[#on + 1] = id end end end; table.sort(on) end; x.r, x.l, x.on = r, l, on
   if l and l.made >= lock then x.ids = on; x.st = r and not sameIds(r.ids, on) and "diff" or #on > 0 and "ok" or "out"
@@ -156,9 +161,9 @@ function T.lockText(x)
   if x.st == "diff" then return WARN .. "The final list has " .. (#x.on > 0 and "|r" .. p or "nothing from you|r") .. WARN .. ", your receipt says |r" .. T.pickNames(x.r.ids, true), WARN .. "doesn't match|r" end
   if x.st == "out" then return "No reserve. You can still roll, after the reserves in your step", GRAY .. "locked|r" end
   local left = x.left > 0 and (x.left < 3 * 3600 and WARN or x.left < 86400 and GOLD or WHITE) .. T.wait(x.left) .. "|r" or GRAY .. "locked|r"
-  if x.st == "wait" then return #x.ids > 0 and "Your picks: " .. p .. GRAY .. ". Waiting for the loot master's final list|r" or "Waiting for the loot master's final list", left end
+  if x.st == "wait" then return #x.ids > 0 and (x.who and x.who .. ": " or "Your picks: ") .. p .. GRAY .. ". Waiting for the loot master's final list|r" or "Waiting for the loot master's final list", left end
   if x.st == "none" then return WARN .. "No picks here yet.|r" .. GRAY .. " Pick on uncapped.win, then Copy my picks|r", left end
-  return "Your picks: " .. p .. GRAY .. ", " .. (x.st == "in" and "copied " or "on the list from ") .. clock(x.at) .. "|r", left
+  return (x.who and x.who .. ": " or "Your picks: ") .. p .. GRAY .. ", " .. (x.st == "in" and "copied " or "on the list from ") .. clock(x.at) .. "|r", left
 end
 function T.lockPart(page)
   local rows, go = {}, function() T.ui.open(T.lockPage) end; for _, x in ipairs(T.lockRows()) do if page or #rows < 3 then local a, b = T.lockText(x); local n = x.raid .. (x.tonight and ", this weekend" or x.running and ", this week" or ", next week")

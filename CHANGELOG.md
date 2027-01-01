@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.81.0 (test version), Jan 1, 2027
+- New first page: Home. Your next raid, more raids, what needs you, today in Uncapped, and who is on and where
+- A guild raid is running? It's on top of Home. One click and you follow along: bosses down and left, wipes, what just dropped and who got it. Two raids at once? Switch between them with one click
+- New Current raid page while you raid: your reserves, your open win, flask and food, the buff you miss, what just dropped and where you stand for it, the bosses that are left and what you want from them, and who got what
+- The Overview is only your own stuff now. "Needs you" and "Today in Uncapped" moved to Home
+- Soft reserves: you can paste your picks on any of your characters, they are saved for the right one
+- Fixed: pasting picks that couldn't be loaded played the happy sound anyway
+
 ## 0.80.0 (test version), Jan 1, 2027
 - New: ask the search box like a person. "What is my best trinket?", "When is the next raid?", "Who can make Flask of the Titans?", "How do soft reserves work?". The answer is on top, one click takes you to the page. Small typing mistakes are fine. It doesn't know? "Ask the guild" puts your question in guild chat, only when you press it
 - Soft reserves: see who is locked in for which raid. What they picked stays hidden until the lock

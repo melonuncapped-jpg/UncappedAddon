@@ -347,7 +347,7 @@ function T.raidOver() local run = T.lastRaid(); if not run or #run.bosses == 0 t
 local function raidEnd()
   local db = C.db(); if not db or not C.me() or not C.active() then return end; local run = T.raidOver(); if not run then return end; local last = run.bosses[#run.bosses].t; db.carded = db.carded or {}; for k, t in pairs(db.carded) do if t < C.now() - 14 * 86400 then db.carded[k] = nil end end
   local k = run.raid .. run.start; if db.carded[k] or C.now() - last < 75 or C.now() - last > 3 * 3600 then return end; db.carded[k] = C.now(); local all = C.downOf(run)
-  C.say(C.GOOD .. "Raid completed!|r " .. run.raid .. ", " .. all .. " of " .. all .. " down. The score card is on Next raid and in Past raids.")
+  C.say(C.GOOD .. "Raid completed!|r " .. run.raid .. ", " .. all .. " of " .. all .. " down. The score card is on Home and in Past raids.")
   T.addToast({key = "card", title = C.GOOD .. "Raid completed!|r", text = C.WHITE .. run.raid .. ", " .. all .. " of " .. all .. "|r\n" .. C.GRAY .. "Click for the score card.|r", lines = 2, time = 20, click = function() T.openScore(run) end})
 end
 local function endLoop() pcall(raidEnd); C_Timer.After(20, endLoop) end; C_Timer.After(30, endLoop)
