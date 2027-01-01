@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.80.0 (test version), Jan 1, 2027
+- New: ask the search box like a person. "What is my best trinket?", "When is the next raid?", "Who can make Flask of the Titans?", "How do soft reserves work?". The answer is on top, one click takes you to the page. Small typing mistakes are fine. It doesn't know? "Ask the guild" puts your question in guild chat, only when you press it
+- What I use up: missing prices get filled in later. Opening the page asks the guild for them, and a later price is marked with ~
+- Alts: Connect Discord has "This is an alt". Say who your raider is, and the reminders about Discord and soft reserves are gone. Only on your PC, nobody sees it
+- Bosses and loot opens faster, My BiS too
+- Items for holding threat say why they are on the list
+- The Guild bank has its own sound
+- Old texts that said soft reserves are coming soon are gone
+- Officers' copies check what the game lets an addon read, and which pages open slowly. It stays on that PC
+- And a few more for you to find yourself
+
 ## 0.79.0 (test version), Jan 1, 2027
 - New for officers: Command center, Joined and left. Who joined or left the guild, when, and who invited or removed them
 - Fixed: an item page could show an error for an officer who had just been at the guild bank

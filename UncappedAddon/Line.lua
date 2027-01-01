@@ -152,7 +152,7 @@ end
 -- one chat line after login, a pop-up in the last hour, and a warning when the final list has something else than your receipt. All go off with Raid alerts
 local told = {}
 function T.lockTell()
-  local db = C.db(); if not (db and C.me() and db.on[C.me()] and C.member() == true) or db.map.noalert then return end
+  local db = C.db(); if not (db and C.me() and db.on[C.me()] and C.member() == true) or db.map.noalert or T.justAlt() then return end
   for _, x in ipairs(T.lockRows()) do local k = x.week .. x.raid
     if x.st == "diff" and not told[k .. x.l.made] then told[k .. x.l.made] = true; C.say(WARN .. "Your soft reserves for " .. x.raid .. " don't match the final list.|r Final list: " .. (#x.on > 0 and T.pickNames(x.on) or "nothing from you") .. ". Your receipt: " .. T.pickNames(x.r.ids) .. ". Did you change them later on the website? If not, tell the loot master now."); T.addToast({key = "sr" .. k, title = WARN .. "Check your soft reserves|r", text = GRAY .. "The final list for " .. x.raid .. "\ndoesn't match your receipt.|r", lines = 2, time = 20, click = T.toggle})
     elseif x.st == "ok" and not told[k .. x.l.made] then told[k .. x.l.made] = true; C.say(GOOD .. "Your soft reserves for " .. x.raid .. " are locked and confirmed:|r " .. T.pickNames(x.ids) .. ".") end end

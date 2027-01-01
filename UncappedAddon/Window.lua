@@ -548,6 +548,7 @@ function P.person(n, job)          -- job = opened from that profession, so its 
   local st, _, wl, wk = T.wkParts(n, c); if st == "has" and wl then local r = {}; for i, x in ipairs(wl) do local t = x[2] and GOOD .. "done|r" or WARN .. "needs it|r"; r[i] = {name = x[1], r = t, plain = true, cells = {WHITE .. x[1] .. "|r", "", t}} end; parts[#parts + 1] = {t = "list", title = T.wkIcon(14) .. " Weekly: " .. wk.name, rows = r} end
   if T.deSee() or n == me then local l = lootList(n, 6); if #l.rows > 0 then l.right = n == me and "only officers and you see this" or "only officers and this raider see this"; parts[#parts + 1] = l end end
   local f = P.found(n, 12); if f then parts[#parts + 1] = f end
+  local odd = T.funOdd(n); if #odd > 0 then for i, x in ipairs(odd) do odd[i] = {name = x[1], r = WHITE .. x[2] .. "|r", plain = true, cells = {WHITE .. x[1] .. "|r", "", WHITE .. x[2] .. "|r"}} end; parts[#parts + 1] = {t = "list", title = "Also known for", rows = odd} end
   if c.v then local cv = c.tv or c.v; parts[#parts + 1] = {t = "note", h = 26, note = "Addon version " .. cv .. (T.verNum(cv) < T.verNum(C.VERSION) and " (older than yours)" or T.verNum(cv) > T.verNum(C.VERSION) and " (newer than yours)" or "")} end
   if not c.v and #jobs == 0 then parts[#parts + 1] = {t = "note", note = "Doesn't have the addon yet, so there is not much to see here."} end
   return parts
@@ -723,11 +724,13 @@ function weekInfo()
   return {{t = "list", title = T.wkIcon(14) .. " Weekly dungeon quest, the four versions", right = "no fixed order known", cols = cols, rows = rows}, {t = "list", title = "What is in the box", right = "one treasure at most, plus materials", cols = cols, rows = r2},
     {t = "note", h = 60, note = "Materials, about 3% each: Arcane Crystal, Azerothian Diamond, 2 to 4 Pitchblende, or 4 to 6 Truesilver Ore, Essence of Water, Essence of Fire, Demonsage or Blindweed, and more like that. About one box in five has no treasure. Counted by Wowhead's addon in over 3,200 boxes, December 2026."}}
 end
+T.weekInfo = weekInfo
 function P.search(t)
   local low = t:lower(); if low == "pvp" or low == "bg" or low == "battleground" or low == "battlegrounds" or low == "honor" then return P.pv_room() end; if low == "enchant" or low == "enchants" or low == "best enchants" or low == "bis enchants" then local _, full = T.specOf(C.me()); if full and T.ENCH[full] then return T.enchPage(full, true) end end
   if T.attAsk(low) then local parts = T.attPage(); local ok, more = pcall(searchFor, t); if ok and not more.none then for _, x in ipairs(more) do parts[#parts + 1] = x end end; return parts end; if low == "points" or low == "pity" or low == "soft reserves" then return P.lock() end
   if #low >= 4 and WORDS:find(low, 1, true) then T.fuzzy = nil; local parts = weekInfo(); local ok, more = pcall(searchFor, t); if ok and not more.none then for _, x in ipairs(more) do parts[#parts + 1] = x end end; return parts end
-  T.fuzzy = nil; local parts = searchFor(t); if not parts.none or #t < 4 then return parts end
+  T.fuzzy = nil; local ok, said = pcall(T.answer, t, P, U, searchFor); if ok and said then return said end; if not ok then C.save("Window: question", "error", C.clean(said)) end
+  local parts = searchFor(t); if not parts.none or #t < 4 then return parts end
   T.fuzzy = true; local ok, near = pcall(searchFor, t); T.fuzzy = nil; if not ok or near.none then return parts end
   table.insert(near, 1, {t = "note", h = 26, note = "Nothing is called \"" .. t .. "\". This is close:"}); return near
 end
@@ -994,7 +997,7 @@ function P.runs()
   end
   local was, on2 = T.lastRaid(); if was and not on2 and not live then local n, left = #T.gotRows(was), #T.leftWithMe()
     parts[#parts + 1] = {t = "list", title = over and "Raid completed!" or "Your last raid", cols = {{over and "Raid completed!" or "Your last raid", w = 270}, {"", w = 348}, {"", w = 140, right = true}}, rows = {{name = "Score card", sub = was.raid .. ", " .. C.downOf(was) .. " down", r = ACCENT .. "open|r", click = function() U.open(function() return P.score(was) end) end, cells = {WHITE .. "Score card|r", was.raid .. ", " .. C.downOf(was) .. " down", ACCENT .. "open|r"}}, {name = "Who got what", sub = was.raid .. ", " .. n .. " items", r = left > 0 and GOLD .. left .. " to mark for DE|r" or ACCENT .. "open|r", click = function() U.open(T.tonightPage) end, cells = {WHITE .. "Who got what|r", was.raid .. ", " .. n .. " items", left > 0 and GOLD .. left .. " to mark for DE|r" or ACCENT .. "open|r"}}}} end
-  if not live then local sc = T.siteCard(); if sc then parts[#parts + 1] = sc end end; if not live then local al = awayList(); if al then parts[#parts + 1] = al end end; parts[#parts + 1] = T.lockPart(); nextParts(parts, live); return parts
+  if not live then local sc = T.siteCard(); if sc then parts[#parts + 1] = sc end end; if not live then local al = awayList(); if al then parts[#parts + 1] = al end end; if not T.justAlt() then parts[#parts + 1] = T.lockPart() end; nextParts(parts, live); return parts
 end
 -- Testing: officers only. A practice run from start to end: is everything ready, open the rolls, and does the loot end up with the winner
 function P.testing()
@@ -1069,10 +1072,11 @@ function P.settings()
 end
 local function linkRow(name, sub, to, label) return {name = name, sub = sub, r = ACCENT .. (label or "Copy the link") .. "|r", click = function() T.link(to) end, cells = {WHITE .. name .. "|r", GRAY .. sub .. "|r", ACCENT .. (label or "copy the link") .. "|r"}} end
 function P.link()
-  local out = T.outside(); local need, cols = not out and T.needLink(), {{"", w = 260}, {"", w = 340}, {"", w = 158, right = true}}; local parts = {{t = "hero", title = need and "Connect your Discord" or "Links", sub = need and "You need it for soft reserves, which are coming soon. Two steps, once." or "Click one, then Ctrl+C and paste it in your browser."}}; if out then parts[2] = {t = "note", h = 26, note = C.member() == nil and "Waiting for the game to say which guild you are in..." or WARN .. "This addon only works in <Uncapped>.|r"} end
-  if need then parts[2] = {t = "list", title = "Connect", cols = cols, rows = {linkRow("1. Join our Discord", "Skip this if you are in there already", "discord.gg/Yc4UFgWdTS"), linkRow("2. Connect on uncapped.win", "Log in with Discord and pick your character. An officer approves it", "uncapped.win/#me"), P.connect().rows[2]}} end
+  local out = T.outside(); local need, cols = not out and T.needLink(), {{"", w = 260}, {"", w = 340}, {"", w = 158, right = true}}; local parts = {{t = "hero", title = need and "Connect your Discord" or "Links", sub = need and "You need it to pick your soft reserves. Two steps, once." or "Click one, then Ctrl+C and paste it in your browser."}}; if out then parts[2] = {t = "note", h = 26, note = C.member() == nil and "Waiting for the game to say which guild you are in..." or WARN .. "This addon only works in <Uncapped>.|r"} end
+  if need then parts[2] = {t = "list", title = "Connect", cols = cols, rows = {linkRow("1. Join our Discord", "Skip this if you are in there already", "discord.gg/Yc4UFgWdTS"), linkRow("2. Connect on uncapped.win", "Log in with Discord and pick your character. An officer approves it", "uncapped.win/#me"), P.connect().rows[2], P.altRow()}} end
   local rows = {linkRow("Our website", "uncapped.win: BiS list, loot log, roster, rules", "uncapped.win"), linkRow("This addon on CurseForge", "Updates by itself with the CurseForge app", "www.curseforge.com/wow/addons/uncapped")}; if not need then table.insert(rows, 1, linkRow("Our Discord", "Raid sign-ups, news and voice", "discord.gg/Yc4UFgWdTS")) end
   parts[#parts + 1] = {t = "list", title = need and "More links" or nil, cols = cols, rows = rows}
+  if not out and not need and T.mainOf() then parts[#parts + 1] = {t = "list", title = "This character is an alt", right = (C.db().altHere or {})[C.me()] and "only on this PC" or nil, cols = cols, rows = {P.altRow()}} end
   local function send(name, sub, text) return {name = name, sub = sub, r = ACCENT .. "Copy the message|r", click = function() T.link(text, "Press Ctrl+C, then paste it to your friend with Ctrl+V: whisper, guild chat or Discord. Esc closes this.") end, cells = {WHITE .. name .. "|r", GRAY .. sub .. "|r", ACCENT .. "copy the message|r"}} end
   if not out then local n = T.newbie(); local name, what = n and "Welcome " .. n or "Welcome somebody new", "Writes one line in guild chat: our Discord, and the addon on CurseForge and GitHub"
     parts[#parts + 1] = {t = "list", title = "New in the guild", right = n and "just joined" or nil, cols = cols, rows = {{name = name, sub = what, r = ACCENT .. "Write it|r", click = T.welcome, cells = {WHITE .. name .. "|r", GRAY .. "our Discord and the addon, in guild chat|r", ACCENT .. "write it|r"}}}} end
@@ -1118,6 +1122,7 @@ function M.craft() local l, by, names = {}, jobPeople(), {}; for j in pairs(by) 
 local MATNAME = {[20725] = "Nexus Crystal", [274030] = "Malleable Essence of Nature", [14344] = "Large Brilliant Shard"}
 local function matText(l) local o = {}; for id, n in pairs(l) do o[#o + 1] = {n, T.name(id) or MATNAME[id] or "item " .. id} end; table.sort(o, function(a, b) if a[1] ~= b[1] then return a[1] > b[1] end; return a[2] < b[2] end); for i, x in ipairs(o) do o[i] = x[1] .. " " .. x[2] end; return table.concat(o, ", ") end
 function P.bank()
+  T.onPage = "bank"
   local officer = C.isOfficer(C.me()); local l, at = T.bankLog(); local parts = {{t = "hero", title = "Guild bank", sub = "What went in, what went out and why. Everyone in the guild sees the same" .. (at and ". You read it " .. date("%b %d, %H:%M", at) or ""), btn = officer and #l > 0 and {"Copy to the website", function() T.link(T.bankText(), "Press Ctrl+C. Then uncapped.win, Loot Log, Guild bank, and paste it there. Esc closes this."); T.bankCopied() end, 170} or nil}}
   local rows = {}; for i, x in ipairs(T.bankRaids()) do if i <= 12 then local put = matText(x.put); if x.gold > 0 then put = put .. (put ~= "" and ", " or "") .. T.gold(x.gold) end; local got = put ~= "" and GOOD .. put .. "|r" or GRAY .. "nothing seen yet|r"; local who = C.classed(x.n, C.classOf(x.n)); local out = matText(x.mats) .. (x.guess and " (partly a guess)" or "")
     rows[#rows + 1] = {name = who .. GRAY .. ", " .. x.raid .. ", " .. date("%b %d", x.start) .. "|r", sub = "Disenchanted " .. x.items .. (x.items == 1 and " item: " or " items: ") .. out, r = got, rsub = "into the bank after", wide = 230, plain = true, cells = {who, GRAY .. x.raid .. ", " .. date("%b %d", x.start) .. "|r", WHITE .. out .. "|r", got}} end end
@@ -1216,9 +1221,15 @@ end
 -- shows until your Discord is connected on uncapped.win
 function P.connect()
   if not T.needLink() then return end; local ask = function() C.db().map.linked = C.now(); C.say("Thanks! An officer approves it once, then you are set."); U.draw() end
-  return {t = "list", title = "Connect your Discord", right = "for soft reserves, coming soon", cols = {{"", w = 260}, {"", w = 340}, {"", w = 158, right = true}}, rows = {
+  return {t = "list", title = "Connect your Discord", right = "for soft reserves", cols = {{"", w = 260}, {"", w = 340}, {"", w = 158, right = true}}, rows = {
     {name = "Sign up on uncapped.win", sub = "Once. An officer approves your character", r = ACCENT .. "Copy the link|r", click = T.copySite, cells = {WHITE .. "Sign up on uncapped.win|r", GRAY .. "once, an officer approves your character|r", ACCENT .. "copy the link|r"}},
-    {name = "Done already?", sub = "Stops the reminder. The links stay here", r = ACCENT .. "I did it|r", click = ask, cells = {WHITE .. "Done already?|r", GRAY .. "stops the reminder, the links stay here|r", ACCENT .. "I did it|r"}}}}
+    {name = "Done already?", sub = "Stops the reminder. The links stay here", r = ACCENT .. "I did it|r", click = ask, cells = {WHITE .. "Done already?|r", GRAY .. "stops the reminder, the links stay here|r", ACCENT .. "I did it|r"}},
+    P.altRow()}}
+end
+-- an alt says who its raider is, so it isn't asked about Discord and soft reserves
+function P.altRow()
+  local main = T.mainOf(); local name = main and "Your raider: " .. main or "This is an alt"; local sub = main and "So this alt doesn't ask about Discord and soft reserves" or "Say who your raider is. Stays on this PC, nobody sees it"; local r = ACCENT .. (main and "Change" or "Set it") .. "|r"
+  return {name = name, sub = sub, r = r, click = function() T.altAsk() end, cells = {WHITE .. name .. "|r", GRAY .. sub .. "|r", r}}
 end
 -- people from your dungeons, with your own mark and note. Only on this PC
 local function note(n, m, ask, now, done)
@@ -1230,6 +1241,7 @@ local function note(n, m, ask, now, done)
   end
   f.m, f.done = m, done; f.e:SetMaxLetters(done and 100 or 160); f.t:SetText(ask or GRAY .. "Your note about |r" .. n .. GRAY .. ". Enter saves it. Only you see it.|r"); f:SetWidth(math.max(430, math.min(720, (f.t:GetStringWidth() or 0) + 30))); f.e:SetText(done and (now or "") or m.note or ""); f:Show(); f.e:SetFocus()
 end
+function T.altAsk() note(C.me(), {}, GRAY .. "Who is your raider? Only on this PC, nobody sees it. Empty = this is not an alt.|r", (C.db().altHere or {})[C.me()], function(t) local ok, why = T.mainSet(t); if not ok then C.say(why) end; U.draw() end) end
 -- a note on a line of the guild bank
 function U.note(x) local what = x.i == 0 and T.gold(x.c) or (x.c > 1 and x.c .. "x " or "") .. (T.name(x.i) or "item " .. x.i); note(x.n, x, GRAY .. (x.k == "in" and "Where did it come from? |r" or "What was it for? |r") .. WHITE .. x.n .. ", " .. what .. "|r" .. GRAY .. ". Everyone sees it.|r", x.note and x.note.t, function(t) T.bankNote(x, t) end) end
 function T.metShow(n) if not win or not win:IsShown() then T.toggle() end; if win and win:IsShown() and T.met()[n] then U.go("met"); U.open(function() return P.metOne(n) end) end end
@@ -1259,12 +1271,13 @@ function T.usedRow()
   return {t = "list", title = "What I use up", right = "only on your PC", rows = rows}
 end
 function T.usedPage()
-  T.onPage = "used"
-  local l, n, c, no = T.usedList(); local rows = {}
-  for i, x in ipairs(l) do local name = item(x.id, T.name(x.id) or "item " .. x.id); local r = x.c > 0 and WHITE .. T.gold(x.c) .. "|r" or GRAY .. "no price|r"; rows[i] = {icon = T.itemIcon(x.id), name = name, sub = "used " .. x.n .. (x.n == 1 and " time" or " times") .. ", last " .. date2(x.t), r = r, link = "item:" .. x.id, cells = {name, x.n .. "x", GRAY .. date2(x.t) .. "|r", r}} end
-  if #rows == 0 then return {{t = "hero", title = "What I use up", sub = "Nothing yet. It counts from now on."}} end; local n1, c1 = T.usedIn(1); local n7, c7 = T.usedIn(7)
-  return {{t = "hero", title = "What I use up", sub = "Since " .. date2(T.uses().start) .. ". Only on your PC, never shared."}, {t = "nums", nums = {{T.gold(c1), "tonight"}, {T.gold(c7), "last 7 days"}, {T.gold(c), "all together"}, {tostring(n), "things used"}}}, {t = "list", title = "Most expensive first", right = "auction price when you used it", cols = {{"What", w = 330}, {"How often", w = 120}, {"Last", w = 150}, {"", w = 158, right = true}}, rows = rows},
-    {t = "note", h = 44, note = GRAY .. "Prices come from your last Auctionator scan, or a guildie's. What you made or got for free counts at that price too." .. (no > 0 and " " .. no .. " had no price that day, so the real total is a bit higher." or "") .. "|r"}}
+  T.onPage = "used"; local want = T.usedFill(); if #want > 0 then T.askPrices(want) end; local asking = #want > 0 and not T.ahAlone() and T.askingList()
+  local l, n, c, no = T.usedList(); local rows = {}; local function gold(v, late) return (late and "~" or "") .. T.gold(v) end; local any = false
+  for i, x in ipairs(l) do any = any or x.g; local name = item(x.id, T.name(x.id) or "item " .. x.id); local r = x.c > 0 and WHITE .. gold(x.c, x.g) .. "|r" or GRAY .. (asking and "asking..." or "no price yet") .. "|r"; rows[i] = {icon = T.itemIcon(x.id), name = name, sub = "used " .. x.n .. (x.n == 1 and " time" or " times") .. ", last " .. date2(x.t), r = r, link = "item:" .. x.id, cells = {name, x.n .. "x", GRAY .. date2(x.t) .. "|r", r}} end
+  if #rows == 0 then return {{t = "hero", title = "What I use up", sub = "Nothing yet. It counts from now on."}} end; local n1, c1, g1 = T.usedIn(1); local n7, c7, g7 = T.usedIn(7)
+  local why = no == 0 and "" or asking and " Asking the guild for the missing prices, give it a few seconds." or T.ahAlone() and " " .. no .. " have no price yet. You don't share auction prices (Settings), so the guild can't help with theirs." or " " .. no .. " have no price yet. It asks the guild again every time you open this page. Things you can't sell stay without one."
+  return {{t = "hero", title = "What I use up", sub = "Since " .. date2(T.uses().start) .. ". Only on your PC, never shared."}, {t = "nums", nums = {{gold(c1, g1), "tonight"}, {gold(c7, g7), "last 7 days"}, {gold(c, any), "all together"}, {tostring(n), "things used"}}}, {t = "list", title = "Most expensive first", right = "auction price when you used it" .. (any and ", ~ = a later price" or ""), cols = {{"What", w = 330}, {"How often", w = 120}, {"Last", w = 150}, {"", w = 158, right = true}}, rows = rows},
+    {t = "note", h = 60, note = GRAY .. "Prices come from your own auction house scan, or a guildie's. You don't need anything extra for it. What you made or got for free counts at that price too." .. why .. "|r"}}
 end
 -- the two lists that are only yours
 function P.yours()
@@ -1287,7 +1300,7 @@ local ABOUT = {
     {"Auction prices", "your last Auctionator price, how many were up and the last 7 days, for one item at a time when somebody asks. Turn it off and you only see your own"},
     {"Parses", "they come from our public Warcraft Logs, pasted by one of us. You see your own, and the orange and pink ones of everybody"},
     {"Guild bank", "what went in and what was taken out, repairs too: who, what and how much, from the game's own bank log, with the officers' notes. Read when an officer opens the guild bank. It isn't deleted, and officers copy it to the archive on uncapped.win, where only logged-in raiders see it"},
-    {"Pointless numbers", "from your Statistics page, plus steps, jumps, emotes and conjured waters you trade away, counted here. You can stop sharing on that page"},
+    {"Pointless numbers", "from your Statistics page, plus steps, jumps, emotes and conjured waters you trade away, counted here, and a few small surprises you ran into. You can stop sharing on that page"},
     {"PvP", "your PvP rank and when you reached it, today's honorable kills and the place with the most of them, today's battlegrounds and wins, and which weekly PvP quest you're on. Together with the pointless numbers and off with the same button. When you pick something in Want company?, your guildmates see that for two hours at most, or until you log out"},
     {"Duel tournaments", "the ones you host: name, prize, who plays, and the results. When you stand close to a duel of a tournament, your copy tells who won. For your own duels also how long it took, how much health you had left, and engineering, potions or bandages that the host doesn't allow (yours and your opponent's), only to the host"},
     {"Attunement", "only if you say yes: if the Drakefire Amulet (Onyxia), the Seal of Ascension (UBRS) and the Brooch of the Wardens (Barrow Deeps) are with you, in your bank or neither. Off until you turn it on, on the Attunement page or in Settings"},
@@ -1322,14 +1335,14 @@ local ABOUT = {
     {"Your dungeons", "bosses, loot, rolls, damage and healing, and who was in the group. Only practice runs are shared"},
     {"People you ran with", "their names, your marks (cool, avoid, ninja looter), and your notes"},
     {"Raid details", "every /roll (only the winning one is shared with the drop), and who looted which green or blue"},
-    {"What you use up", "your potions, flasks, food and oils: how often, and what they cost at the auction house"},
-    {"The rest", "your watchlist, your crafting cooldowns, and which items from the BiS list are in your bags or bank"}},
+    {"What you use up", "your potions, flasks, food and oils: how often, and what they cost at the auction house. For a missing price it asks the guild about the item, not how many you used"},
+    {"The rest", "your watchlist, your crafting cooldowns, who your raider is when you say so on Connect Discord, and which items from the BiS list are in your bags or bank"}},
   {"Good to know",
     {"Your bags", "it looks for five things: items from the BiS list, loot from our raids, potions you used on a boss, what came out of the weekly box, and the three attunement items. Nothing else in there is saved or sent"},
     {"Never", "your whispers, what people write in chat, or your mail. It only reads the game's own lines about loot and /roll"},
     {"Test results", "what the game lets the addon read, like the name of a creature you target or what killed you, and which pages open slowly. Mostly on officers' copies. Gone with every new version"},
     {"Small things", "your settings, and when some of the sounds last played. Only on your PC"},
-    {"It doesn't act for you", "no clicking, trading or writing in chat by itself. Three exceptions: in a practice run the loot master's copy gives the item to whoever won the roll, and when an officer or the raid leader presses Tell the raid, the missing buffs go to raid chat, and when you press Welcome on the Links page, one line with our links goes to guild chat"},
+    {"It doesn't act for you", "no clicking, trading or writing in chat by itself. Four exceptions: in a practice run the loot master's copy gives the item to whoever won the roll, and when an officer or the raid leader presses Tell the raid, the missing buffs go to raid chat, and when you press Welcome on the Links page, one line with our links goes to guild chat, and when you press Ask the guild in the search, your question does"},
     {"No locks on files", "the pages decide who sees what. But somebody who opens their own addon file on their PC could also find flasks and parses of others in it"},
     {"The website", "gets nothing from this addon by itself, only what somebody uploads there by hand: bosses, who was there, drops who has them, the guild bank log, and for guild members at level 60: class, rank, addon version, spec, item level and professions. Never who is online or when, never alts. Officers see there when a spec doesn't match the roster. The site also reads Blizzard's armory and our public Warcraft Logs, those are open to everybody"},
     {"Turn it all off", "Settings, This character. Then it saves nothing and sends nothing"}},
@@ -1462,7 +1475,7 @@ function P.me()
   if #allCds > #cds then cd[#cd + 1] = {name = ACCENT .. "See all|r", r = GRAY .. #allCds .. "|r", click = function() U.open(function() local l = {}; for i, x in ipairs(T.cooldowns()) do l[i] = cdRow(x); l[i].cells = {WHITE .. x.name .. "|r", l[i].sub, l[i].r} end; return {{t = "hero", title = "Cooldowns", sub = "All your characters on this PC. Never shared."}, {t = "list", cols = {{"What", w = 330}, {"Who", w = 270}, {"", w = 158, right = true}}, rows = l}} end) end, cells = {ACCENT .. "see all|r", "", GRAY .. #allCds .. "|r"}} end; if #cd == 0 then cd[1] = {name = GRAY .. "Open your profession window once|r", cells = {GRAY .. "open your profession window once|r"}} end
   local bits = {}; local function bit(k, title, r, make, go) if not hidden(k) then bits[#bits + 1] = {k = k, title = title, r = r, make = make, go = go} end end
   local t0 = "Shift-click the line on the Overview to hide it"
-  do local open2, left = false, nil; for _, x in ipairs(T.lockRows()) do if x.left > 0 then left = math.min(left or x.left, x.left); if x.st == "none" then open2 = true end elseif x.st == "diff" then open2 = true end end; local r = open2 and WARN .. "no picks yet|r" or GOOD .. "picked|r"; bit("sr", "Soft reserves", r .. (left and GRAY .. "  " .. T.wait(left) .. "|r" or ""), nil, function() U.open(T.lockPage) end); if #bits > 0 then bits[#bits].needs = open2 end end
+  if not T.justAlt() then local open2, left = false, nil; for _, x in ipairs(T.lockRows()) do if x.left > 0 then left = math.min(left or x.left, x.left); if x.st == "none" then open2 = true end elseif x.st == "diff" then open2 = true end end; local r = open2 and WARN .. "no picks yet|r" or GOOD .. "picked|r"; bit("sr", "Soft reserves", r .. (left and GRAY .. "  " .. T.wait(left) .. "|r" or ""), nil, function() U.open(T.lockPage) end); if #bits > 0 then bits[#bits].needs = open2 end end
   do local r = GRAY .. "no raid yet|r"; for _, g in ipairs(T.guildRuns()) do local x = T.lacked(g.r, me); if x then r = x.text and WARN .. "something missing|r" or GOOD .. "all good|r"; break end end; bit("check", "My raid check", r, nil, function() U.open(P.mine) end) end
   do local l = T.parsesOf(T.parseWho()); if l[1] then bit("parse", "Your parses", T.parseColor(l[1].avg) .. l[1].avg .. "|r" .. GRAY .. " average|r", nil, function() U.open(P.parses) end) end end
   do local n, cheap = #(C.db().watch or {}), 0; for _, id in ipairs(C.db().watch or {}) do local all, lo, hi = T.prices(id); local x = all[1]; if x and lo and hi > lo * 1.1 and x.p <= lo * 1.05 then cheap = cheap + 1 end end; if n > 0 then T.askPrices(C.db().watch) end; bit("watch", "Watchlist", n == 0 and GRAY .. "nothing yet|r" or cheap > 0 and GOOD .. cheap .. " low this week|r" or WHITE .. n .. (n == 1 and " item|r" or " items|r"), function() return {P.watch(39)} end) end
@@ -1517,7 +1530,7 @@ end
 -- completely pointless
 local function big(n) local t = tostring(math.floor(n)); while true do local k; t, k = t:gsub("^(%d+)(%d%d%d)", "%1,%2"); if k == 0 then return t end end end
 local function awards(red)
-  local rows, me = {}, C.me(); for i, x in ipairs(T.FUNLIST) do if (x.pvp or false) == red then local l = T.funRank(i); if l[1] then local place, mine; for k, y in ipairs(l) do if y[1] == me then place, mine = k, y[2] end end; local tip = {x[1], GRAY .. x[2] .. "|r"}; for k = 1, math.min(10, #l) do tip[#tip + 1] = GRAY .. k .. ".|r " .. C.classed(l[k][1], C.classOf(l[k][1])) .. "  " .. WHITE .. big(l[k][2]) .. "|r" end
+  local rows, me = {}, C.me(); for i, x in ipairs(T.FUNLIST) do if (x.pvp or false) == red and (not x.odd or T.funHas(x)) then local l = T.funRank(i); if l[1] then local place, mine; for k, y in ipairs(l) do if y[1] == me then place, mine = k, y[2] end end; local tip = {x[1], GRAY .. x[2] .. "|r"}; for k = 1, math.min(10, #l) do tip[#tip + 1] = GRAY .. k .. ".|r " .. C.classed(l[k][1], C.classOf(l[k][1])) .. "  " .. WHITE .. big(l[k][2]) .. "|r" end
     local who, you = C.classed(l[1][1], C.classOf(l[1][1])), mine and (place == 1 and GOLD .. "that's you|r" or GRAY .. "you: " .. big(mine) .. ", " .. place .. " of " .. #l .. "|r") or GRAY .. "you: none|r"
     rows[#rows + 1] = {name = x[1], sub = x[2], r = who .. "  " .. WHITE .. big(l[1][2]) .. "|r", rsub = you, wide = 260, tip = tip, dead = x[1]:find("^Menace") and true or nil, plain = true, cells = {WHITE .. x[1] .. "|r", GRAY .. x[2] .. "|r", who, WHITE .. big(l[1][2]) .. "|r", you}} end end end; return rows
 end
@@ -1738,14 +1751,14 @@ local function build()
   cb:SetScript("OnClick", function() if #stack == 0 then return end; if q then keep(); stack, off = {}, 0; U.draw() elseif pvp then U.redGo(pvp) else U.go(tab) end end); cb:SetScript("OnEnter", function(self) if #stack == 0 then return end; GameTooltip:SetOwner(self, "ANCHOR_BOTTOM"); GameTooltip:ClearLines(); GameTooltip:AddLine("Back to " .. (win.crumbTo or "the start")); GameTooltip:Show() end); cb:SetScript("OnLeave", function() GameTooltip:Hide() end); local side = CreateFrame("Frame", nil, win); T.sideFrame = side; pcall(side.RegisterEvent, side, "GLOBAL_MOUSE_UP"); side:SetScript("OnEvent", function(_, e, b) if e == "GLOBAL_MOUSE_UP" and (b == "Button4" or b == "Button5") and win:IsShown() and win:IsMouseOver() then U.side(b) end end)
   
   win.ring, win.field = rounded(s, "BORDER"), rounded(s, "ARTWORK"); win.field.color(FIELD); local mag = s:CreateTexture(nil, "OVERLAY"); mag:SetTexture(PATH .. "search.tga"); mag:SetVertexColor(0.553, 0.525, 0.639); win.mag = mag
-  box = CreateFrame("EditBox", nil, win); win.box = box; box:SetFrameLevel(win:GetFrameLevel() + 9); box:SetAutoFocus(false); box:SetMaxLetters(0); box:SetTextColor(1, 1, 1); win.hint = box:CreateFontString(nil, "OVERLAY"); font(win.hint, "Regular", 13); font(box, "Regular", 13); win.hint:SetJustifyH("LEFT"); put(win.hint, box, 0, 6, 250, 16); win.hint:SetText("|cff8d86a3Item, enchant, person or boss|r")
-  box:SetScript("OnEditFocusGained", function() T.askSound(); T.preload(); T.ahWarm(); U.chrome() end); box:SetScript("OnEditFocusLost", function() U.chrome() end)
+  box = CreateFrame("EditBox", nil, win); win.box = box; box:SetFrameLevel(win:GetFrameLevel() + 9); box:SetAutoFocus(false); box:SetMaxLetters(0); box:SetTextColor(1, 1, 1); win.hint = box:CreateFontString(nil, "OVERLAY"); font(win.hint, "Regular", 13); font(box, "Regular", 13); win.hint:SetJustifyH("LEFT"); put(win.hint, box, 0, 6, 250, 16); win.hint:SetText("|cff8d86a3Ask me something, or type an item|r")
+  box:SetScript("OnEditFocusGained", function() T.askSound(); T.preload(); T.ahWarm(); U.chrome(); T.tips(win, box, box:GetText() == "") end); box:SetScript("OnEditFocusLost", function() U.chrome(); T.tips(win, box, false) end)
   box:SetScript("OnEscapePressed", function(self) if q then self:ClearFocus(); U.back() elseif self:GetText() ~= "" then self:SetText(""); self:ClearFocus(); U.draw() else self:ClearFocus(); win:Hide() end end)
-  box:SetScript("OnEnterPressed", function(self) self:ClearFocus(); if q then for _, x in ipairs(lay) do if (x.k == "row" or x.k == "tr" or x.k == "ts") and x.d.click then x.d.click(); return end end end end)
+  box:SetScript("OnEnterPressed", function(self) self:ClearFocus(); if q then for _, x in ipairs(lay) do if (x.k == "row" or x.k == "tr" or x.k == "ts") and x.d.click and not x.d.hand then x.d.click(); return end end end end)
   -- an item dragged into the search box, or shift-clicked while you type in it: its auction prices
   local function price(id) if not id then return end; box:SetText(""); box:ClearFocus(); q, stack = nil, {}; U.open(function() return P.ah(id) end) end
   local function drop() local kind, id = GetCursorInfo(); if kind == "item" and tonumber(id) then ClearCursor(); price(tonumber(id)) end end; box:SetScript("OnReceiveDrag", drop); box:SetScript("OnMouseUp", drop)
-  local wait = false; box:SetScript("OnTextChanged", function(self, user) if not user or wait then return end; wait = true; C_Timer.After(0.25, function() wait = false; typed(self:GetText() or "") end) end)
+  local wait = false; box:SetScript("OnTextChanged", function(self, user) T.tips(win, box, self:HasFocus() and self:GetText() == ""); if not user or wait then return end; wait = true; C_Timer.After(0.25, function() wait = false; typed(self:GetText() or "") end) end)
   local logo = CreateFrame("Button", nil, win); logo:SetFrameLevel(win:GetFrameLevel() + 9); logo:SetSize(26, 26); logo:SetPoint("TOPLEFT", win, "TOPLEFT", 14, -12); local lt = logo:CreateTexture(nil, "ARTWORK"); lt:SetTexture(PATH .. "icon.tga"); lt:SetAllPoints(); local lh = logo:CreateTexture(nil, "HIGHLIGHT"); lh:SetTexture(PATH .. "icon.tga"); lh:SetAllPoints(); lh:SetBlendMode("ADD"); lh:SetAlpha(0.35); logo:RegisterForClicks("LeftButtonUp", "RightButtonUp"); win.logo = lt; logo:SetScript("OnClick", function(_, key) if IsShiftKeyDown() then if key == "RightButton" and not pvp then U.redGo("room") end; return U.switch() end; if pvp then U.go(tab) elseif key == "RightButton" then U.redGo("room") else U.go("me") end end)
   local ver = CreateFrame("Button", nil, win); win.ver = ver; ver:SetFrameLevel(win:GetFrameLevel() + 9); ver.t = text(ver, "Regular", 11); ver.t:SetPoint("LEFT"); ver:SetScript("OnClick", function() if C.newer() then T.link() end end)
   ver:SetScript("OnEnter", function() GameTooltip:SetOwner(ver, "ANCHOR_LEFT"); GameTooltip:ClearLines(); GameTooltip:AddLine(ACCENT .. "You have version " .. C.VERSION .. "|r"); GameTooltip:AddLine(C.newer() and WARN .. C.newer() .. " is out. Click for the link|r" or GRAY .. "Nobody in the guild has shown a newer one|r"); GameTooltip:AddLine(GRAY .. "Still in testing, so updates come often|r"); GameTooltip:Show() end); ver:SetScript("OnLeave", function() GameTooltip:Hide() end)

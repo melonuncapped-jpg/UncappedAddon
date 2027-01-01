@@ -37,6 +37,7 @@ local function wrong(a, b, max)
   for i = 1, #a do local c, low = {[0] = i}, i; for j = 1, #b do local same = a:byte(i) == b:byte(j); local v = math.min(p[j] + 1, c[j - 1] + 1, p[j - 1] + (same and 0 or 1)); if p2 and i > 1 and j > 1 and a:byte(i) == b:byte(j - 1) and a:byte(i - 1) == b:byte(j) then v = math.min(v, p2[j - 2] + 1) end; c[j] = v; if v < low then low = v end end; if low > max then return max + 1 end; p2, p = p, c end
   return p[#b]
 end
+T.wrong = wrong
 local lastQ, words = nil, nil
 -- how well it fits, 0 is best, nil = not at all. 0 the same, 1 starts with it, 2 has it, 3 all words in any order, 4 the first letters (mmp). Typos (5 and up) only while T.fuzzy is on
 function T.match(q, name)

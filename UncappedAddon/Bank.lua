@@ -146,7 +146,8 @@ if hooksecurefunc and RepairAllItems and GetRepairAllCost then
 end
 ---------------------------------------------------------------- what you use up: potions, flasks, food, oils, bandages. Only on this PC, never sent
 -- Something you can use is gone from your bags right after you cast or drank, and no shop, mail, trade, bank or profession window is open: that counts as used.
--- The price is the newest one from the auction house at that moment. db.uses[character] = {start, all = {[item] = {n, copper, without a price, last}}, days = {[day] = {n, copper}}}
+-- The price is the newest one from the auction house at that moment. Without one it waits (u, and q of that day) until somebody in the guild has a price, and g says it came later.
+-- db.uses[character] = {start, all = {[item] = {n, c = copper, u = without a price, t = last, g}}, days = {[day] = {n, c, q = {[item] = n}, g}}}
 local shops, had, cast, soon, late = {}, nil, nil, false, false
 local function day(t) return date("%Y-%m-%d", t - 6 * 3600) end          -- a raid night ends at 6 in the morning
 local function usable(id) local ok, _, _, _, _, _, class, sub = pcall(C_Item.GetItemInfoInstant, id); return ok and not isSecret(class) and (class == 0 or class == 7 and sub == 2) end
@@ -157,7 +158,7 @@ end
 function T.uses() local db, me = C.db(), C.me(); if not db or not me then return nil end; db.uses = db.uses or {}; local u = db.uses[me] or {start = now(), all = {}, days = {}}; db.uses[me] = u; return u end
 local function used(id, n)
   local u = T.uses(); if not u then return end; local p = T.newest(id); local x, d = u.all[id] or {n = 0, c = 0, u = 0}, day(now()); u.all[id] = x; local z = u.days[d] or {n = 0, c = 0}; u.days[d] = z
-  x.n, x.t, z.n = x.n + n, now(), z.n + n; if p then x.c = x.c + p * n; z.c = z.c + p * n else x.u = x.u + n end
+  x.n, x.t, z.n = x.n + n, now(), z.n + n; if p then x.c = x.c + p * n; z.c = z.c + p * n else x.u = x.u + n; z.q = z.q or {}; z.q[id] = (z.q[id] or 0) + n end
   for k in pairs(u.days) do if k < day(now() - 40 * 86400) then u.days[k] = nil end end
 end
 local function compare()
@@ -165,9 +166,19 @@ local function compare()
   if had and cast and (late or GetTime() - cast < 2.5) and not next(shops) then for id, n in pairs(had) do local gone = n - (is[id] or 0); if gone > 0 and gone <= 20 then used(id, gone) end end end
   had, cast, late = is, nil, false
 end
+-- prices that came in later. Gives back what is still without one
+function T.usedFill()
+  local u, want = T.uses(), {}; if not u then return want end
+  for id, x in pairs(u.all) do if (x.u or 0) > 0 then local p = T.newest(id)
+    if not p then want[#want + 1] = id else
+      local left = x.u; x.c, x.u, x.g = x.c + p * x.u, 0, true
+      for _, z in pairs(u.days) do local n = z.q and z.q[id]; if n then n = math.min(n, left); z.c, z.g, left = z.c + p * n, true, left - n; z.q[id] = nil end end
+      local z = left > 0 and x.t and u.days[day(x.t)]; if z then z.c, z.g = z.c + p * left, true end end end end      -- from before 0.80 only the last day is known
+  table.sort(want); return want
+end
 -- copper of the last days, 1 = tonight
-function T.usedIn(days) local u, n, c = T.uses(), 0, 0; local from = day(now() - (days - 1) * 86400); for k, z in pairs(u and u.days or {}) do if k >= from then n, c = n + z.n, c + z.c end end; return n, c end
-function T.usedList() local u, l, n, c, no = T.uses(), {}, 0, 0, 0; for id, x in pairs(u and u.all or {}) do l[#l + 1] = {id = id, n = x.n, c = x.c, u = x.u, t = x.t}; n, c, no = n + x.n, c + x.c, no + x.u end; table.sort(l, function(a, b) if a.c ~= b.c then return a.c > b.c end; if a.n ~= b.n then return a.n > b.n end; return a.id < b.id end); return l, n, c, no end
+function T.usedIn(days) local u, n, c = T.uses(), 0, 0; local late = false; local from = day(now() - (days - 1) * 86400); for k, z in pairs(u and u.days or {}) do if k >= from then n, c, late = n + z.n, c + z.c, late or z.g or false end end; return n, c, late end
+function T.usedList() local u, l, n, c, no = T.uses(), {}, 0, 0, 0; for id, x in pairs(u and u.all or {}) do l[#l + 1] = {id = id, n = x.n, c = x.c, u = x.u, t = x.t, g = x.g}; n, c, no = n + x.n, c + x.c, no + x.u end; table.sort(l, function(a, b) if a.c ~= b.c then return a.c > b.c end; if a.n ~= b.n then return a.n > b.n end; return a.id < b.id end); return l, n, c, no end
 local e = CreateFrame("Frame"); pcall(e.RegisterUnitEvent, e, "UNIT_SPELLCAST_SUCCEEDED", "player")
 local OPEN = {MERCHANT_SHOW = "m", MAIL_SHOW = "p", TRADE_SHOW = "t", BANKFRAME_OPENED = "b", AUCTION_HOUSE_SHOW = "a", TRADE_SKILL_SHOW = "s", PLAYER_INTERACTION_MANAGER_FRAME_SHOW = "i"}
 local SHUT = {MERCHANT_CLOSED = "m", MAIL_CLOSED = "p", TRADE_CLOSED = "t", BANKFRAME_CLOSED = "b", AUCTION_HOUSE_CLOSED = "a", TRADE_SKILL_CLOSE = "s", PLAYER_INTERACTION_MANAGER_FRAME_HIDE = "i"}

@@ -32,6 +32,9 @@ local L = {
   {"Warmonger", "honorable kills", "total honorable kills", pvp = true}, {"Last hit", "killing blows", "total killing blows", pvp = true}, {"Duel champion", "duels won", "duels won", pvp = true}, {"Good sport", "duels lost", "duels lost", pvp = true}, {"Punching bag", "deaths from the other side", "deaths from other players", "total deaths from opposite faction", pvp = true},
   {"Flag runner", "battlegrounds played", "battlegrounds played", pvp = true}, {"Winner", "battlegrounds won", "battlegrounds won", pvp = true}, {"Menace in the open world", "killing blows out in the world", "world killing blows", pvp = true},
   {"Water cooler", "conjured waters traded away", "=water"},
+  {"Warrior of the Night", "times the night called you", "=o1", odd = true}, {"That Kind of Orc", "times you didn't stop clicking", "=o2", odd = true}, {"Personal Space", "times somebody had enough of you", "=o3", odd = true}, {"Woke Somebody Up", "times somebody answered", "=o4", odd = true},
+  {"Me Got the Good Stuff", "offers from a friendly troll", "=o5", odd = true}, {"Up Before the Peons", "mornings with the rooster", "=o6", odd = true}, {"Mrglglgl", "rolls that made a murloc dance", "=o7", odd = true}, {"Trust Issues", "warnings about your friends", "=o8", odd = true},
+  {"Stared Too Long", "times something stared back", "=o9", odd = true}, {"So Close", "rolls lost by 1", "=o10", odd = true}, {"Bonk", "bonks", "=o11", odd = true},
 }
 T.FUNLIST = L
 local function book() local db = C.db(); db.fun = db.fun or {}; return db.fun end
@@ -40,6 +43,9 @@ local function own() local db = C.db(); db.count = db.count or {}; local me = C.
 ---------------------------------------------------------------- counting: emotes, jumps and steps
 local EMOTE = {HUG = "hug", KISS = "kiss", BLOW = "kiss", SPIT = "spit", DANCE = "dance", FART = "fart", MOO = "moo", FLIRT = "flirt", TRAIN = "train", LAUGH = "laugh", LOL = "laugh", VIOLIN = "violin", FACEPALM = "facepalm", PALM = "facepalm", CHEER = "cheer", WAVE = "wave"}
 local function add(k, n) if C.db() and C.active() then local o = own(); o[k] = (o[k] or 0) + (n or 1) end end
+function T.funAdd(k) pcall(add, k) end
+-- a few of them stay quiet until you have one yourself
+function T.funHas(x) return (own()[x[3]:sub(2)] or 0) > 0 end
 local lastE, lastAt = nil, 0
 local function emote(name) if isSecret(name) or type(name) ~= "string" then return end; local k = EMOTE[name:upper()]; if not k or name == lastE and GetTime() - lastAt < 0.1 then return end; lastE, lastAt = name, GetTime(); add(k) end      -- the old and the new function can both run for one emote
 if hooksecurefunc then
@@ -109,6 +115,8 @@ function T.funRank(i)
   for n, x in pairs(book()) do if n ~= me and x.v[i] and x.v[i] > 0 and (g[n] or not next(g)) and now() - x.at < 45 * 86400 then o[#o + 1] = {n, x.v[i]} end end
   table.sort(o, function(a, b) if a[2] ~= b[2] then return a[2] > b[2] end; return a[1] < b[1] end); return o
 end
+-- the quiet ones of one person: name and number, nothing else
+function T.funOdd(n) local o, x = {}, n == C.me() and {v = T.funMine()} or book()[n]; for i, y in ipairs(L) do if y.odd and x and (x.v[i] or 0) > 0 then o[#o + 1] = {y[1], x.v[i]} end end; return o end
 ---------------------------------------------------------------- counting: conjured water that goes to somebody else in a trade. Only the number is kept, not who got it
 local WATER, giving = {[5350] = true, [2288] = true, [2136] = true, [3772] = true, [8077] = true, [8078] = true, [8079] = true}, 0
 local function waters()
@@ -365,7 +373,7 @@ local SND = {
   room = {menu = 6, voice = true, any = {{file = 551328}, {file = 551329}, {file = 551330}, {file = 551331}, {file = 551332}}}, raids = {file = 557804, menu = 5, voice = true}, link = {file = 558144, menu = 6, voice = true}, pump = {menu = 5, voice = true, any = {{file = 551772}, {file = 551773}, {file = 555889}}}, sr = {file = 552727, menu = 5, voice = true}, check = {file = 561322, menu = 5, voice = true},
   ask = {menu = 6, fun = true, voice = true, any = {{file = 564185}, {file = 564196}, {file = 564184}, {file = 562906}, {file = 562912}, {file = 562915}}}, night = {file = 551771, menu = 10, fun = true, voice = true}, touch = {file = 559630, menu = 7, fun = true, voice = true}, race = {menu = 6, fun = true, voice = true},
   hello = {menu = 6, voice = true, any = {{file = 562815}, {file = 562814}, {file = 562816}}},
-  audit = {id = 12188, menu = 5}, price = {id = 891, menu = 5}, used = {id = 891, menu = 5, ["then"] = {file = 550785, at = 0.5}}, make = {id = 316770, menu = 5}, done = {id = 6199}, dead = {id = 8581}, name = {file = 567741}, yes = {own = "confirm.ogg"},
+  audit = {id = 12188, menu = 5}, bank = {id = 12188, menu = 5}, price = {id = 891, menu = 5}, used = {id = 891, menu = 5, ["then"] = {file = 550785, at = 0.5}}, make = {id = 316770, menu = 5}, done = {id = 6199}, dead = {id = 8581}, name = {file = 567741}, yes = {own = "confirm.ogg"},
   no = {id = 316775, fun = true}, betray = {id = 8584, fun = true}, win = {id = 316769, fun = true}, party = {id = 8485, fun = true, stop = 4}, one = {id = 2775, fun = true}, woah = {id = 316447, fun = true}, heaven = {id = 316733, fun = true}, crow = {id = 316765, fun = true}}
 T.SND = SND
 local talking
@@ -378,7 +386,12 @@ local function play(s, channel)
   if ok and fine and s.stop and handle and StopSound then C_Timer.After(s.stop, function() pcall(StopSound, handle) end) end
   if s["then"] then C_Timer.After(s["then"].at, function() play(s["then"], channel) end) end
 end
-function T.snd(k) local s, map = SND[k], C.db() and C.db().map; if not s or not map then return end; if s.fun then if not map.nofunsnd then play(s, "Master") end elseif not map.nosnd then play(s, "SFX") end end
+-- some of them are counted, only when they really played
+local ODD = {night = "o1", touch = "o3", race = "o4", ask = "o5", crow = "o6", party = "o7", betray = "o8", dead = "o9", one = "o10", name = "o11"}
+function T.snd(k)
+  local s, map = SND[k], C.db() and C.db().map; if not s or not map then return end; if s.fun then if map.nofunsnd then return end; play(s, "Master") else if map.nosnd then return end; play(s, "SFX") end
+  if ODD[k] then T.funAdd(ODD[k]) end
+end
 -- one click, one sound: everything that wants to be heard in the same moment is collected, the most special one wins
 local want
 function T.tick(k) local s = SND[k]; if not s or s.fun and (not C.db() or C.db().map.nofunsnd) then return end; if want then if (s.menu or 0) > (SND[want].menu or 0) then want = k end; return end; want = k; C_Timer.After(0, function() local w = want; want = nil; T.snd(w) end) end
@@ -416,7 +429,7 @@ local function poke()
   local t = GetTime(); if busy or t - last < 0.5 then return end; step = t - last > 60 and 1 or step + 1; last = t
   local s = LIVES[step]; SND.unit = {id = s.id, file = s.file, fun = true, voice = true}; T.snd("unit")
   if step < #LIVES then move(60); C_Timer.After(2.5, function() if last == t and not busy then move(0) end end); return end
-  busy, step = true, 0; C.db().map.rest = C.now() + REST; unit.b:Hide(); move(69)
+  T.funAdd("o2"); busy, step = true, 0; C.db().map.rest = C.now() + REST; unit.b:Hide(); move(69)
   C_Timer.After(5, function() local a = 1; local function fade() a = a - 0.1; if a > 0 then pcall(unit.SetAlpha, unit, a); C_Timer.After(0.05, fade) else busy = false; unit:Hide(); pcall(unit.SetAlpha, unit, 1) end end; fade() end)
 end
 -- win = our window, room = the corner is free. It never stands on a line

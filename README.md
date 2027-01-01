@@ -65,7 +65,9 @@ The guild addon of **Uncapped** (World of Warcraft: Forever).
 - **Soft reserves** (Next raid): the soft reserve list from uncapped.win. An officer pastes it once, everyone gets it. It also has the bonus for people who lost a reserved item before (+20 each time), the website counts that.
 - **Points**: who has how much on which item, for everybody. On the item page, in tooltips and on the Soft reserves page. It comes with the raid times an officer pastes, and goes to the guild.
 - **Best enchants** (My BiS): the best enchant for every slot of your spec, by SixtySim, and who in the guild can make it.
-- **What I use up** (Overview): your potions, flasks, food and oils, how often you used them and what they cost at auction prices. Only on your PC, never sent.
+- **What I use up** (Overview): your potions, flasks, food and oils, how often you used them and what they cost at auction prices. Only on your PC, never sent. When a price is missing it asks the guild's copies for that item and fills it in later, marked with ~.
+- **This is an alt** (Connect Discord / Links): who your raider is, so your alt isn't asked about Discord and soft reserves. Only on your PC, never sent.
+- **Ask the search box**: type a question like "what is my best trinket" or "when is the next raid". The answer comes from what the addon knows already, nothing goes to the internet. If it doesn't know, "Ask the guild" writes your question in guild chat, only when you press it.
 - **Repair line**: after a repair, one line in your own chat says what it cost and if you or the guild bank paid. It isn't saved or sent.
 - **Your own missing buffs**: at a ready check in a guild raid a pop-up shows only you what you miss and who to ask. It isn't saved or sent. Settings turns it off.
 - **Raid buffs** (Current raid, officers and the raid leader): who has Fortitude, Mark of the Wild, Intellect, Spirit and blessings on right now. Anybody in the raid can see that in the game too. It isn't saved.
@@ -112,6 +114,6 @@ When you win an item, somebody else didn't. A whole raid gave up its evening for
 ## What it never does
 
 - It never reads your whispers, your mail or what people write in chat. It only reads the game's own lines about loot and /roll.
-- It never clicks, trades or writes in chat by itself. It only rolls when you press the Roll button. Three exceptions: in a practice run the loot master's copy gives the item to whoever won the roll, and when an officer or the raid leader presses "Tell the raid", the missing buffs go to raid chat, and when you press "Welcome" on the Links page, one line with our Discord and addon links goes to guild chat.
+- It never clicks, trades or writes in chat by itself. It only rolls when you press the Roll button. Four exceptions: in a practice run the loot master's copy gives the item to whoever won the roll, and when an officer or the raid leader presses "Tell the raid", the missing buffs go to raid chat, and when you press "Welcome" on the Links page, one line with our Discord and addon links goes to guild chat, and when you press "Ask the guild" in the search, your question does.
 - The pages decide who sees what, but there is no lock on files: somebody who opens their own addon file could also find flasks and parses of others in it.
 - It can't reach the internet. Nothing gets from here to the website unless someone picks the file there. The website itself also reads Blizzard's armory and our public Warcraft Logs, for gear, professions and parses.
