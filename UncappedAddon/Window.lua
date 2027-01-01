@@ -159,9 +159,10 @@ function paint.chart(f, d, w, h)
   f.hi:SetText(GRAY .. T.gold(hi) .. "|r"); f.lo:SetText(GRAY .. T.gold(lo) .. "|r"); put(f.hi, f, w - 96, Y - 2, 85, 13); put(f.lo, f, w - 96, Y + bh - 11, 85, 13); f.from:SetText(GRAY .. date("%b %d", first.at) .. "|r"); f.to:SetText(GRAY .. date("%b %d", last.at) .. "|r"); put(f.from, f, X, h - 19, 100, 13); put(f.to, f, X + bw - 100, h - 19, 100, 13)
 end
 -- names in columns: a card with a title, and one line per name on top of it
-function make.gbg(f) f.bg = rounded(f); f.a = text(f, "SemiBold", 11.5) end
+function make.gbg(f) f:EnableMouse(false); f.bg = rounded(f); f.a = text(f, "SemiBold", 11.5) end
 function paint.gbg(f, d, w, h) f.bg.set(0, 0, w, h, 9); f.bg.color(CARD); f.a:SetText(GRAY .. d.title .. "|r"); put(f.a, f, 11, 8, w - 18, 14) end
-function make.gn(f) f.me = rounded(f); f.dot = f:CreateTexture(nil, "ARTWORK"); f.dot:SetTexture(PATH .. "dot.tga"); f.a = text(f, "Regular", 12); f.light = function(on) f.a:SetAlpha(on and 0.7 or 1) end end
+function make.gn(f) f:SetFrameLevel(body:GetFrameLevel() + 3); f.me = rounded(f);      -- above the box behind it, or the box takes the click
+  f.dot = f:CreateTexture(nil, "ARTWORK"); f.dot:SetTexture(PATH .. "dot.tga"); f.a = text(f, "Regular", 12); f.light = function(on) f.a:SetAlpha(on and 0.7 or 1) end end
 function paint.gn(f, d, w, h) f.me.show(false); if d.me then f.me.set(5, 0, w - 10, h, 5); f.me.color({0.29, 0.184, 0.5}) end; put(f.dot, f, 11, h / 2 - 3, 6, 6); if d.on then f.dot:SetVertexColor(0.373, 0.839, 0.545) else f.dot:SetVertexColor(0.29, 0.267, 0.376) end; f.a:SetText(d.name); put(f.a, f, 23, h / 2 - 8, w - 30, 16) end
 function make.night(f) f.bg = rounded(f); f.more = text(f, "Regular", 11.5); f.s, f.a, f.b, f.m = text(f, "SemiBold", 11.5), text(f, "Bold", 24), text(f, "Regular", 12.5), text(f, "Regular", 11); f.x = {}; for i = 1, 3 do f.x[i] = text(f, "SemiBold", 13) end; f.btn = button(f) end
 function paint.night(f, d, w, h)
@@ -1079,7 +1080,7 @@ function P.home()
   -- who is on, by place. The game's own guild list knows that
   local g, by, order, n = T.roster(), {}, {}, 0; for name, x in pairs(g) do if x.on or name == me then local z = name == me and GetRealZoneText and GetRealZoneText() or x.zone; z = not C.isSecret(z) and z and z ~= "" and z or "Somewhere"; if not by[z] then by[z] = {}; order[#order + 1] = z end; table.insert(by[z], name); n = n + 1 end end
   if n > 0 then table.sort(order, function(a, b) if #by[a] ~= #by[b] then return #by[a] > #by[b] end; return a < b end); local groups, rest = {}, {}; for i, z in ipairs(order) do if i <= 3 and (#by[z] > 1 or #order <= 4) then groups[#groups + 1] = {z, by[z]} else for _, x in ipairs(by[z]) do rest[#rest + 1] = x end end end; if #rest > 0 then groups[#groups + 1] = {#groups > 0 and "Everywhere else" or "Around the world", rest} end
-    for i, x in ipairs(groups) do table.sort(x[2]); local rows = {}; for k, name in ipairs(x[2]) do if k <= 7 then local y = g[name] or {}; rows[k] = {name = C.classed(name, y.c or C.classOf(name)), on = true, me = name == me, tip = {C.classed(name, y.c or C.classOf(name)), {GRAY .. (y.zone or x[1]) .. "|r"}}, click = function() U.open(function() return P.person(name) end) end} end end; if #x[2] > 7 then rows[8] = {name = ACCENT .. "+" .. #x[2] - 7 .. " more|r", on = false, click = function() U.go("guild") end} end; groups[i] = {title = x[1] .. "  " .. #x[2], rows = rows} end
+    for i, x in ipairs(groups) do table.sort(x[2]); local rows = {}; for k, name in ipairs(x[2]) do if k <= 7 then local y = g[name] or {}; rows[k] = {name = C.classed(name, y.c or C.classOf(name)), on = true, me = name == me, tip = T.tip(name, name == me and C.unpackCard(C.myCard()) or C.db().mates[name] or {}), click = function() U.open(function() return P.person(name) end) end} end end; if #x[2] > 7 then rows[8] = {name = ACCENT .. "+" .. #x[2] - 7 .. " more|r", on = false, click = function() U.go("guild") end} end; groups[i] = {title = x[1] .. "  " .. #x[2], rows = rows} end
     parts[#parts + 1] = {t = "list", title = "Who's on, and where", right = n .. " online", plain = true, rows = {}}; parts[#parts + 1] = {t = "grid", groups = groups} end
   local sc = T.siteCard(); if sc then sc.title, sc.right = "Website", "only officers see this"; parts[#parts + 1] = sc; if not made or C.now() - made > 86400 then parts[#parts + 1] = {t = "note", h = 34, note = made and "The raid times are from " .. date("%a, %I:%M %p", made):gsub(" 0", " ") .. ". Website to addon brings new ones." or "No raid times yet. Website to addon brings them."} end end
   return parts
@@ -1138,6 +1139,7 @@ s("Big window", "Shows more at once. Drag the corner at the bottom right to zoom
   s("Boss kills", "One chat line when another guild raid kills a boss", db.nokills and "off" or "on", function() db.nokills = not db.nokills or nil end)
   s("What they dropped", "Adds the drops to that line, and the pop-up", (db.nokills or db.nonews) and "off" or "on", function() if db.nokills or db.nonews then db.nokills, db.nonews = nil, nil else db.nonews = true end end)
   s("Kill pop-up", "When another guild raid kills a boss. Never while you're in a raid or dungeon", T.killMuted() or "on", T.killSwitch)
+  s("Cooldown ready", "A sound and a chat line when a crafting cooldown of any of your characters is ready", db.map.nocd and "off" or "on", function() db.map.nocd = not db.map.nocd or nil; if not db.map.nocd then T.snd("cool") end end)
   s("Fun sounds", "Rolls, very rare drops and our biggest kills", db.map.nofunsnd and "off" or "on", function() db.map.nofunsnd = not db.map.nofunsnd or nil end)
   s("Menu sounds", "Clicks, pages and voices in this window", db.map.nosnd and "off" or "on", function() db.map.nosnd = not db.map.nosnd or nil end)
   s("PvP pop-ups", "Somebody wants the same as you, a duel tournament opens, your duel is up", db.map.nopvppop and "off" or "on", function() db.map.nopvppop = not db.map.nopvppop or nil end)
@@ -1580,7 +1582,7 @@ function P.me()
   local bl = T.beaten(); if bl[1] then bit("beaten", "Places you beat", WHITE .. #bl .. "|r", nil, function() U.open(P.beaten) end) end
   -- what waits for you, only what is open
   local needs, more, _, full = {}, {{}, {}}, T.specOf(me); local function row(name, r, click, k) return {name = name, r = r, click = click, hide = k, tip = k and {WHITE .. name .. "|r", GRAY .. t0 .. ". Settings brings it back.|r"} or nil, cells = {WHITE .. name .. "|r", r}} end
-  for _, x in ipairs(bits) do x.click = x.go or function() U.open(function() local again; P.meRaw = true; local fine, raw = pcall(P.me); P.meRaw = nil; for _, y in ipairs(fine and raw or {}) do if y.k == x.k then again = y end end; local l = again and again.make() or {}; table.insert(l, 1, {t = "hero", title = x.title, sub = "Overview"}); return l end) end end; if P.meRaw then return bits end
+  for _, x in ipairs(bits) do x.click = x.go or function() U.open(function() local again; P.meRaw = true; local fine, raw = pcall(P.me); P.meRaw = nil; for _, y in ipairs(fine and raw or {}) do if y.k == x.k then again = y end end; if x.k == "cds" then T.onPage = "cds" end; local l = again and again.make() or {}; table.insert(l, 1, {t = "hero", title = x.title, sub = "Overview"}); return l end) end end; if P.meRaw then return bits end
   for _, x in ipairs(bits) do if x.needs then needs[#needs + 1] = row(x.title, x.r, x.click, x.k) end end
   if not hidden("ready") then for _, x in ipairs(readyRows()) do if x.r:find(WARN, 1, true) then local y = row(x.name, x.r, x.click); y.plain = x.plain; needs[#needs + 1] = y end end end
   do local a, b, fn = T.attNeed(); if a then needs[#needs + 1] = row(a, b, fn) end end

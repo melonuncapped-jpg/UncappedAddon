@@ -142,6 +142,17 @@ function T.cooldowns()
   local o, me = {}, C.me() or ""; for who, l in pairs(C.db() and C.db().cd or {}) do for id, at in pairs(l) do local n = T.recipeName(id); if n then o[#o + 1] = {name = n, id = id, who = who, ready = at <= now(), left = math.max(0, at - now()), other = who ~= me} end end end
   table.sort(o, function(a, b) if a.left ~= b.left then return a.left < b.left end; if a.other ~= b.other then return not a.other end; if a.name ~= b.name then return a.name < b.name end; return a.who < b.who end); return o
 end
+-- a crafting cooldown of any of your characters is ready: our own sound and one chat line per character. Waits while you're in a raid, a dungeon or a fight
+-- db.cdSaid["Name/recipe"] = {the cooldown, when it was said}: once per cooldown, and again when you log in half a day later and it's still not used
+function T.cdTell(login)
+  local db = C.db(); if not db or not C.me() or not C.active() or db.map.nocd or IsInInstance() or InCombatLockdown() then return false end; db.cdSaid = db.cdSaid or {}; local t, by, order, keep = now(), {}, {}, {}
+  for _, x in ipairs(T.cooldowns()) do local k, at = x.who .. "/" .. x.id, db.cd[x.who][x.id]; local was = db.cdSaid[k]; if x.ready then local old = was and was[1] == at; keep[k] = old and was or {at, 0}
+    if not old or login and t - was[2] > 12 * 3600 then keep[k] = {at, t}; if not by[x.who] then by[x.who] = {}; order[#order + 1] = x.who end; local n = x.name:find("^Transmute") and "Transmute" or x.name; local seen; for _, y in ipairs(by[x.who]) do seen = seen or y == n end; if not seen then table.insert(by[x.who], n) end end end end
+  db.cdSaid = keep; if #order == 0 then return true end; T.snd("cool")
+  for i, n in ipairs(order) do if i <= 6 then C.say(GOOD .. (#by[n] == 1 and "Cooldown ready|r for " or "Cooldowns ready|r for ") .. C.classed(n, C.classOf(n)) .. ": " .. WHITE .. table.concat(by[n], ", ") .. "|r") end end
+  if #order > 6 then C.say("and for " .. #order - 6 .. " more. Overview, Cooldowns has them all.") end; return true
+end
+do local first = true; local function look() local ok, done = pcall(T.cdTell, first); if ok and done then first = false end; C_Timer.After(20, look) end; C_Timer.After(15, look) end
 function T.wait(s) s = math.max(0, s); local d, h, m = math.floor(s / 86400), math.floor(s / 3600) % 24, math.floor(s / 60) % 60; return d > 0 and d .. "d " .. h .. "h" or h > 0 and h .. "h " .. m .. "m" or m .. "m" end
 
 ---------------------------------------------------------------- the BiS list, from uncapped.win

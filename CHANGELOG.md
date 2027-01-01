@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.82.0 (test version), Jan 1, 2027
+- New: Cooldown ready. When a crafting cooldown of any of your characters is ready, you hear our own little sound and your chat says which character and what. It waits while you are in a raid, a dungeon or a fight. Settings, Cooldown ready turns it off
+- The Cooldowns page opens with the same sound, so you know what it means when you hear it
+- Fixed: a click on a name in the boxes could get lost, like in Who's on and where. It opens their profile, and pointing at it shows the same as in Members
+- Characters below level 60 aren't asked about soft reserves anymore
+- "Is this an alt?" is on the Links page for everybody who isn't on the roster
+
 ## 0.81.0 (test version), Jan 1, 2027
 - New first page: Home. Your next raid, more raids, what needs you, today in Uncapped, and who is on and where
 - A guild raid is running? It's on top of Home. One click and you follow along: bosses down and left, wipes, what just dropped and who got it. Two raids at once? Switch between them with one click

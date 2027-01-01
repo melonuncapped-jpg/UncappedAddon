@@ -363,7 +363,7 @@ local e2 = CreateFrame("Frame"); pcall(e2.RegisterEvent, e2, "CHAT_MSG_SYSTEM");
 C_Timer.After(45 + math.random() * 30, function() if C.db() and C.active() then pcall(T.duAsk) end end)
 ---------------------------------------------------------------- sounds (in here and not in a file of its own, so a /reload after an update is enough)
 do
--- Everything you can hear. The numbers are the game's own sounds, they are already on your PC. confirm.ogg is the only file, made by us from plain tones.
+-- Everything you can hear. The numbers are the game's own sounds, they are already on your PC. confirm.ogg and cooldown_ready.ogg are the only files, made by us from plain tones.
 -- Two switches in Settings: "Menu sounds" (clicks and pages, db.map.nosnd) and "Fun sounds" (rolls, rare drops, our biggest kills, db.map.nofunsnd)
 -- id = a sound, file = one sound file of the game, own = ours, at = seconds to wait, stop = cut it off after that many seconds
 -- any = one of these at random, never the same twice in a row. row = one after the other, from the start again after a while. voice = somebody talks, so the one before stops
@@ -373,7 +373,7 @@ local SND = {
   room = {menu = 6, voice = true, any = {{file = 551328}, {file = 551329}, {file = 551330}, {file = 551331}, {file = 551332}}}, raids = {file = 557804, menu = 5, voice = true}, link = {file = 558144, menu = 6, voice = true}, pump = {menu = 5, voice = true, any = {{file = 551772}, {file = 551773}, {file = 555889}}}, sr = {file = 552727, menu = 5, voice = true}, check = {file = 561322, menu = 5, voice = true},
   ask = {menu = 6, fun = true, voice = true, any = {{file = 564185}, {file = 564196}, {file = 564184}, {file = 562906}, {file = 562912}, {file = 562915}}}, night = {file = 551771, menu = 10, fun = true, voice = true}, touch = {file = 559630, menu = 7, fun = true, voice = true}, race = {menu = 6, fun = true, voice = true},
   hello = {menu = 6, voice = true, any = {{file = 562815}, {file = 562814}, {file = 562816}}},
-  audit = {id = 12188, menu = 5}, bank = {id = 12188, menu = 5}, price = {id = 891, menu = 5}, used = {id = 891, menu = 5, ["then"] = {file = 550785, at = 0.5}}, make = {id = 316770, menu = 5}, done = {id = 6199}, dead = {id = 8581}, name = {file = 567741}, yes = {own = "confirm.ogg"},
+  audit = {id = 12188, menu = 5}, bank = {id = 12188, menu = 5}, price = {id = 891, menu = 5}, used = {id = 891, menu = 5, ["then"] = {file = 550785, at = 0.5}}, make = {id = 316770, menu = 5}, done = {id = 6199}, dead = {id = 8581}, name = {file = 567741}, yes = {own = "confirm.ogg"}, cool = {own = "cooldown_ready.ogg", alert = true}, cds = {own = "cooldown_ready.ogg", menu = 6},
   no = {id = 316775, fun = true}, betray = {id = 8584, fun = true}, win = {id = 316769, fun = true}, party = {id = 8485, fun = true, stop = 4}, one = {id = 2775, fun = true}, woah = {id = 316447, fun = true}, heaven = {id = 316733, fun = true}, crow = {id = 316765, fun = true}}
 T.SND = SND
 local talking
@@ -389,7 +389,7 @@ end
 -- some of them are counted, only when they really played
 local ODD = {night = "o1", touch = "o3", race = "o4", ask = "o5", crow = "o6", party = "o7", betray = "o8", dead = "o9", one = "o10", name = "o11"}
 function T.snd(k)
-  local s, map = SND[k], C.db() and C.db().map; if not s or not map then return end; if s.fun then if map.nofunsnd then return end; play(s, "Master") else if map.nosnd then return end; play(s, "SFX") end
+  local s, map = SND[k], C.db() and C.db().map; if not s or not map then return end; if s.alert then play(s, "Master") elseif s.fun then if map.nofunsnd then return end; play(s, "Master") else if map.nosnd then return end; play(s, "SFX") end
   if ODD[k] then T.funAdd(ODD[k]) end
 end
 -- one click, one sound: everything that wants to be heard in the same moment is collected, the most special one wins
