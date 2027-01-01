@@ -89,12 +89,41 @@ f:SetScript("OnEvent", function(_, event)
   else C_Timer.After(event == "PLAYER_ENTERING_WORLD" and 6 or 2, function() try("People you ran with", look) end) end
 end)
 
----------------------------------------------------------------- does the game tell an addon what killed you? Only a line on the Testing page, on this PC
-local dead = CreateFrame("Frame"); pcall(dead.RegisterEvent, dead, "PLAYER_DEAD")
-dead:SetScript("OnEvent", function() C_Timer.After(1, function()
-  local name = "What killed me"; local get = C_DeathRecap and C_DeathRecap.GetRecapEvents or DeathRecap_GetEvents; if not get then C.save(name, "empty", "this game doesn't have it"); return end
-  local ok, l = pcall(get); if not ok then C.save(name, "error", "no answer"); return end; if isSecret(l) then C.save(name, "hidden", "all of it"); return end
-  local x = type(l) == "table" and l[1]; if isSecret(x) then C.save(name, "hidden", "the last hit"); return end; if type(x) ~= "table" then C.save(name, "empty", "no hits listed"); return end
-  local spell, who = x.spellName, x.sourceName; if isSecret(spell) or isSecret(who) then C.save(name, "hidden", "spell or name"); return end
-  C.save(name, (spell or who or x.event) and "ok" or "empty", tostring(spell or "a hit") .. " from " .. tostring(who or "nobody known"))
-end) end)
+---------------------------------------------------------------- small checks: what does this game let an addon read? Officers' copies only, one line each in the test results, on this PC
+local last = {}
+local function check(name, get)
+  if not C.db() or not C.isOfficer(C.me()) or last[name] and GetTime() - last[name] < 20 then return end; last[name] = GetTime()
+  local ok, state, note = pcall(get); if not ok then state, note = "error", C.clean(state) end; if state then C.save(name, state, note) end
+end
+local function told(v, note) if isSecret(v) then return "hidden" end; if v == nil then return "empty" end; return "ok", note or tostring(v) end
+local EV = {}
+-- who or what dealt the last hit
+function EV.PLAYER_DEAD() C_Timer.After(1, function() check("What killed me", function()
+  local get = C_DeathRecap and C_DeathRecap.GetRecapEvents or DeathRecap_GetEvents; if not get then return "empty", "this game doesn't have it" end
+  local l = get(); if isSecret(l) then return "hidden", "all of it" end; local x = type(l) == "table" and l[1]; if isSecret(x) then return "hidden", "the last hit" end; if type(x) ~= "table" then return "empty", "no hits listed" end
+  local spell, who = x.spellName, x.sourceName; if isSecret(spell) or isSecret(who) then return "hidden", "spell or name" end
+  return (spell or who or x.event) and "ok" or "empty", tostring(spell or "a hit") .. " from " .. tostring(who or "nobody known")
+end) end) end
+-- a creature you click on: its name, its number, its health
+function EV.PLAYER_TARGET_CHANGED()
+  local ok, is = pcall(UnitIsPlayer, "target"); if not ok or isSecret(is) or is or not UnitExists("target") then return end
+  check("Name of a creature I target", function() return told((UnitName("target"))) end)
+  check("Number of a creature I target", function() local g = UnitGUID("target"); if isSecret(g) then return "hidden" end; return told(g and g:match("-(%d+)-%x+$")) end)
+  check("Health of a creature I target", function() return told(UnitHealth("target"), "readable") end)
+end
+-- an item in your hand, like for dragging it onto a page
+function EV.CURSOR_CHANGED() check("Item on the mouse", function() local kind, id = GetCursorInfo(); if isSecret(kind) then return "hidden" end; if kind ~= "item" then last["Item on the mouse"] = nil; return end; return told(id, "item " .. (isSecret(id) and "" or tostring(id))) end) end
+-- your own spells: on whom. And spells of somebody you fight in a duel
+function EV.UNIT_SPELLCAST_SENT(unit, who) if unit == "player" then check("Who my spells go to", function() return told(who, "readable") end) end end
+function EV.UNIT_SPELLCAST_SUCCEEDED(unit, _, spell)
+  if isSecret(unit) or unit ~= "target" then return end; local ok, foe = pcall(function() return UnitIsPlayer("target") and UnitCanAttack("player", "target") end); if not ok or isSecret(foe) or not foe then return end
+  check("Spells of a player I fight", function() return told(spell, "readable") end)
+end
+-- does every single item have its own number?
+function EV.BAG_UPDATE_DELAYED() if last.bag and GetTime() - last.bag < 600 then return end; last.bag = GetTime(); check("An item's own number", function()
+  if not C_Item.GetItemGUID or not ItemLocation then return "empty", "this game doesn't have it" end
+  for slot = 1, call(C_Container.GetContainerNumSlots, 0) or 0 do if call(C_Container.GetContainerItemID, 0, slot) then return told(C_Item.GetItemGUID(ItemLocation:CreateFromBagAndSlot(0, slot)), "readable") end end end) end
+local robot = CreateFrame("Frame"); for e in pairs(EV) do pcall(robot.RegisterEvent, robot, e) end; robot:SetScript("OnEvent", function(_, e, ...) if EV[e] then pcall(EV[e], ...) end end)
+-- how long a page takes to open. Only the slowest time of each page is kept
+local slow = {}
+function T.took(page, ms) if type(ms) ~= "number" or ms < 30 or ms <= (slow[page] or 0) or not C.isOfficer(C.me()) then return end; slow[page] = ms; C.save("Slow page: " .. page, "ok", math.floor(ms) .. " ms") end
