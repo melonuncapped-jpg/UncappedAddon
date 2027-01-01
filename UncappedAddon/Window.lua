@@ -1693,7 +1693,7 @@ function U.paintMid()
 end
 function U.switch() C.db().map.egg = simple() or nil; off = 0; U.draw() end
 local function typed(t)
-  if t:find("UN[CWBNPS]1[@~]") then local ok, m = pcall(T.paste, t); if ok and m and not (m:find("didn't work") or m:find("missing") or m:find("^Only") or m:find("another version") or m:find("^That is not")) then T.snd("yes") end; C.say(ok and m or "that didn't work: " .. C.clean(m)); box:SetText(""); box:ClearFocus(); q, stack, mid.sel = nil, {}, nil
+  if t:find("UN[CWBNPS]1[@~]") then local ok, m = pcall(T.paste, t); if ok and m and not (m:find("didn't work") or m:find("missing") or m:find("^Only") or m:find("another version") or m:find("^That is not") or m:find("These are the picks of", 1, true)) then T.snd("yes") end; C.say(ok and m or "that didn't work: " .. C.clean(m)); box:SetText(""); box:ClearFocus(); q, stack, mid.sel = nil, {}, nil
   else t = t:match("^%s*(.-)%s*$"); if t:lower() == "pvp" then if #hist > 0 and q then local h = table.remove(hist); U.show(h) end; return U.redGo("room") end; local new = #t >= 2 and t or nil; if new and not q then keep() end; if not new and q then U.back(); return end; q = new; if q then stack = {} end end; off = 0; U.draw()
 end
 -- normal or big: the big one shows more, it is not a zoom. Everything with a fixed place is put here

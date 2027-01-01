@@ -110,10 +110,10 @@ function T.lockTime(pull) if pull >= TEST.lock and pull < TEST.over then return 
 function T.pasteMine(text)
   local body, sum = text:gsub("[\r\n`]", ""):match("(UNS1~.*)~(%d+)%s*$"); if not body or C.checksum(body) ~= tonumber(sum) then return "Part of your picks is missing. Copy them again on uncapped.win." end
   local week, raid, lock, made, who, ids = body:match("^UNS1~([%d%-]+)~([^~]*)~(%d+)~(%d+)~([^~]*)~([%d%.]*)$"); if not week then return "This is from another version." end
-  if who ~= C.me() then return "These are the picks of " .. C.clean(who) .. ". Log in with that character to load them." end
+  if who ~= C.me() and not C.db().on[who] then return "These are the picks of " .. C.clean(who) .. ". Log in with that character to load them." end      -- your own other characters are fine, it waits for them
   local db, r = C.db(), {raid = raid, week = week, lock = tonumber(lock), at = tonumber(made), ids = {}}; for i in ids:gmatch("%d+") do r.ids[#r.ids + 1] = tonumber(i); pcall(C_Item.RequestLoadItemDataByID, tonumber(i)) end
   db.picks = db.picks or {}; local mine = db.picks[who] or {}; for k, x in pairs(mine) do if C.now() - x.lock > 21 * 86400 then mine[k] = nil end end; mine[week .. "|" .. raid] = r; db.picks[who] = mine; C.changed()
-  return raid .. ": " .. (#r.ids == 0 and "nothing picked." or #r.ids .. (#r.ids == 1 and " pick" or " picks") .. " saved, " .. T.pickNames(r.ids) .. ". The guild sees that you're locked in, not for what.")
+  return raid .. ": " .. (#r.ids == 0 and "nothing picked." or #r.ids .. (#r.ids == 1 and " pick" or " picks") .. " saved" .. (who ~= C.me() and " for " .. who or "") .. ", " .. T.pickNames(r.ids) .. ". The guild sees that you're locked in" .. (who ~= C.me() and " once you log in with " .. who or "") .. ", not for what.")
 end
 -- who is locked in for which raid and week: "2026-12-29:b". Only that, never which items
 local LETTER = {["Hyjal Summit"] = "h", ["Barrow Deeps"] = "b", ["Onyxia's Lair"] = "o"}
