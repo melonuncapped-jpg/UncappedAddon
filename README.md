@@ -110,6 +110,6 @@ When you win an item, somebody else didn't. A whole raid gave up its evening for
 ## What it never does
 
 - It never reads your whispers, your mail or what people write in chat. It only reads the game's own lines about loot and /roll.
-- It never clicks, trades or writes in chat for you. It only rolls when you press the Roll button. Two exceptions: in a practice run the loot master's copy gives the item to whoever won the roll, and when an officer or the raid leader presses "Tell the raid", the missing buffs go to raid chat.
+- It never clicks, trades or writes in chat by itself. It only rolls when you press the Roll button. Three exceptions: in a practice run the loot master's copy gives the item to whoever won the roll, and when an officer or the raid leader presses "Tell the raid", the missing buffs go to raid chat, and when you press "Welcome" on the Links page, one line with our Discord and addon links goes to guild chat.
 - The pages decide who sees what, but there is no lock on files: somebody who opens their own addon file could also find flasks and parses of others in it.
 - It can't reach the internet. Nothing gets from here to the website unless someone picks the file there. The website itself also reads Blizzard's armory and our public Warcraft Logs, for gear, professions and parses.

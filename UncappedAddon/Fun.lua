@@ -358,26 +358,65 @@ do
 -- Everything you can hear. The numbers are the game's own sounds, they are already on your PC. confirm.ogg is the only file, made by us from plain tones.
 -- Two switches in Settings: "Menu sounds" (clicks and pages, db.map.nosnd) and "Fun sounds" (rolls, rare drops, our biggest kills, db.map.nofunsnd)
 -- id = a sound, file = one sound file of the game, own = ours, at = seconds to wait, stop = cut it off after that many seconds
+-- any = one of these at random, never the same twice in a row. row = one after the other, from the start again after a while. voice = somebody talks, so the one before stops
 local SND = {
   open = {id = 841, menu = 9}, back = {id = 854, menu = 8}, page = {id = 856, menu = 2}, click = {id = 854, menu = 1}, over = {id = 869},
-  me = {id = 44344, menu = 5}, testing = {id = 7094, menu = 5}, audit = {id = 12188, menu = 5}, price = {id = 891, menu = 5}, used = {id = 891, menu = 5, ["then"] = {file = 550785, at = 0.5}}, make = {id = 316770, menu = 5}, done = {id = 6199}, dead = {id = 8581}, name = {file = 567741}, yes = {own = "confirm.ogg"},
+  me = {id = 44344, menu = 5}, testing = {menu = 6, voice = true, row = {{id = 7094}, {id = 6287}, {id = 6288}, {id = 6289}, {id = 6284}, {id = 6285}, {id = 6286}, {id = 6290}, {id = 7095}}},
+  room = {menu = 6, voice = true, any = {{file = 551328}, {file = 551329}, {file = 551330}, {file = 551331}, {file = 551332}}}, raids = {file = 557804, menu = 5, voice = true}, link = {file = 558144, menu = 6, voice = true}, pump = {menu = 5, voice = true, any = {{file = 551772}, {file = 551773}, {file = 555889}}}, sr = {file = 552727, menu = 5, voice = true}, check = {file = 561322, menu = 5, voice = true},
+  ask = {menu = 6, fun = true, voice = true, any = {{file = 564185}, {file = 564196}, {file = 564184}, {file = 562906}, {file = 562912}, {file = 562915}}}, night = {file = 551771, menu = 10, fun = true, voice = true}, touch = {file = 559630, menu = 7, fun = true, voice = true}, race = {menu = 6, fun = true, voice = true},
+  hello = {menu = 6, voice = true, any = {{file = 562815}, {file = 562814}, {file = 562816}}},
+  audit = {id = 12188, menu = 5}, price = {id = 891, menu = 5}, used = {id = 891, menu = 5, ["then"] = {file = 550785, at = 0.5}}, make = {id = 316770, menu = 5}, done = {id = 6199}, dead = {id = 8581}, name = {file = 567741}, yes = {own = "confirm.ogg"},
   no = {id = 316775, fun = true}, betray = {id = 8584, fun = true}, win = {id = 316769, fun = true}, party = {id = 8485, fun = true, stop = 4}, one = {id = 2775, fun = true}, woah = {id = 316447, fun = true}, heaven = {id = 316733, fun = true}, crow = {id = 316765, fun = true}}
 T.SND = SND
+local talking
 local function play(s, channel)
+  if s.any then local i = math.random(#s.any - (s.last and 1 or 0)); if s.last and i >= s.last then i = i + 1 end; s.last = i; s = {id = s.any[i].id, file = s.any[i].file, voice = s.voice}
+  elseif s.row then s.at2 = s.seen and GetTime() - s.seen < 30 and s.at2 % #s.row + 1 or 1; s.seen = GetTime(); s = {id = s.row[s.at2].id, voice = s.voice} end
+  if s.voice and talking and StopSound then pcall(StopSound, talking); talking = nil end
   local ok, fine, handle = pcall(function() if s.own then return PlaySoundFile("Interface\\AddOns\\UncappedAddon\\" .. s.own, channel) elseif s.file then return PlaySoundFile(s.file, channel) end; return PlaySound(s.id, channel) end)
+  if ok and fine and s.voice then talking = handle end
   if ok and fine and s.stop and handle and StopSound then C_Timer.After(s.stop, function() pcall(StopSound, handle) end) end
   if s["then"] then C_Timer.After(s["then"].at, function() play(s["then"], channel) end) end
 end
 function T.snd(k) local s, map = SND[k], C.db() and C.db().map; if not s or not map then return end; if s.fun then if not map.nofunsnd then play(s, "Master") end elseif not map.nosnd then play(s, "SFX") end end
 -- one click, one sound: everything that wants to be heard in the same moment is collected, the most special one wins
 local want
-function T.tick(k) local s = SND[k]; if not s then return end; if want then if (s.menu or 0) > (SND[want].menu or 0) then want = k end; return end; want = k; C_Timer.After(0, function() local w = want; want = nil; T.snd(w) end) end
+function T.tick(k) local s = SND[k]; if not s or s.fun and (not C.db() or C.db().map.nofunsnd) then return end; if want then if (s.menu or 0) > (SND[want].menu or 0) then want = k end; return end; want = k; C_Timer.After(0, function() local w = want; want = nil; T.snd(w) end) end
 -- the page that is open says its name while it is drawn. A new name = its sound
 local was
-function T.pageSound(key, quiet) if key ~= was then was = key; if key and not quiet then T.tick((key:match("^%a+"))) end end end
+function T.pageSound(key, quiet) if key ~= was then was = key; if key and not quiet then local who = key:match("^who (.+)"); if who then T.poked(who) else T.tick((key:match("^%a+"))) end end end end
+-- a click in the left menu. again = that page is open already
+function T.menuSound(k, again) if k == "testing" or k == "room" then T.tick(k) elseif k == "raids" and not again and math.random(4) == 1 then T.tick("raids") elseif k == "link" and T.needLink() then T.tick("link") end end
 local lastOver, lastDead = -9, -99
 function T.hoverSound() if GetTime() - lastOver > 0.04 then lastOver = GetTime(); T.snd("over") end end
 function T.deadSound() if GetTime() - lastDead > 6 then lastDead = GetTime(); T.snd("dead") end end
+local function fighting() return InCombatLockdown() or T.bossFight() and IsInRaid() end
+-- people have a voice too, by race: {men, women}. The game's own guild list says who is what, nothing is written down or sent
+local RACES = {Orc = {6023, 6029}, Scourge = {6044, 6048}, Troll = {5942, 5954}, Tauren = {6010, 6064}}; T.RACES = RACES
+local pokes, calm, mad, lastWho = {}, -999, -999, nil
+function T.poked(n)
+  local t = GetTime(); if t < mad or fighting() then return end
+  pokes[#pokes + 1] = t; while pokes[1] and t - pokes[1] > 30 do table.remove(pokes, 1) end
+  if #pokes >= 8 then pokes, mad = {}, t + 600; T.tick("touch"); return end
+  if t < calm or n == lastWho then return end; lastWho = n; if math.random(10) ~= 1 then return end
+  local x = T.roster()[n]; local ok, _, _, _, race, sex = pcall(GetPlayerInfoByGUID, x and x.g or ""); if not ok or C.isSecret(race) or C.isSecret(sex) then return end
+  local v = RACES[race or ""]; v = v and v[sex == 3 and 2 or 1]; if v then calm = t + 120; SND.race.id = v; T.tick("race") end
+end
+function T.askSound() if math.random(40) == 1 and not fighting() then T.tick("ask") end end
+local opens = math.random(2, 3)
+function T.openSound() local h = tonumber(date("%H")) or 12; if h < 2 or h > 4 or fighting() or not C.db() or C.db().map.nofunsnd then return "open" end; opens = opens - 1; if opens > 0 then return "open" end; opens = math.random(2, 3); return "night" end
+---------------------------------------------------------------- hello to somebody new, one line in guild chat. Only when you press it
+local joined, joinedAt, hiAt = nil, -999, -999
+local e4 = CreateFrame("Frame"); pcall(e4.RegisterEvent, e4, "CHAT_MSG_SYSTEM"); e4:SetScript("OnEvent", function(_, _, text)
+  if C.isSecret(text) or type(text) ~= "string" then return end; local form = (ERR_GUILD_JOIN_S or "%s has joined the guild."):gsub("[%(%)%.%+%-%*%?%[%]%^%$]", "%%%0"):gsub("%%%%?s", "(.+)")
+  local n = text:match("^" .. form .. "$"); n = n and C.short(n); if n and n ~= C.me() then joined, joinedAt = n, GetTime(); C.refresh() end end)
+function T.newbie() return joined and GetTime() - joinedAt < 1800 and joined or nil end
+function T.welcomeText() local n = T.newbie(); return "Welcome to <Uncapped>" .. (n and ", " .. n or "") .. "! Join our Discord: https://discord.gg/Yc4UFgWdTS  Get our addon on CurseForge: https://www.curseforge.com/wow/addons/uncapped or GitHub: https://github.com/melonuncapped-jpg/UncappedAddon" end
+function T.welcome()
+  if T.outside() then return end; if GetTime() - hiAt < 60 then return C.say("You just wrote it. Once a minute is enough.") end
+  local write = C_ChatInfo and C_ChatInfo.SendChatMessage or SendChatMessage; local ok = pcall(write, T.welcomeText(), "GUILD"); if not ok then return C.say(C.WARN .. "The game didn't let me write in guild chat right now.|r") end
+  hiAt, joined = GetTime(), nil; T.tick("hello"); C.refresh()
+end
 ---------------------------------------------------------------- rolls
 function T.rollPressed(v) local roster, pals = T.roster(), false; for _, n in ipairs(v.names or {}) do if n ~= C.me() and roster[n] then pals = true end end; if pals and not v.fake and math.random(5) == 1 then T.snd("betray") end end
 -- the end of an item on everybody's own copy. text = "SR + BiS, rolled 54 + 20"
@@ -387,7 +426,6 @@ function T.rollEnd(v, who, text)
   local mine = v.got and v.got[me]; if mine and mine + T.plusOf(v.id, me) == a + b - 1 then T.snd("one") end
 end
 ---------------------------------------------------------------- the whole guild hears about it
-local function fighting() return InCombatLockdown() or T.bossFight() and IsInRaid() end
 -- the hardest last bosses. Add new ones here when a new raid comes out
 T.HARDEST = {["Umbrinoth"] = true, ["The Wild King"] = true}
 local sung = {}

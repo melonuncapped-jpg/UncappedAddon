@@ -31,7 +31,7 @@ function T.roster()
   for i = 1, call(GetNumGuildMembers) or 0 do
     local raw, title, rank, level, _, zone, _, _, online, _, class = GetGuildRosterInfo(i); local n = not isSecret(raw) and short(raw)
     if n and not isSecret(online) then
-      local x = {n = n, raw = raw, rank = not isSecret(rank) and rank or 99, title = not isSecret(title) and type(title) == "string" and title or nil, level = not isSecret(level) and level or 0, zone = not isSecret(zone) and zone or nil, on = online and true or false, c = not isSecret(class) and class or nil}
+      local x = {n = n, raw = raw, rank = not isSecret(rank) and rank or 99, title = not isSecret(title) and type(title) == "string" and title or nil, level = not isSecret(level) and level or 0, zone = not isSecret(zone) and zone or nil, on = online and true or false, c = not isSecret(class) and class or nil}; local id = select(17, GetGuildRosterInfo(i)); if not isSecret(id) and type(id) == "string" then x.g = id end
       if not x.on then local y, m, d, h = call(GetGuildRosterLastOnline, i); if y then x.ago = ((y * 12 + m) * 30 + d) * 24 + h end end; o[n] = x
     end
   end

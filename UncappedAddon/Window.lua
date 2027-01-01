@@ -293,7 +293,7 @@ end
 function U.draw()
   if not win or not win:IsShown() or mid.quiet then return end
   if T.outside() then return T.drawOutside() end                -- not in our guild: the links and nothing else, whatever was asked for
-  if tab ~= "mybis" or q or #stack > 0 then win.drop:Hide() end; midList(); PW = W - MENU - 1 - (mid.on and MID or 0); lay = {}; T.onPage = nil; local parts = U.page(); T.pageSound(T.onPage); total = 6 + (simple() and drawSimple(parts, 16, PW - 32, 6) or drawTerm(parts, 0, PW - 2, 0)); mid.title = parts[1] and parts[1].t == "hero" and parts[1].title or nil; U.chrome(); U.paint(); U.paintMid()
+  if tab ~= "mybis" or q or #stack > 0 then win.drop:Hide() end; midList(); PW = W - MENU - 1 - (mid.on and MID or 0); lay = {}; T.onPage = nil; local parts = U.page(); local live = q and #stack == 0; local make = T.onPage and T.onPage:find("^make"); T.pageSound(T.onPage, T.noVoice or live and T.onPage and (T.onPage:find("^who") or make and T.madeSaid)); if not q then T.madeSaid = nil elseif live and make then T.madeSaid = true end; total = 6 + (simple() and drawSimple(parts, 16, PW - 32, 6) or drawTerm(parts, 0, PW - 2, 0)); mid.title = parts[1] and parts[1].t == "hero" and parts[1].title or nil; U.chrome(); U.paint(); U.paintMid()
 end
 function T.outside() return C.member() ~= true end
 function T.drawOutside()
@@ -318,7 +318,7 @@ local sideAt = -9
 function U.side(b) if b ~= "Button4" and b ~= "Button5" then return false end; if GetTime() == sideAt or not win or not win:IsShown() then return true end; sideAt = GetTime(); if b == "Button5" then U.forward() elseif #hist > 0 then U.back() end; return true end
 function U.show(h)
   U.red(h.pvp)
-  tab, q, stack, off, mid.sel, mid.off = h.tab, h.q, h.stack, h.off, h.sel, h.moff; box:SetText(q or ""); box:ClearFocus(); U.draw()
+  tab, q, stack, off, mid.sel, mid.off = h.tab, h.q, h.stack, h.off, h.sel, h.moff; box:SetText(q or ""); box:ClearFocus(); T.noVoice = true; local ok, e = pcall(U.draw); T.noVoice = nil; if not ok then error(e, 0) end
 end
 function U.ask(t) keep(); stack, off = {}, 0; q = t; box:SetText(t); U.draw() end
 -- a raid as text for uncapped.win (Loot Log, Add a raid). The same things the site reads from the file, nothing else: no damage, healing, deaths or potions
@@ -353,14 +353,15 @@ local function online() local g, n, all = T.roster(), 0, 0; for _, x in pairs(g)
 local function rankOf(x) return x.title and x.title ~= "" and ((x.rank or 99) <= 2 and GOLD or GRAY) .. x.title:gsub("|", "") .. "|r" or "" end
 -- the addon sign stands in front of the name: behind it, the game cut it off together with a long name. Nobody's sign = an empty piece of the same size
 function P.bolt(v) return "|T" .. PATH .. "icon.tga:12:12:0:0" .. (v and "" or ":64:64:0:1:0:1") .. "|t " end
+function T.young(x) return x and (x.level or 0) > 0 and x.level < 60 or false end
 local function personRow(n, g, btn)
-  local me, x = C.me(), g[n] or {}; local c = n == me and C.unpackCard(C.myCard()) or C.db().mates[n] or {}; local on = x.on or n == me; local spec = T.specOf(n) or ""; if (x.level or 60) < 60 and x.level and x.level > 0 then spec = "Level " .. x.level end
+  local me, x = C.me(), g[n] or {}; local c = n == me and C.unpackCard(C.myCard()) or C.db().mates[n] or {}; local on = x.on or n == me; local spec = T.specOf(n) or ""; if (x.level or 60) < 60 and x.level and x.level > 0 then spec = "Level " .. x.level end; local young = T.young(x)      -- under 60: no enchants and no weekly yet
   local jobs, long = {}, {}; for _, j in ipairs(T.jobsOf(n)) do jobs[#jobs + 1] = j[1]; long[#long + 1] = j[1] .. (j[2] and " " .. j[2] or "") end
-  local lo = T.lockOf(n, c); local miss, saved = T.bareN(c), lo and lo:gsub(",", ", "):gsub(":", " "):gsub(" Summit", ""):gsub(" Deeps", ""):gsub("'s Lair", "") or ""; local seen = on and "online" or T.ago(x.ago); local wk, part = T.wkOf(n, c, x.level)
-  local week = wk == "done" and GOOD .. "done|r" or wk == "has" and GOLD .. part .. "|r" or wk == "no" and WARN .. "no|r" or GRAY .. "?|r"
+  local lo = T.lockOf(n, c); local miss, saved = not young and T.bareN(c) or nil, lo and lo:gsub(",", ", "):gsub(":", " "):gsub(" Summit", ""):gsub(" Deeps", ""):gsub("'s Lair", "") or ""; local seen = on and "online" or T.ago(x.ago); local wk, part = T.wkOf(n, c, x.level)
+  if young then wk = nil end; local week = young and "" or wk == "done" and GOOD .. "done|r" or wk == "has" and GOLD .. part .. "|r" or wk == "no" and WARN .. "no|r" or GRAY .. "?|r"
   return {n = n, dot = on and true or false, name = P.bolt(c.v) .. C.classed(n, x.c or c.c), sub = #jobs > 0 and table.concat(jobs, ", ") or on and x.zone or "", r = x.title and rankOf(x) or spec, rsub = (x.title and spec ~= "" and spec .. ((c.il or not on and x.ago) and ", " or "") or "") .. (c.il and "ilvl " .. math.floor(tonumber(c.il) or 0) or not on and x.ago and T.ago(x.ago) or ""), click = function() U.open(function() return P.person(n) end) end,
     cells = {"", P.bolt(c.v) .. C.classed(n, x.c or c.c), rankOf(x), WHITE .. spec .. "|r", c.il and GOLD .. ("%.0f"):format(tonumber(c.il) or 0) .. "|r" or "", miss and (miss > 0 and WARN .. "-" .. miss or GOOD .. "ok") .. "|r" or "", WHITE .. table.concat(long, ", ") .. "|r", saved ~= "" and WHITE .. saved .. "|r" or GRAY .. (c.v and "none" or "?") .. "|r", week, on and GOOD .. "online|r" or GRAY .. seen .. "|r"},
-    s = {on and 0 or 1, n, x.rank or 99, spec, tonumber(c.il) or -1, miss or 99, table.concat(long, ", "), saved, wk == "done" and 9 or wk == "has" and 1 + (tonumber(part:match("^%d")) or 0) or wk == "no" and 0 or -1, on and -1 or x.ago or 99999}, tip = (c.v or lo or next(T.withUs(n))) and T.tip(n, c) or nil, on = on}
+    s = {on and 0 or 1, n, x.rank or 99, spec, tonumber(c.il) or -1, miss or 99, table.concat(long, ", "), saved, wk == "done" and 9 or wk == "has" and 1 + (tonumber(part:match("^%d")) or 0) or wk == "no" and 0 or young and -2 or -1, on and -1 or x.ago or 99999}, tip = (c.v or lo or next(T.withUs(n))) and T.tip(n, c) or nil, on = on}
 end
 local GCOLS = {{"", w = 24}, {"Raider", w = 132}, {"Rank", w = 88}, {"Spec", w = 64}, {"ilvl", w = 44, right = true}, {"Ench", w = 50, right = true}, {"Professions", w = 138}, {"Saved", w = 100}, {T.wkIcon(15), w = 48}, {"Seen", w = 70, right = true}}      -- the blue swirl = the weekly dungeon quest
 local HAS, OFFI = "\1has", "\1off"          -- Guild Master, Co-GM and Officer share one button
@@ -472,7 +473,7 @@ local function perfOf(n)
   return parts
 end
 -- the same page about yourself, for everybody. Officers see nothing about you that isn't on it
-function P.mine() local l = perfOf(C.me()); l[1] = {t = "hero", title = "What officers see about me", sub = "The same page officers open about you. Other raiders can't see it."}; if #l == 1 then l[2] = {t = "note", h = 30, note = "Nothing yet. It fills up with your first guild raid."} end; return l end
+function P.mine() T.onPage = "check"; local l = perfOf(C.me()); l[1] = {t = "hero", title = "What officers see about me", sub = "The same page officers open about you. Other raiders can't see it."}; if #l == 1 then l[2] = {t = "note", h = 30, note = "Nothing yet. It fills up with your first guild raid."} end; return l end
 function T.myCheck() local go = function() U.open(P.mine) end; local rows = checkRows(C.me(), 3, go); rows[#rows + 1] = {name = ACCENT .. "What officers see about me|r", sub = "Parses, deaths, flask and food, attendance and raid loot", click = go, cells = {ACCENT .. "what officers see|r", "", "", "", GRAY .. "parses, deaths, attendance and loot|r"}}; return {t = "list", title = "My raid check", right = "only you and officers see this", cols = CHECK, rows = rows} end
 -- the three steps from a log to the addon
 function P.logs()
@@ -521,6 +522,7 @@ function P.room()
 end
 function T.openRoom(x) room = x or "loot"; U.go("room") end
 function P.person(n, job)          -- job = opened from that profession, so its recipes come along
+  T.onPage = "who " .. n
   local g = T.roster(); local x, me = g[n] or {}, C.me(); local c = n == me and C.unpackCard(C.myCard()) or C.db().mates[n] or {}; local on = x.on or n == me; local _, full = T.specOf(n); local parts = {}
   parts[1] = {t = "hero", title = C.classed(n, x.c or c.c), sub = (x.title and strip(x.title) .. ", " or "") .. (full and T.nick(full) .. ", " or "") .. (T.plays(n) and "plays " .. T.plays(n) .. " " .. select(2, T.plays(n)) .. ", " or "") .. (c.il and "ilvl " .. c.il .. ", " or "") .. (on and "online" .. (x.zone and ", " .. x.zone or "") or x.ago and "last seen " .. T.ago(x.ago) .. " ago" or "offline"), btn = on and n ~= me and {"Whisper", function() whisper(x.raw or n) end} or nil}
   local main = T.raiderOf(n, c); if main then parts[#parts + 1] = {t = "list", title = "Their raider", rows = {personRow(main, g)}, cols = GCOLS, table = true} end
@@ -530,7 +532,7 @@ function P.person(n, job)          -- job = opened from that profession, so its 
   local rec = job and P.recipes(n, job)[2]; if rec and #rec.rows > 0 then local all, few = #rec.rows, {}; for i = 1, math.min(8, all) do few[i] = rec.rows[i] end
     if all > 8 then few[9] = {name = ACCENT .. "See all " .. all .. " recipes|r", click = function() U.open(function() return P.recipes(n, job) end) end, cells = {ACCENT .. "see all " .. all .. " recipes|r", "", ""}} end; parts[#parts + 1] = {t = "list", title = T.LETTER[job], right = all .. (all == 1 and " recipe" or " recipes"), rows = few} end
   local lock = {}; for name, k in (T.lockOf(n, c) or ""):gmatch("([^:,]+):([%d/]+)") do lock[#lock + 1] = {name = name, r = k, cells = {WHITE .. name .. "|r", "", WHITE .. k .. "|r"}} end; if #lock > 0 then parts[#parts + 1] = {t = "list", title = "Saved to", rows = lock} end
-  local items = gear(c); if #items > 0 then parts[#parts + 1] = {t = "list", title = "Gear", right = (T.bareN(c) or 0) > 0 and "no enchant: " .. table.concat(T.bare(c), ", ") or "all enchanted", rows = items} end
+  local items = gear(c); if #items > 0 then parts[#parts + 1] = {t = "list", title = "Gear", right = T.young(x) and "" or (T.bareN(c) or 0) > 0 and "no enchant: " .. table.concat(T.bare(c), ", ") or "all enchanted", rows = items} end
   local st, _, wl, wk = T.wkParts(n, c); if st == "has" and wl then local r = {}; for i, x in ipairs(wl) do local t = x[2] and GOOD .. "done|r" or WARN .. "needs it|r"; r[i] = {name = x[1], r = t, plain = true, cells = {WHITE .. x[1] .. "|r", "", t}} end; parts[#parts + 1] = {t = "list", title = T.wkIcon(14) .. " Weekly: " .. wk.name, rows = r} end
   if T.deSee() or n == me then local l = lootList(n, 6); if #l.rows > 0 then l.right = n == me and "only officers and you see this" or "only officers and this raider see this"; parts[#parts + 1] = l end end
   local f = P.found(n, 12); if f then parts[#parts + 1] = f end
@@ -1032,7 +1034,7 @@ s("Big window", "Shows more at once. Drag the corner at the bottom right to zoom
   s("What they dropped", "Adds the drops to that line, and the pop-up", (db.nokills or db.nonews) and "off" or "on", function() if db.nokills or db.nonews then db.nokills, db.nonews = nil, nil else db.nonews = true end end)
   s("Kill pop-up", "When another guild raid kills a boss. Never while you're in a raid or dungeon", T.killMuted() or "on", T.killSwitch)
   s("Fun sounds", "Rolls, very rare drops and our biggest kills", db.map.nofunsnd and "off" or "on", function() db.map.nofunsnd = not db.map.nofunsnd or nil end)
-  s("Menu sounds", "Clicks and pages in this window", db.map.nosnd and "off" or "on", function() db.map.nosnd = not db.map.nosnd or nil end)
+  s("Menu sounds", "Clicks, pages and voices in this window", db.map.nosnd and "off" or "on", function() db.map.nosnd = not db.map.nosnd or nil end)
   s("PvP pop-ups", "Somebody wants the same as you, a duel tournament opens, your duel is up", db.map.nopvppop and "off" or "on", function() db.map.nopvppop = not db.map.nopvppop or nil end)
   s("Weekly quest", "A reminder when you don't have it, and who in your group is missing it", db.noweek and "off" or "on", function() db.noweek = not db.noweek or nil end)
   s("Share my attunement", "Onyxia amulet, UBRS seal and Barrow brooch. Nothing else in your bags", db.att and "on" or "off", function() T.attSet(not db.att) end)
@@ -1051,7 +1053,7 @@ s("Big window", "Shows more at once. Drag the corner at the bottom right to zoom
 end
 function P.settings()
   local rows = {}; for i, x in ipairs(BITS) do local on = not hidden(x[1]); local sub = x[1] == "box" and "Off = yours isn't written down or shared, and you don't see the others'" or x[1] == "loot" and "Off only hides it here, raid loot is tracked for everyone" or "Shown in your Overview"; rows[i] = {name = x[2], sub = sub, r = ACCENT .. (on and "on" or "off") .. "|r", plain = true, click = function() T.hideBit(x[1]) end, cells = {WHITE .. x[2] .. "|r", GRAY .. sub .. "|r", ACCENT .. (on and "on" or "off") .. "|r"}} end
-  return {{t = "hero", title = "Settings", sub = "Uncapped Addon " .. C.VERSION}, settings(), {t = "list", title = "Your Overview", right = "or shift-click a title there", cols = {{"", w = 200}, {"", w = 458}, {"", w = 100, right = true}}, rows = rows}, {t = "list", rows = {{name = GRAY .. "Made by <Uncapped>" .. (T.signed and ", by Melon Melon, 100% vibe coded." or "") .. "|r", sub = T.signed and "|T" .. PATH .. "sig.tga:16:64:0:0|t" or nil, plain = true, click = function() T.snd("name"); T.signed = not T.signed or nil; U.draw() end, cells = {GRAY .. "Made by <Uncapped>" .. (T.signed and ", by Melon Melon, 100% vibe coded.|r  |T" .. PATH .. "sig.tga:14:56:0:0|t" or "") .. "|r"}}}}}
+  return {{t = "hero", title = "Settings", sub = "Uncapped Addon " .. C.VERSION}, settings(), {t = "list", title = "Your Overview", right = "or shift-click a title there", cols = {{"", w = 200}, {"", w = 458}, {"", w = 100, right = true}}, rows = rows}, {t = "list", rows = {{name = GRAY .. "Made by |r|cff40ff40<Uncapped>|r" .. GRAY .. (T.signed and ", by Melon Melon, 100% vibe coded." or "") .. "|r", sub = T.signed and "|T" .. PATH .. "sig.tga:16:64:0:0|t" or nil, plain = true, click = function() T.snd("name"); T.signed = not T.signed or nil; U.draw() end, cells = {GRAY .. "Made by |r|cff40ff40<Uncapped>|r" .. GRAY .. (T.signed and ", by Melon Melon, 100% vibe coded.|r  |T" .. PATH .. "sig.tga:14:56:0:0|t" or "") .. "|r"}}}}}
 end
 local function linkRow(name, sub, to, label) return {name = name, sub = sub, r = ACCENT .. (label or "Copy the link") .. "|r", click = function() T.link(to) end, cells = {WHITE .. name .. "|r", GRAY .. sub .. "|r", ACCENT .. (label or "copy the link") .. "|r"}} end
 function P.link()
@@ -1060,6 +1062,8 @@ function P.link()
   local rows = {linkRow("Our website", "uncapped.win: BiS list, loot log, roster, rules", "uncapped.win"), linkRow("This addon on CurseForge", "Updates by itself with the CurseForge app", "www.curseforge.com/wow/addons/uncapped")}; if not need then table.insert(rows, 1, linkRow("Our Discord", "Raid sign-ups, news and voice", "discord.gg/Yc4UFgWdTS")) end
   parts[#parts + 1] = {t = "list", title = need and "More links" or nil, cols = cols, rows = rows}
   local function send(name, sub, text) return {name = name, sub = sub, r = ACCENT .. "Copy the message|r", click = function() T.link(text, "Press Ctrl+C, then paste it to your friend with Ctrl+V: whisper, guild chat or Discord. Esc closes this.") end, cells = {WHITE .. name .. "|r", GRAY .. sub .. "|r", ACCENT .. "copy the message|r"}} end
+  if not out then local n = T.newbie(); local name, what = n and "Welcome " .. n or "Welcome somebody new", "Writes one line in guild chat: our Discord, and the addon on CurseForge and GitHub"
+    parts[#parts + 1] = {t = "list", title = "New in the guild", right = n and "just joined" or nil, cols = cols, rows = {{name = name, sub = what, r = ACCENT .. "Write it|r", click = T.welcome, cells = {WHITE .. name .. "|r", GRAY .. "our Discord and the addon, in guild chat|r", ACCENT .. "write it|r"}}}} end
   if not out then parts[#parts + 1] = {t = "list", title = "Send it to a friend", cols = cols, rows = {      -- one chat line each, 255 letters at most
     send("Invite to the guild", "Raid nights, Discord and website in one message", "Come raid with <Uncapped>! Tue and Wed, 8 PM server time. Discord: https://discord.gg/Yc4UFgWdTS  Website: https://uncapped.win"),
     send("Get the addon", "For guildies who don't have it yet", "Our guild addon: next raid, BiS list, who can craft what. Get it here: https://www.curseforge.com/wow/addons/uncapped")}} end
@@ -1310,7 +1314,7 @@ local ABOUT = {
   {"Good to know",
     {"Your bags", "it looks for five things: items from the BiS list, loot from our raids, potions you used on a boss, what came out of the weekly box, and the three attunement items. Nothing else in there is saved or sent"},
     {"Never", "your whispers, what people write in chat, or your mail. It only reads the game's own lines about loot and /roll"},
-    {"It doesn't act for you", "no clicking, trading or writing in chat. Two exceptions: in a practice run the loot master's copy gives the item to whoever won the roll, and when an officer or the raid leader presses Tell the raid, the missing buffs go to raid chat"},
+    {"It doesn't act for you", "no clicking, trading or writing in chat by itself. Three exceptions: in a practice run the loot master's copy gives the item to whoever won the roll, and when an officer or the raid leader presses Tell the raid, the missing buffs go to raid chat, and when you press Welcome on the Links page, one line with our links goes to guild chat"},
     {"No locks on files", "the pages decide who sees what. But somebody who opens their own addon file on their PC could also find flasks and parses of others in it"},
     {"The website", "gets nothing from this addon by itself, only what somebody uploads there by hand: bosses, who was there, drops who has them, the guild bank log, and for guild members at level 60: class, rank, addon version, spec, item level and professions. Never who is online or when, never alts. Officers see there when a spec doesn't match the roster. The site also reads Blizzard's armory and our public Warcraft Logs, those are open to everybody"},
     {"Turn it all off", "Settings, This character. Then it saves nothing and sends nothing"}},
@@ -1413,6 +1417,7 @@ function P.weekly()
 end
 -- soft reserves, beta test: how it works, when they lock, are my picks in. Line.lua has the rest
 function P.lock()
+  T.onPage = "sr"
   local function row(i, a, b) return {name = i .. ". " .. a, sub = b, wide = 20, plain = true, cells = {WHITE .. i .. ". " .. a .. "|r", GRAY .. b .. "|r"}} end; local function say2(a, b) return {name = a, sub = b, wide = 20, plain = true, cells = {WHITE .. a .. "|r", GRAY .. b .. "|r"}} end; local cols = {{"", w = 200}, {"", w = 558}}
   local p = T.lockPart(true); p.title = "Your picks"
   return {{t = "hero", title = "Soft reserves (beta test)", sub = "This is coming for all raids. Get set up now, not on raid night. Questions? Ask an officer.", btn = {"Website", function() T.link("uncapped.win/#sr") end, 90}}, p, T.pityList(),
@@ -1510,6 +1515,7 @@ function P.fun()
 end
 local PUMP = {{"", w = 30}, {"Who", w = 220}, {"Where", w = 330}, {"", w = 120, right = true}}
 function P.pumpers()
+  T.onPage = "pump"
   local x, parts = T.pumpers(), {{t = "hero", title = "Pumpers", sub = "Bragging rights. Guild raids of the last 30 days, best boss kill per person"}}
   local function board(title, l, unit, right) if not l or #l == 0 then return end; local rows = {}
     for i, p in ipairs(l) do local v = GOLD .. C.num(p.v) .. "|r" .. GRAY .. " " .. unit .. "|r"; local where = p.boss and p.boss .. ", " .. date2(p.at) or "all boss kills"; local name = C.classed(p.n, C.classOf(p.n, p.r) or p.c)
@@ -1709,7 +1715,7 @@ local function build()
   win.drop = CreateFrame("Frame", nil, win); win.drop:SetFrameLevel(win:GetFrameLevel() + 30); win.drop:EnableMouse(true); win.drop:SetPoint("TOPRIGHT", win, "TOPRIGHT", -20, -(TOP + 52)); win.drop.edge, win.drop.bg, win.drop.rows = rounded(win.drop, "BACKGROUND"), rounded(win.drop, "BORDER"), {}; win.drop:Hide()
   -- the menu
   win.heads = {}; for i = 1, 4 do win.heads[i] = text(s, "SemiBold", 10.5) end; win.menu = {}
-  for i = 1, #MENUS + #LOW do local b = CreateFrame("Button", nil, win); b:SetFrameLevel(win:GetFrameLevel() + 9); b.bg = rounded(b); b.mark = fill(b, {0.706, 0.361, 1}, "ARTWORK"); put(b.mark, b, 0, 7, 3, 16); b.t, b.r = text(b, "Regular", 12.5), text(b, "Regular", 11, "RIGHT"); put(b.t, b, 12, 7, MENU - 68, 16); put(b.r, b, MENU - 72, 8, 46, 14); b:SetScript("OnClick", function(self) local red = self.key:match("^pv_(.+)"); if red and red ~= pvp or not red and self.key ~= tab or #stack > 0 or q or pvp and not red then T.tick("page") end; if red then U.redGo(red) else U.go(self.key) end end); win.menu[i] = b
+  for i = 1, #MENUS + #LOW do local b = CreateFrame("Button", nil, win); b:SetFrameLevel(win:GetFrameLevel() + 9); b.bg = rounded(b); b.mark = fill(b, {0.706, 0.361, 1}, "ARTWORK"); put(b.mark, b, 0, 7, 3, 16); b.t, b.r = text(b, "Regular", 12.5), text(b, "Regular", 11, "RIGHT"); put(b.t, b, 12, 7, MENU - 68, 16); put(b.r, b, MENU - 72, 8, 46, 14); b:SetScript("OnClick", function(self) local red = self.key:match("^pv_(.+)"); if red and red ~= pvp or not red and self.key ~= tab or #stack > 0 or q or pvp and not red then T.tick("page") end; if not red then T.menuSound(self.key, not pvp and not q and self.key == tab) end; if red then U.redGo(red) else U.go(self.key) end end); win.menu[i] = b
     b:SetScript("OnEnter", function(self) self.hot = true; T.hoverSound(); if not self.on then self.bg.show(true); self.bg.set(0, 0, MENU - 16, 30, 8); self.bg.color(FIELD) end end); b:SetScript("OnLeave", function(self) self.hot = nil; if not self.on then self.bg.show(false) end end) end
   -- the bar on top: logo, Back, where you are, search. It never scrolls away
   local bk = CreateFrame("Button", nil, win); win.backb = bk; bk:SetFrameLevel(win:GetFrameLevel() + 9); put(bk, win, 50, 11, 74, 28); bk.bg = rounded(bk); bk.bg.set(0, 0, 74, 28, 8); bk.bg.color({0.184, 0.137, 0.314}); bk.t = text(bk, "SemiBold", 12.5, "CENTER"); bk.t:SetPoint("CENTER"); bk.t:SetText("‹  Back"); bk:SetScript("OnClick", function() if #hist > 0 then T.tick("back"); U.back() end end)
@@ -1718,7 +1724,7 @@ local function build()
   
   win.ring, win.field = rounded(s, "BORDER"), rounded(s, "ARTWORK"); win.field.color(FIELD); local mag = s:CreateTexture(nil, "OVERLAY"); mag:SetTexture(PATH .. "search.tga"); mag:SetVertexColor(0.553, 0.525, 0.639); win.mag = mag
   box = CreateFrame("EditBox", nil, win); win.box = box; box:SetFrameLevel(win:GetFrameLevel() + 9); box:SetAutoFocus(false); box:SetMaxLetters(0); box:SetTextColor(1, 1, 1); win.hint = box:CreateFontString(nil, "OVERLAY"); font(win.hint, "Regular", 13); font(box, "Regular", 13); win.hint:SetJustifyH("LEFT"); put(win.hint, box, 0, 6, 250, 16); win.hint:SetText("|cff8d86a3Item, enchant, person or boss|r")
-  box:SetScript("OnEditFocusGained", function() T.preload(); T.ahWarm(); U.chrome() end); box:SetScript("OnEditFocusLost", function() U.chrome() end)
+  box:SetScript("OnEditFocusGained", function() T.askSound(); T.preload(); T.ahWarm(); U.chrome() end); box:SetScript("OnEditFocusLost", function() U.chrome() end)
   box:SetScript("OnEscapePressed", function(self) if q then self:ClearFocus(); U.back() elseif self:GetText() ~= "" then self:SetText(""); self:ClearFocus(); U.draw() else self:ClearFocus(); win:Hide() end end)
   box:SetScript("OnEnterPressed", function(self) self:ClearFocus(); if q then for _, x in ipairs(lay) do if (x.k == "row" or x.k == "tr" or x.k == "ts") and x.d.click then x.d.click(); return end end end end)
   -- an item dragged into the search box, or shift-clicked while you type in it: its auction prices
@@ -1741,9 +1747,8 @@ local function build()
   local f, n, from, soon = CreateFrame("Frame"), 0, 0, false; pcall(f.RegisterEvent, f, "ITEM_DATA_LOAD_RESULT"); f:SetScript("OnEvent", function() if soon or not T.missing or not win:IsShown() then return end; if GetTime() - from > 60 then from, n = GetTime(), 0 end; if n >= 15 then return end; n = n + 1; soon = true; C_Timer.After(0.4, function() soon = false; T.missing = nil; if win:IsShown() then U.draw() end end) end)
   local late = 0; C_Timer.NewTicker(2, function() if not win:IsShown() then late = 0 elseif T.missing and late < 5 then late, T.missing = late + 1, nil; U.draw() elseif not T.missing then late = 0 end end)      -- and if the game never tells
 end
--- two quiet sounds of the game itself: 841 = the window opens, 856 = another page in the left menu. Nothing else clicks
 function U.toggle()
   if not win then build() elseif win:IsShown() then win:Hide(); return end
   local run, dungeon = C.rec(); local l = T.current(); stack, q, off, hist, mid.off, mid.sel = {}, nil, 0, {}, 0, nil; fwd = {}; tab = "runs"; mid.quiet, mid.pick = nil, nil
-  win:Show(); T.tick("open"); box:SetText(""); U.draw()
+  win:Show(); T.tick(T.openSound()); box:SetText(""); U.draw()
 end

@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.77.0 (test version), Jan 1, 2027
+- More pages have a voice now: Testing, Command center, Past raids, Pumpers, Soft reserves, My raid check and Connect Discord. All of them are the game's own sounds. Settings, Menu sounds turns them off
+- A few more for you to find yourself. Settings, Fun sounds turns those off
+- Typing in the search box plays the crafting sound only once per search, not for every letter
+- New: Welcome somebody new (Connect Discord / Links). One press writes one line in guild chat: welcome to <Uncapped>, our Discord, and where to get the addon. It knows the name of whoever just joined
+- Members: under level 60, missing enchants and the weekly stay empty
+
 ## 0.76.0 (test version), Jan 1, 2027
 - Sounds! Clicks, pages, prices and crafting have their own now, and so do rolls: winning your reserved BiS, losing by 1, and a few you have to find yourself. Almost all of them are the game's own sounds. Two switches in Settings: Menu sounds and Fun sounds
 - When a guild raid kills The Wild King or Umbrinoth, everybody hears it. In a fight it waits until you are out
