@@ -10,12 +10,13 @@ local function call(fn, ...) if not fn then return end; local ok, a, b = pcall(f
 -- db.have["Name"] = {at = last bank visit, ids = {[item] = true}}: rare and better items in your bank. The game may only show the bank while it is open, so the last visit is kept
 local function mybank() local db, me = C.db(), C.me(); return db and me and (db.have or {})[me] or nil end
 local function count(id, bank) local n = call(C_Item and C_Item.GetItemCount or GetItemCount, id, bank); return type(n) == "number" and n or 0 end
--- "worn", "bags", "bank" or nil
+-- "worn", "bags", "bank" or nil. A page with every drop asks this hundreds of times at once, so what the game said is kept until the next picture on the screen
+local seen, worn, seenAt = {}, {}, nil
 function T.have(id)
-  for slot = 1, 19 do local x = call(GetInventoryItemID, "player", slot); if x == id then return "worn" end end
-  local here = count(id, false); if here > 0 then return "bags" end
-  if count(id, true) > here then return "bank" end
-  local b = mybank(); if b and b.ids[id] then return "bank" end
+  local t = GetTime(); if t ~= seenAt then seenAt, seen, worn = t, {}, {}; for slot = 1, 19 do local x = call(GetInventoryItemID, "player", slot); if x then worn[x] = true end end end
+  if seen[id] ~= nil then return seen[id] or nil end; local where = worn[id] and "worn" or nil
+  if not where then local here = count(id, false); local b = mybank(); where = here > 0 and "bags" or (count(id, true) > here or b and b.ids[id]) and "bank" or nil end
+  seen[id] = where or false; return where
 end
 local SAY = {worn = "you wear it", bags = "in your bags", bank = "in your bank"}
 function T.haveText(id) return SAY[T.have(id) or ""] end
@@ -87,3 +88,13 @@ f:SetScript("OnEvent", function(_, event)
   elseif event == "PLAYERBANKSLOTS_CHANGED" or event == "BAG_UPDATE_DELAYED" then if open and not soon then soon = true; C_Timer.After(1, function() soon = false; try("Bank check", readBank) end) end
   else C_Timer.After(event == "PLAYER_ENTERING_WORLD" and 6 or 2, function() try("People you ran with", look) end) end
 end)
+
+---------------------------------------------------------------- does the game tell an addon what killed you? Only a line on the Testing page, on this PC
+local dead = CreateFrame("Frame"); pcall(dead.RegisterEvent, dead, "PLAYER_DEAD")
+dead:SetScript("OnEvent", function() C_Timer.After(1, function()
+  local name = "What killed me"; local get = C_DeathRecap and C_DeathRecap.GetRecapEvents or DeathRecap_GetEvents; if not get then C.save(name, "empty", "this game doesn't have it"); return end
+  local ok, l = pcall(get); if not ok then C.save(name, "error", "no answer"); return end; if isSecret(l) then C.save(name, "hidden", "all of it"); return end
+  local x = type(l) == "table" and l[1]; if isSecret(x) then C.save(name, "hidden", "the last hit"); return end; if type(x) ~= "table" then C.save(name, "empty", "no hits listed"); return end
+  local spell, who = x.spellName, x.sourceName; if isSecret(spell) or isSecret(who) then C.save(name, "hidden", "spell or name"); return end
+  C.save(name, (spell or who or x.event) and "ok" or "empty", tostring(spell or "a hit") .. " from " .. tostring(who or "nobody known"))
+end) end)
