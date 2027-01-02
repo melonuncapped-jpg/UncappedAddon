@@ -105,6 +105,7 @@ local function tell() if C.db().nofun or not C.active() or GetTime() - told < 60
   for i, v in pairs(T.funMine()) do local e = i .. "." .. v; if #text + #e > 235 then out() end; text = text .. (text == "" and "" or ",") .. e end; out() end
 function T.funAsk() if GetTime() - asked < 600 then return end; asked = GetTime(); C.send("GUILD", "O;=F?"); tell() end
 function T.funHeard(who, rest)
+  if rest:sub(1, 3) == "=FU" or rest:sub(1, 3) == "=FV" or rest:sub(1, 3) == "=FX" then return T.useHeard(who, rest) end
   if rest:sub(1, 3) == "=FI" then return T.matchHeard(who, rest) end; if rest:sub(1, 3) == "=FG" then return T.placeHeard(who, rest) end
   if rest:sub(1, 3) == "=FB" or rest:sub(1, 3) == "=FC" then return T.bgHeard(who, rest) end; if rest:sub(1, 3) == "=FP" then return T.pvpHeard(who, rest) end; if rest == "=F?" then C_Timer.After(math.random(1, 20), function() pcall(tell) end); return end
   local t = rest:match("^=F;([%d%.,]+)$"); if not t then return end; local b = book(); local o = b[who] or {v = {}}; o.at = now(); b[who] = o; for i, v in t:gmatch("(%d+)%.(%d+)") do i, v = tonumber(i), tonumber(v); if L[i] and v < 1e9 then o.v[i] = v end end; C.refresh()

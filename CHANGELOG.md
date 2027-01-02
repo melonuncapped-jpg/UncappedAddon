@@ -5,6 +5,7 @@
 - PvP side, Battle room: everybody in a battleground, one row per group. Two Alterac Valleys at the same time show as two groups, with how long they've been in. Click one to see everybody in it. Groups are only known for people with this version, the others stand in a row of their own.
 - PvP side: a click on a person opens their PvP page. Rank, honorable kills, killing blows, battlegrounds won, and today by battleground. The button "Full profile" opens gear and professions.
 - Shared for it: which guildmates are in your group when you queue for a battleground or play one, and today's kills and wins by battleground. Off with the same button as the pointless numbers.
+- What I use up: new button "Compare with the guild". Who shares theirs sees the others: a top 10 of the last 7 days, every person next to you, item by item, the average per boss pull and raid night, and for every boss pull who used what: potions, runes, tea, flasks, food. Off until you press it.
 - Fixed: a raid from two nights ago could stand under "Live now" on Home.
 
 ## 0.83.0 (test version), Jan 1, 2027

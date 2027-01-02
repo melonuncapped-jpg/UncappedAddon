@@ -159,6 +159,7 @@ function T.uses() local db, me = C.db(), C.me(); if not db or not me then return
 local function used(id, n)
   local u = T.uses(); if not u then return end; local p = T.newest(id); local x, d = u.all[id] or {n = 0, c = 0, u = 0}, day(now()); u.all[id] = x; local z = u.days[d] or {n = 0, c = 0}; u.days[d] = z
   x.n, x.t, z.n = x.n + n, now(), z.n + n; if p then x.c = x.c + p * n; z.c = z.c + p * n else x.u = x.u + n; z.q = z.q or {}; z.q[id] = (z.q[id] or 0) + n end
+  T.useNote(id, n, p)
   for k in pairs(u.days) do if k < day(now() - 40 * 86400) then u.days[k] = nil end end
 end
 local function compare()
@@ -192,3 +193,62 @@ e:SetScript("OnEvent", function(_, event)
   elseif event == "PLAYER_ENTERING_WORLD" then had, shops = nil, {}; later(4)
   else later(0.4) end
 end)
+
+---------------------------------------------------------------- comparing with the guild. Off until you press the button (db.useshare), and it goes both ways: who shares sees the others
+-- "O;=FU;start;things 7 days;copper 7 days;things all;copper all;copper per pull;pulls;copper per raid night;nights" · "O;=FV;item.times.copper,..." the biggest ones · "O;=FU?" = show me yours · "O;=FU;-" = I stopped
+local uTold, uAsked, uText, uWait = -999, -999, "", false
+-- what one boss pull cost you in a guild raid: everything used since the pull before (half an hour at most), so the flask and food for it count too
+-- u.pulls = {{b boss, k pull, ok, t when it ended, n things, c copper, i = {{item, times}}}}, the newest 60. Sent after the pull, only when you share: "O;=FX;when;pull;1 or 0;boss;copper;item.times,..."
+local bag = {}
+function T.useNote(id, n, p) bag[#bag + 1] = {id, n, p and p * n or 0, now()} end
+function T.usePull(b, k)
+  local name, ok, t = b.name, b.ok and true or nil, now(); if type(name) ~= "string" or isSecret(name) then return end
+  C_Timer.After(7, function()                -- in some fights the bags are only readable afterwards
+    local u = T.uses(); if not u then return end; local l, x = bag, {b = name, k = k, ok = ok, t = t, n = 0, c = 0, i = {}}; bag = {}; local at = {}
+    for _, y in ipairs(l) do if y[4] > t - 1800 then x.n, x.c = x.n + y[2], x.c + y[3]; local z = at[y[1]]; if not z then z = {y[1], 0}; at[y[1]] = z; x.i[#x.i + 1] = z end; z[2] = z[2] + y[2] end end
+    u.pulls = u.pulls or {}; table.insert(u.pulls, 1, x); u.pulls[61] = nil; T.usePullTell(x); C.refresh() end)
+end
+function T.usePullTell(x)
+  if not C.db().useshare or x.n == 0 or not C.active() then return end; local a = ("O;=FX;%d;%d;%d;%s;%d;"):format(x.t, x.k, x.ok and 1 or 0, x.b:gsub("[;|~%c]", ""):sub(1, 40), x.c); local b = ""
+  for _, y in ipairs(x.i) do local e = y[1] .. "." .. y[2]; if #a + #b + #e > 240 then break end; b = b .. (b == "" and "" or ",") .. e end
+  C_Timer.After(2 + math.random() * 15, function() C.send("GUILD", a .. b) end)
+end
+-- your average: copper per pull, pulls, copper per raid night, nights. Every pull counts, also the ones where you used nothing
+function T.useAvg()
+  local u = T.uses(); local s, n, d, nights = 0, 0, {}, 0; for _, x in ipairs(u and u.pulls or {}) do s, n = s + x.c, n + 1; d[day(x.t)] = true end
+  for _ in pairs(d) do nights = nights + 1 end; return n > 0 and math.floor(s / n) or 0, n, nights > 0 and math.floor(s / nights) or 0, nights
+end
+-- the last pulls with everybody who shares: {b, k, ok, t, who = {{name, copper, items}}, c = all together}, newest first. The same pull ends at the same moment for everybody, give or take a clock
+function T.usePulls()
+  local o = {}; if not C.db().useshare then return o end; local function add(n, x) for _, p in ipairs(o) do if p.b == x.b and math.abs(p.t - x.t) < 20 then p.who[#p.who + 1] = {n, x.c, x.i}; p.c = p.c + x.c; return end end; o[#o + 1] = {b = x.b, k = x.k, ok = x.ok, t = x.t, who = {{n, x.c, x.i}}, c = x.c} end
+  local u = T.uses(); for _, x in ipairs(u and u.pulls or {}) do if x.n > 0 then add(C.me(), x) end end; for n, l in pairs(C.db().usep or {}) do for _, x in ipairs(l) do add(n, x) end end
+  for _, p in ipairs(o) do table.sort(p.who, function(a, b) if a[2] ~= b[2] then return a[2] > b[2] end; return a[1] < b[1] end) end; table.sort(o, function(a, b) return a.t > b.t end); return o
+end
+function T.useTell(force)
+  local db, u = C.db(), T.uses(); if not db.useshare or not u or not C.active() or GetTime() - uTold < (force and 30 or 600) then return end
+  local n7, c7 = T.usedIn(7); local l, n, c = T.usedList(); if n == 0 then return end; local p, pn, r, rn = T.useAvg(); local a = ("O;=FU;%d;%d;%d;%d;%d;%d;%d;%d;%d"):format(u.start, n7, c7, n, c, p, pn, r, rn); if a == uText and not force then return end
+  uTold, uText = GetTime(), a; local b = ""; for i, x in ipairs(l) do local e = ("%d.%d.%d"):format(x.id, x.n, x.c); if i > 12 or #b + #e > 225 then break end; b = b .. (b == "" and "" or ",") .. e end
+  C.send("GUILD", a); C.send("GUILD", "O;=FV;" .. b)
+end
+function T.useAsk() if not C.db().useshare or GetTime() - uAsked < 300 then return end; uAsked = GetTime(); C.send("GUILD", "O;=FU?"); T.useTell() end
+function T.useShare(on) local db = C.db(); db.useshare = on or nil; if on then uAsked = -999; T.useTell(true); T.useAsk() else db.useg, db.usep = nil, nil; C.send("GUILD", "O;=FU;-") end; C.refresh() end
+function T.useHeard(who, rest)
+  local db = C.db(); if not db.useshare or who == C.me() then return end; db.useg = db.useg or {}
+  if rest == "=FU?" then if not uWait then uWait = true; C_Timer.After(math.max(0, 31 - (GetTime() - uTold)) + 1 + math.random() * 12, function() uWait = false; pcall(T.useTell, true) end) end; return end; if rest == "=FU;-" then db.useg[who] = nil; if db.usep then db.usep[who] = nil end; C.refresh(); return end
+  local pt, pk, pok, pb, pc, pi = rest:match("^=FX;(%d+);(%d+);([01]);([^;|]+);(%d+);([%d%.,]+)$"); if pt then pt, pc = tonumber(pt), tonumber(pc); if math.abs(now() - pt) > 7200 or pc > 1e9 then return end; local i, n = {}, 0
+    for id, k in pi:gmatch("(%d+)%.(%d+)") do if #i < 15 then i[#i + 1] = {tonumber(id), tonumber(k)}; n = n + tonumber(k) end end; db.usep = db.usep or {}; local l = db.usep[who] or {}; db.usep[who] = l; table.insert(l, 1, {b = pb, k = tonumber(pk), ok = pok == "1" or nil, t = pt, n = n, c = pc, i = i}); l[31] = nil; C.refresh(); return end
+  local s, n7, c7, n, c, av, avn, ar, arn = rest:match("^=FU;(%d+);(%d+);(%d+);(%d+);(%d+);(%d+);(%d+);(%d+);(%d+)$"); if s then s, n7, c7, n, c = tonumber(s), tonumber(n7), tonumber(c7), tonumber(n), tonumber(c); if n > 1e6 or c > 1e10 or n7 > n then return end; local was = db.useg[who]; db.useg[who] = {at = now(), s = s, n7 = n7, c7 = c7, n = n, c = c, p = tonumber(av), pn = tonumber(avn), r = tonumber(ar), rn = tonumber(arn), top = was and was.top or {}}; C.refresh(); return end
+  local t = rest:match("^=FV;([%d%.,]+)$"); local x = db.useg[who]; if not t or not x then return end; local top = {}; for id, k, g in t:gmatch("(%d+)%.(%d+)%.(%d+)") do if #top < 12 then top[#top + 1] = {id = tonumber(id), n = tonumber(k), c = tonumber(g)} end end; x.top = top; C.refresh()
+end
+-- one person: {s, n7, c7, n, c, top, at}. Only when you share yours
+function T.useOf(n)
+  if not C.db().useshare then return end; if n == C.me() then local u = T.uses(); local n7, c7 = T.usedIn(7); local l, k, c = T.usedList(); local p, pn, r, rn = T.useAvg(); return u and k > 0 and {p = p, pn = pn, r = r, rn = rn, s = u.start, n7 = n7, c7 = c7, n = k, c = c, top = l, at = now()} or nil end
+  local x = (C.db().useg or {})[n]; if not x or now() - x.at > 30 * 86400 or not T.roster()[n] then return end; return x
+end
+-- everybody who shares, the most gold of the last 7 days first
+function T.useRank()
+  local o, me = {}, C.me(); if not C.db().useshare then return o end; local names = {[me] = true}; for n in pairs(C.db().useg or {}) do names[n] = true end
+  for n in pairs(names) do local x = T.useOf(n); if x then o[#o + 1] = {n = n, n7 = now() - x.at < 7 * 86400 and x.n7 or 0, c7 = now() - x.at < 7 * 86400 and x.c7 or 0, k = x.n, c = x.c, p = (x.pn or 0) > 0 and x.p or nil, top = x.top[1]} end end
+  table.sort(o, function(a, b) if a.c7 ~= b.c7 then return a.c7 > b.c7 end; if a.c ~= b.c then return a.c > b.c end; return a.n < b.n end); return o
+end
+C_Timer.After(240 + math.random(1, 120), function() pcall(T.useTell) end)

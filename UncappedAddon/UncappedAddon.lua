@@ -392,7 +392,7 @@ function record.ENCOUNTER_END(id, name, _, size, success)
   if all(id, name, success) ~= "ok" then rec.hidden = (rec.hidden or 0) + 1; return end
   local b = {e = id, name = name, ok = success == 1, t = now(), len = pull and pull.e == id and now() - pull.at or 0, here = {}, loot = {}}; pull = nil; if dungeon then rec.last = now(); if T.on() then b.m = T.method(); C_Timer.After(10, T.snap) end else b.m = T.method(); rec.who, rec.v = whoami, VERSION; C_Timer.After(10, T.snap) end
   if not isSecret(size) and size and size > 0 then rec.size = size end
-  rec.bosses[#rec.bosses + 1] = b; T.pullEnd(b); if b.ok and not dungeon and not private() then pcall(T.heaven, name, "") end
+  rec.bosses[#rec.bosses + 1] = b; T.pullEnd(b); if not dungeon and not private() then local k = 0; for _, x in ipairs(rec.bosses) do if x.e == id then k = k + 1 end end; pcall(T.usePull, b, k) end; if b.ok and not dungeon and not private() then pcall(T.heaven, name, "") end
   local mine = T.fightNow(); mine.stop = T.newestFight(); C_Timer.After(4, function() pcall(meter, b, 0, mine) end)
   if not dungeon then local run = rec; C_Timer.After(b.ok and T.killDelay() or math.random(3, 12), function() pcall(T.tellProgress, run, b, 0) end); C_Timer.After(math.random(15, 45), function() pcall(T.askAway) end) end
   if b.ok and not dungeon then local run = rec; C_Timer.After(math.random(35, 60), function() pcall(T.tellNews, run, b, 0) end); C_Timer.After(120, function() if rec == run then pcall(T.offerOne, run) end end) end
