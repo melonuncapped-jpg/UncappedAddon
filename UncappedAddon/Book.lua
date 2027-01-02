@@ -515,8 +515,9 @@ function T.progressAgain()
   local asked = GetTime(); C_Timer.After(math.random(8, 40), function() if C.rec() == run and (T.heardProgress or -999) < asked and GetTime() - (T.againAt or -999) > 120 then T.againAt = GetTime(); T.saidProgress = {}; T.tellProgress(run, run.bosses[#run.bosses], 0) end end)
 end
 -- the guild card of somebody in that raid has the lockout: "The Barrow Deeps:3/8". Right even when kill messages got lost, with every version of the addon
+-- Only within three hours of the last boss message: the lockout stays on the card until the weekly reset, and a raid from two nights ago looked live again each time the card came in
 function T.cardDown(x)
-  local best, at; for _, n in ipairs({x.from or "", x.lead or ""}) do local c = C.db().mates[n]; if c and c.lo and (c.at or 0) >= x.start then for raid, down in c.lo:gmatch("([^,:]+):(%d+)/%d+") do down = tonumber(down); if T.sameRaid(raid, x.raid or "") and (not best or down > best) then best, at = down, c.at end end end end
+  local best, at; for _, n in ipairs({x.from or "", x.lead or ""}) do local c = C.db().mates[n]; if c and c.lo and (c.at or 0) >= x.start and c.at <= x.at + 10800 then for raid, down in c.lo:gmatch("([^,:]+):(%d+)/%d+") do down = tonumber(down); if T.sameRaid(raid, x.raid or "") and (not best or down > best) then best, at = down, c.at end end end end
   return best, at
 end
 function T.awayRaids() local db, o = C.db(), {}; for _, x in pairs(db.away or {}) do local _, seen = T.cardDown(x); if now() - math.max(x.at, seen or 0) < 5400 and not T.member(x.lead) and not (x.from and T.member(x.from)) then o[#o + 1] = x end end; table.sort(o, function(p, q) return p.start < q.start end); return o end

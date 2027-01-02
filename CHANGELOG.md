@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.84.0 (test version), Jan 2, 2027
+
+- PvP side, Battle room: everybody in a battleground, one row per group. Two Alterac Valleys at the same time show as two groups, with how long they've been in. Click one to see everybody in it. Groups are only known for people with this version, the others stand in a row of their own.
+- PvP side: a click on a person opens their PvP page. Rank, honorable kills, killing blows, battlegrounds won, and today by battleground. The button "Full profile" opens gear and professions.
+- Shared for it: which guildmates are in your group when you queue for a battleground or play one, and today's kills and wins by battleground. Off with the same button as the pointless numbers.
+- Fixed: a raid from two nights ago could stand under "Live now" on Home.
+
 ## 0.83.0 (test version), Jan 1, 2027
 
 - **Reserve something that isn't on your list: it counts as a Side grade.** BiS and Strong always go first, even if they didn't reserve it. After that, whoever reserved it gets to roll. The roll window, tooltips, the item page and "Left with you" all know it.

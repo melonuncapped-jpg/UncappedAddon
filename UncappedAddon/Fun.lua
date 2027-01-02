@@ -105,6 +105,7 @@ local function tell() if C.db().nofun or not C.active() or GetTime() - told < 60
   for i, v in pairs(T.funMine()) do local e = i .. "." .. v; if #text + #e > 235 then out() end; text = text .. (text == "" and "" or ",") .. e end; out() end
 function T.funAsk() if GetTime() - asked < 600 then return end; asked = GetTime(); C.send("GUILD", "O;=F?"); tell() end
 function T.funHeard(who, rest)
+  if rest:sub(1, 3) == "=FI" then return T.matchHeard(who, rest) end; if rest:sub(1, 3) == "=FG" then return T.placeHeard(who, rest) end
   if rest:sub(1, 3) == "=FB" or rest:sub(1, 3) == "=FC" then return T.bgHeard(who, rest) end; if rest:sub(1, 3) == "=FP" then return T.pvpHeard(who, rest) end; if rest == "=F?" then C_Timer.After(math.random(1, 20), function() pcall(tell) end); return end
   local t = rest:match("^=F;([%d%.,]+)$"); if not t then return end; local b = book(); local o = b[who] or {v = {}}; o.at = now(); b[who] = o; for i, v in t:gmatch("(%d+)%.(%d+)") do i, v = tonumber(i), tonumber(v); if L[i] and v < 1e9 then o.v[i] = v end end; C.refresh()
 end
@@ -115,6 +116,8 @@ function T.funRank(i)
   for n, x in pairs(book()) do if n ~= me and x.v[i] and x.v[i] > 0 and (g[n] or not next(g)) and now() - x.at < 45 * 86400 then o[#o + 1] = {n, x.v[i]} end end
   table.sort(o, function(a, b) if a[2] ~= b[2] then return a[2] > b[2] end; return a[1] < b[1] end); return o
 end
+-- one person's own PvP numbers by what they count ("honorable kills" = 812)
+function T.funOf(n) local o, x = {}, n == C.me() and {v = T.funMine()} or book()[n]; for i, y in ipairs(L) do if y.pvp and x then o[y[2]] = x.v[i] end end; return o end
 -- the quiet ones of one person: name and number, nothing else
 function T.funOdd(n) local o, x = {}, n == C.me() and {v = T.funMine()} or book()[n]; for i, y in ipairs(L) do if y.odd and x and (x.v[i] or 0) > 0 then o[#o + 1] = {y[1], x.v[i]} end end; return o end
 ---------------------------------------------------------------- counting: conjured water that goes to somebody else in a trade. Only the number is kept, not who got it
@@ -183,7 +186,7 @@ function T.upInvite(n) local x = T.roster()[n]; if not x then return end; local 
 local function day() return math.floor((now() - 14 * 3600) / 86400) end      -- starts at 9 in the morning ET, like the daily reset
 local function mineP()                       -- d day, k kills, z = {zone = kills}, b battlegrounds, w won
   local db, me = C.db(), C.me(); if not db or not me then return end; db.pvpme = db.pvpme or {}; local o = db.pvpme[me]; if not o then o = {}; db.pvpme[me] = o end
-  if o.d ~= day() then o.d, o.k, o.z, o.b, o.w = day(), 0, {}, 0, 0 end; return o
+  if o.d ~= day() then o.d, o.k, o.z, o.b, o.w, o.p = day(), 0, {}, 0, 0, {} end; o.p = o.p or {}; return o
 end
 local function kills() if not GetPVPLifetimeStats then return end; local ok, n = pcall(GetPVPLifetimeStats); return ok and plainNum(n) or nil end
 local function readKills()
@@ -194,7 +197,8 @@ local counted = false
 local function readEnd()
   local ok, on, kind = pcall(IsInInstance); if not ok or not on or kind ~= "pvp" then counted = false; return end; if counted or not C.active() then return end
   local fine, won = pcall(GetBattlefieldWinner or function() end); if not fine or won == nil or isSecret(won) then return end; counted = true; local o = mineP(); if not o then return end; o.b = o.b + 1
-  local side = GetBattlefieldArenaFaction and GetBattlefieldArenaFaction(); if side == nil or isSecret(side) then side = UnitFactionGroup and UnitFactionGroup("player") == "Horde" and 0 or 1 end; if won == side then o.w = o.w + 1 end; C_Timer.After(5, function() T.pvpTell(true) end)
+  local side = GetBattlefieldArenaFaction and GetBattlefieldArenaFaction(); if side == nil or isSecret(side) then side = UnitFactionGroup and UnitFactionGroup("player") == "Horde" and 0 or 1 end; if won == side then o.w = o.w + 1 end
+  local z = GetRealZoneText and GetRealZoneText(); if type(z) == "string" and not isSecret(z) and z ~= "" then local y = o.p[z] or {0, 0}; o.p[z] = y; y[1] = y[1] + 1; if won == side then y[2] = y[2] + 1 end end C_Timer.After(5, function() T.pvpTell(true) end)
 end
 function T.pvpDay() readKills(); local o = mineP(); if not o then return end; local z, zk; for n, k in pairs(o.z) do if k > (zk or 0) then z, zk = n, k end end; return {k = o.k, z = z, b = o.b, w = o.w} end
 -- the weekly PvP quests, Field of Honor: one opens every week and the old ones stay open. Week 10 isn't known yet
@@ -212,13 +216,13 @@ end
 local pTold, pText, pAsked = -999, "", -999
 function T.pvpTell(force)
   if C.db().nofun or not C.active() or GetTime() - pTold < (force and 20 or 120) then return end; local x = T.pvpDay(); if not x then return end; local h = T.honorQuest()
-  local t = ("O;=FP;%d;%d;%s;%d;%d;%s"):format(day(), x.k, (x.z or ""):gsub("[;|~%c]", ""):sub(1, 40), x.b, x.w, h and h.i or ""); if t == pText and not force then return end; pTold, pText = GetTime(), t; C.send("GUILD", t)
+  local t = ("O;=FP;%d;%d;%s;%d;%d;%s"):format(day(), x.k, (x.z or ""):gsub("[;|~%c]", ""):sub(1, 40), x.b, x.w, h and h.i or ""); if t == pText and not force then return end; pTold, pText = GetTime(), t; C.send("GUILD", t); local p = T.placeText(); if p then C.send("GUILD", p) end
 end
 function T.pvpAsk() T.upAsk(); if GetTime() - pAsked < 300 then return end; pAsked = GetTime(); C.send("GUILD", "O;=FP?"); T.pvpTell() end
 function T.pvpHeard(who, rest)
-  if rest == "=FP?" then C_Timer.After(1 + math.random() * 8, function() pcall(T.pvpTell, true) end); return end
+  if rest == "=FP?" then C_Timer.After(1 + math.random() * 8, function() pcall(T.pvpTell, true); pcall(T.matchTell, true) end); return end
   local d, k, z, b, w, h = rest:match("^=FP;(%d+);(%d+);([^;]*);(%d+);(%d+);(%d*)$"); if not d or who == C.me() then return end; k, b, w = tonumber(k), tonumber(b), tonumber(w); if k > 5000 or b > 200 or w > b then return end
-  local db = C.db(); db.pvpd = db.pvpd or {}; db.pvpd[who] = {d = tonumber(d), k = k, z = z ~= "" and z:gsub("|", "") or nil, b = b, w = w, h = tonumber(h), at = now()}; C.refresh()
+  local db = C.db(); db.pvpd = db.pvpd or {}; local was = db.pvpd[who]; db.pvpd[who] = {p = was and was.d == tonumber(d) and was.p or nil, d = tonumber(d), k = k, z = z ~= "" and z:gsub("|", "") or nil, b = b, w = w, h = tonumber(h), at = now()}; C.refresh()
 end
 function T.pvpToday()                        -- everybody with something today: {n, k, z, b, w, h}
   local o, g, me = {}, T.roster(), C.me(); local x = T.pvpDay(); if x then local h = T.honorQuest(); o[1] = {n = me, k = x.k, z = x.z, b = x.b, w = x.w, h = h and h.i, at = now()} end
@@ -228,8 +232,54 @@ end
 -- who is in a battleground right now. The guild list of the game shows the zone to everybody
 local ZONES = {["Warsong Gulch"] = true, ["Arathi Basin"] = true, ["Darkspear Islands"] = true, ["Alterac Valley"] = true}
 function T.inBG() local by, o = {}, {}; for n, x in pairs(T.roster()) do if x.on and x.zone and ZONES[x.zone] then if not by[x.zone] then by[x.zone] = {}; o[#o + 1] = {x.zone, by[x.zone]} end; local l = by[x.zone]; l[#l + 1] = n end end; for _, x in ipairs(o) do table.sort(x[2]) end; table.sort(o, function(a, b) return a[1] < b[1] end); return o end
-local f = CreateFrame("Frame"); for _, e in ipairs({"PLAYER_PVP_KILLS_CHANGED", "UPDATE_BATTLEFIELD_STATUS", "UPDATE_BATTLEFIELD_SCORE", "PVP_MATCH_COMPLETE", "PLAYER_ENTERING_WORLD", "PLAYER_LEVEL_UP"}) do pcall(f.RegisterEvent, f, e) end
-f:SetScript("OnEvent", function(_, e, level) if not C.db() then return end; if e == "PLAYER_LEVEL_UP" then if level == 60 then C.db().sixty = C.db().sixty or {}; C.db().sixty[C.me() or "?"] = now(); C.changed() end elseif e == "PLAYER_PVP_KILLS_CHANGED" then pcall(readKills) else pcall(readEnd); if e == "PLAYER_ENTERING_WORLD" then C_Timer.After(8, function() pcall(readKills) end) end end end)
+-- today by battleground. "O;=FG;day;v.318.4.2,a.20.1.0" = letter of the place, kills, played, won
+local PLACE, LETTER = {w = "Warsong Gulch", a = "Arathi Basin", d = "Darkspear Islands", v = "Alterac Valley"}, {}; for k, v in pairs(PLACE) do LETTER[v] = k end
+function T.placeText()
+  local o, l = mineP(), {}; if not o then return end; for k, z in pairs(PLACE) do local y = o.p[z]; if y or o.z[z] then l[#l + 1] = ("%s.%d.%d.%d"):format(k, o.z[z] or 0, y and y[1] or 0, y and y[2] or 0) end end
+  table.sort(l); return #l > 0 and "O;=FG;" .. day() .. ";" .. table.concat(l, ",") or nil
+end
+function T.placeHeard(who, rest)
+  local d, t = rest:match("^=FG;(%d+);([%l%d%.,]+)$"); local y = d and who ~= C.me() and (C.db().pvpd or {})[who]; if not y or y.d ~= tonumber(d) then return end
+  local p = {}; for k, a, b, w in t:gmatch("(%l)%.(%d+)%.(%d+)%.(%d+)") do a, b, w = tonumber(a), tonumber(b), tonumber(w); if PLACE[k] and a <= 5000 and b <= 200 and w <= b then p[#p + 1] = {PLACE[k], a, b, w} end end; y.p = p; C.refresh()
+end
+-- {place, kills, played, won} of one person today, most kills first
+function T.placesOf(n)
+  local o = {}; if n == C.me() then T.pvpDay(); local m = mineP(); for z in pairs(LETTER) do local y = m and m.p[z]; if m and (y or m.z[z]) then o[#o + 1] = {z, m.z[z] or 0, y and y[1] or 0, y and y[2] or 0} end end
+  else local y = (C.db().pvpd or {})[n]; for _, x in ipairs(y and y.d == day() and y.p or {}) do o[#o + 1] = x end end
+  table.sort(o, function(a, b) if a[2] ~= b[2] then return a[2] > b[2] end; return a[1] < b[1] end); return o
+end
+-- which guildmates are in the SAME battleground. The guild list only knows the zone, so every copy says who of the guild is in its own group: when it queues, and inside. Nothing of this is saved
+-- "O;=FI;letter or -;when the match began, 0 = not inside;name,name"
+local side2, mTold, mText, mWait = {}, -999, "", false
+local function myMatch()
+  local num = GetNumGroupMembers(); if isSecret(num) or not num then num = 0 end; local g, me, l = T.roster(), C.me(), {}
+  for i = 1, num do local u = not IsInRaid() and (i == num and "player" or "party" .. i); local n = u == "player" and me or C.short(u and UnitName(u) or not u and (GetRaidRosterInfo(i)) or nil); if n and n ~= me and g[n] then l[#l + 1] = n end end; table.sort(l)
+  local ok, on, kind = pcall(IsInInstance); local z = ok and on and kind == "pvp" and GetRealZoneText and GetRealZoneText(); z = type(z) == "string" and not isSecret(z) and LETTER[z] and z or nil
+  local ran = z and GetBattlefieldInstanceRunTime and plainNum(GetBattlefieldInstanceRunTime()); return {z = z, run = ran and ran > 0 and math.floor(now() - ran / 1000) or 0, l = l, at = now()}
+end
+local function queued() for i = 1, 3 do local ok, s = pcall(GetBattlefieldStatus or function() end, i); if ok and not isSecret(s) and (s == "queued" or s == "confirm") then return true end end end
+function T.matchTell(force)
+  if C.db().nofun or not C.active() then return end; local m = myMatch(); if not m.z and not (#m.l > 0 and queued()) then return end
+  local t, size = {}, 0; for _, n in ipairs(m.l) do size = size + #n + 1; if size < 200 then t[#t + 1] = n end end; t = (m.z and LETTER[m.z] or "-") .. ";" .. m.run .. ";" .. table.concat(t, ",")
+  if GetTime() - mTold < (force and 20 or 45) or not force and t:gsub(";%d+;", ";") == mText then return end
+  local r = C.send("GUILD", "O;=FI;" .. t); if r == "ok" then mTold, mText = GetTime(), (t:gsub(";%d+;", ";")) elseif not mWait then mWait = true; C_Timer.After(30, function() mWait = false; pcall(T.matchTell) end) end      -- the game can hold messages back in there: try again
+end
+function T.matchHeard(who, rest)
+  local k, run, t = rest:match("^=FI;([%l%-]);(%d+);([^;|]*)$"); run = tonumber(run); if not k or who == C.me() or k ~= "-" and not PLACE[k] then return end
+  local l = {}; for n in t:gmatch("[^,]+") do l[#l + 1] = n end; side2[who] = {z = PLACE[k], run = run, l = l, at = now()}; C.refresh()
+end
+-- {zone, {names}, when it began, sure = they're known to be together}. People nobody has told us about stand together at the end of their zone
+function T.matches()
+  local o = {}; for _, x in ipairs(T.inBG()) do local z, all, up2, here = x[1], x[2], {}, {}; for _, n in ipairs(all) do up2[n], here[n] = n, true end
+    local function top(n) while up2[n] ~= n do n = up2[n] end; return n end; local function join(a, b) a, b = top(a), top(b); if a ~= b then up2[b] = a end end
+    local info, runs = {}, {}; for _, n in ipairs(all) do local m = n == C.me() and myMatch() or side2[n]; if m and now() - m.at < 5400 and (not m.z or m.z == z) then info[n] = m; for _, b in ipairs(m.l) do if here[b] then join(n, b); info[b] = info[b] or true end end
+        if m.z and m.run > 0 then for _, r in ipairs(runs) do if math.abs(r[2] - m.run) <= 10 then join(r[1], n) end end; runs[#runs + 1] = {n, m.run} end end end
+    local by, list, rest2 = {}, {}, {}; for _, n in ipairs(all) do if not info[n] then rest2[#rest2 + 1] = n else local k = top(n); if not by[k] then by[k] = {z, {}, nil, sure = true}; list[#list + 1] = by[k] end; table.insert(by[k][2], n); local m = info[n]; if m ~= true and m.run > 0 then by[k][3] = m.run end end end
+    table.sort(list, function(a, b) if #a[2] ~= #b[2] then return #a[2] > #b[2] end; return a[2][1] < b[2][1] end); if #rest2 > 0 then list[#list + 1] = {z, rest2, nil, sure = false, more = #list > 0} end
+    for _, y in ipairs(list) do o[#o + 1] = y end end; return o
+end
+local f = CreateFrame("Frame"); for _, e in ipairs({"GROUP_ROSTER_UPDATE", "PLAYER_PVP_KILLS_CHANGED", "UPDATE_BATTLEFIELD_STATUS", "UPDATE_BATTLEFIELD_SCORE", "PVP_MATCH_COMPLETE", "PLAYER_ENTERING_WORLD", "PLAYER_LEVEL_UP"}) do pcall(f.RegisterEvent, f, e) end
+f:SetScript("OnEvent", function(_, e, level) if not C.db() then return end; if e == "PLAYER_LEVEL_UP" then if level == 60 then C.db().sixty = C.db().sixty or {}; C.db().sixty[C.me() or "?"] = now(); C.changed() end elseif e == "PLAYER_PVP_KILLS_CHANGED" then pcall(readKills) elseif e == "GROUP_ROSTER_UPDATE" then pcall(T.matchTell) else pcall(readEnd); pcall(T.matchTell); if e == "PLAYER_ENTERING_WORLD" then C_Timer.After(8, function() pcall(readKills) end) end end end)
 function T.sixtySince() local t = C.db().sixty and C.db().sixty[C.me() or "?"]; return t and now() - t < 86400 and t or nil end
 C_Timer.After(60 + math.random(1, 60), function() pcall(T.pvpTell) end)
 

@@ -1393,7 +1393,7 @@ local ABOUT = {
     {"Parses", "they come from our public Warcraft Logs, pasted by one of us. You see your own, and the orange and pink ones of everybody"},
     {"Guild bank", "what went in and what was taken out, repairs too: who, what and how much, from the game's own bank log, with the officers' notes. Read when an officer opens the guild bank. It isn't deleted, and officers copy it to the archive on uncapped.win, where only logged-in raiders see it"},
     {"Pointless numbers", "from your Statistics page, plus steps, jumps, emotes and conjured waters you trade away, counted here, and a few small surprises you ran into. You can stop sharing on that page"},
-    {"PvP", "your PvP rank and when you reached it, today's honorable kills and the place with the most of them, today's battlegrounds and wins, and which weekly PvP quest you're on. Together with the pointless numbers and off with the same button. When you pick something in Want company?, your guildmates see that for two hours at most, or until you log out"},
+    {"PvP", "your PvP rank and when you reached it, today's honorable kills and the place with the most of them, today's battlegrounds and wins, which weekly PvP quest you're on, and which guildmates are in your group when you queue for a battleground or play one, so people see who plays together. Together with the pointless numbers and off with the same button. When you pick something in Want company?, your guildmates see that for two hours at most, or until you log out"},
     {"Duel tournaments", "the ones you host: name, prize, who plays, and the results. When you stand close to a duel of a tournament, your copy tells who won. For your own duels also how long it took, how much health you had left, and engineering, potions or bandages that the host doesn't allow (yours and your opponent's), only to the host"},
     {"Attunement", "only if you say yes: if the Drakefire Amulet (Onyxia), the Seal of Ascension (UBRS) and the Brooch of the Wardens (Barrow Deeps) are with you, in your bank or neither. Off until you turn it on, on the Attunement page or in Settings"},
     {"Soft reserves", "that you are locked in, and for which raid. Never what you picked. That shows after the lock, with the final list"},
@@ -1650,8 +1650,36 @@ function P.pumpers()
   if #parts == 1 then parts[2] = {t = "note", h = 44, note = "No numbers yet. They come from guildmates who are online and were in the raid."} end; return parts
 end
 -- the red side. Everybody only sees names of people who are ahead or did something today, never who is behind
-P.PV = {nm = function(n) return C.classed(n, C.classOf(n)) end, go = function(n) return function() U.open(function() return P.person(n) end) end end}
+P.PV = {nm = function(n) return C.classed(n, C.classOf(n)) end, go = function(n) return function() U.open(function() return P.PV.person(n) end) end end}
 function P.PV.names(l, most) local o = {}; for i, n in ipairs(l) do if i <= most then o[i] = P.PV.nm(n) end end; return table.concat(o, GRAY .. ", |r") .. (#l > most and GRAY .. " and " .. #l - most .. " more|r" or "") end
+-- one person, the PvP side of them. Only what they did, never losses or deaths
+function P.PV.person(n)
+  T.onPage = "who " .. n; T.funAsk(); T.pvpAsk(); local g, me = T.roster(), C.me(); local x, all, d = g[n] or {}, T.funOf(n), nil; for _, y in ipairs(T.pvpToday()) do if y.n == n then d = y end end
+  local rank; for _, y in ipairs(T.pvpRanks()) do if y[1] == n then rank = y[2] end end; local on = x.on or n == me; local spec = T.nick(T.playsFull(n) or select(2, T.specOf(n)))
+  local parts = {{t = "hero", title = C.classed(n, x.c), sub = (spec and spec .. ", " or "") .. (on and "online" .. (x.zone and ", " .. x.zone or "") or "offline"), btn = {"Full profile", function() U.open(function() return P.person(n) end) end, 110}}}
+  local nums = {{GOLD .. (rank and "Rank " .. rank or "No rank yet") .. "|r", "PvP rank"}}; local function num2(k, t) if all[k] and all[k] > 0 then nums[#nums + 1] = {WHITE .. big(all[k]) .. "|r", t} end end
+  num2("honorable kills", "Honorable kills"); num2("killing blows", "Killing blows"); num2("battlegrounds won", "Battlegrounds won"); parts[2] = {t = "nums", nums = nums}
+  for _, y in ipairs(T.upList()) do if y[1] == n then parts[#parts + 1] = {t = "list", title = "Up for it right now", rows = {{name = T.kindName(y[2]), r = n ~= me and ACCENT .. "Invite|r" or GOOD .. "that's you|r", plain = n == me, click = n ~= me and function() T.upInvite(n) end or nil, cells = {WHITE .. T.kindName(y[2]) .. "|r", "", n ~= me and ACCENT .. "Invite|r" or GOOD .. "that's you|r"}}}} end end
+  local rows = {}; local function row(a, s, r) rows[#rows + 1] = {name = a, sub = s, r = WHITE .. r .. "|r", plain = true, cells = {WHITE .. a .. "|r", GRAY .. (s or "") .. "|r", WHITE .. r .. "|r"}} end
+  for _, y in ipairs(T.placesOf(n)) do row(y[1], y[3] > 0 and y[3] .. " played" .. (y[4] > 0 and ", " .. y[4] .. " won" or "") or nil, y[2] == 1 and "1 kill" or big(y[2]) .. " kills") end
+  if #rows == 0 and d and (d.k > 0 or d.b > 0) then row(d.z and "Most of it in " .. d.z or "Kills", d.b > 0 and d.b .. " played" .. (d.w > 0 and ", " .. d.w .. " won" or "") or nil, big(d.k) .. " kills") end
+  if #rows > 0 then parts[#parts + 1] = {t = "list", title = "Today", right = d and big(d.k) .. " kills altogether" or nil, rows = rows} end
+  rows = {}; for i, y in ipairs({{"battlegrounds played", "Battlegrounds played"}, {"duels won", "Duels won"}, {"killing blows out in the world", "Killing blows out in the world"}}) do if all[y[1]] and all[y[1]] > 0 then row(y[2], nil, big(all[y[1]])) end end
+  for _, y in ipairs(T.duBest()) do if y[1] == n then row("Won in our duel tournaments", nil, tostring(y[2])) end end
+  if #rows > 0 then parts[#parts + 1] = {t = "list", title = "All time", rows = rows} end
+  if #nums == 1 and #parts == 2 then parts[#parts + 1] = {t = "note", h = 44, note = "Nothing known yet. The numbers come from people who have the addon, when they're online."} end; return parts
+end
+-- everybody of ours in one battleground
+function P.PV.match(z, l, run, sure)
+  local by, rows = {}, {}; for _, y in ipairs(T.pvpToday()) do by[y.n] = y.k end; for i, n in ipairs(l) do local s = T.nick(T.playsFull(n) or select(2, T.specOf(n))) or ""; local r = by[n] and by[n] > 0 and WHITE .. big(by[n]) .. " kills today|r" or ""; rows[i] = {name = P.PV.nm(n), sub = s, r = r, k = by[n] or 0, wide = 160, click = P.PV.go(n), cells = {P.PV.nm(n), GRAY .. s .. "|r", r}} end
+  table.sort(rows, function(a, b) if a.k ~= b.k then return a.k > b.k end; return a.name < b.name end)
+  return {{t = "hero", title = z, sub = #l .. " of us in here" .. (run and ", started " .. math.max(0, math.floor((C.now() - run) / 60)) .. " minutes ago" or "")}, {t = "list", cols = {{"", w = 260}, {"", w = 320}, {"", w = 178, right = true}}, rows = rows}, not sure and {t = "note", h = 44, note = "They're all in " .. z .. ", but maybe not in the same match. That's only known when one of them has the newest addon."} or nil}
+end
+function P.PV.now()
+  local rows, many = {}, {}; local l = T.matches(); for _, x in ipairs(l) do if x.sure then many[x[1]] = (many[x[1]] or 0) + 1 end end; local at = {}
+  for _, x in ipairs(l) do local z, t = x[1], ""; at[z] = (at[z] or 0) + 1; if x.sure and many[z] > 1 then t = "Group " .. at[z] elseif x.more then t = "maybe another match" end; if x[3] then t = t .. (t ~= "" and ", " or "") .. math.max(0, math.floor((C.now() - x[3]) / 60)) .. " min in" end
+    local r = GOOD .. z .. "|r" .. (t ~= "" and GRAY .. "  " .. t .. "|r" or ""); rows[#rows + 1] = {name = P.PV.names(x[2], 4), r = r, wide = 260, click = function() U.open(function() return P.PV.match(z, x[2], x[3], x.sure) end) end, cells = {P.PV.names(x[2], 4), r}} end; return rows
+end
 function P.PV.rank()
   local k = T.pvpRank(); if not k then return end; local line = {{GOLD .. "Rank " .. k.r .. "|r", "Your rank"}}; if k.need and k.need > 0 and not (k.max and k.r >= k.max) then line[2] = {WHITE .. big(k.have) .. "|r" .. GRAY .. " / " .. big(k.need) .. "|r", "Points to rank " .. k.r + 1} end
   if k.cap then line[#line + 1] = {WHITE .. "Rank " .. k.cap .. "|r", "Highest you can get this week"}; if k.left then line[#line + 1] = {k.left == 0 and GOOD .. "done|r" or WHITE .. big(k.left) .. "|r", "Points left this week"} end end; return {t = "nums", nums = line}
@@ -1679,7 +1707,7 @@ function P.pv_room()
   local parts = {{t = "hero", title = "For the " .. side .. "!", sub = "Who's fighting, and who wants company", btn = {T.upMe() and "I'm out" or "Want company?", function() if T.upMe() then T.upFor(nil); U.draw() else U.redGo("up") end end, 128}}}
   parts[2] = P.PV.rank(); local by, rows = {}, {}; for _, x in ipairs(l) do by[x[2]] = by[x[2]] or {}; table.insert(by[x[2]], x[1]) end
   for _, k in ipairs(T.KINDS) do local p = by[k[1]]; if p then rows[#rows + 1] = {name = P.PV.names(p, 3), r = WHITE .. k[2] .. "|r", click = function() U.redGo("up") end} end end
-  for _, x in ipairs(T.inBG()) do rows[#rows + 1] = {name = P.PV.names(x[2], 3), r = GOOD .. "in " .. x[1] .. " now|r", wide = 200, plain = true} end
+  local inside = P.PV.now(); if #inside > 0 then parts[#parts + 1] = {t = "list", title = "In a battleground right now", right = "click one to see everybody", cols = {{"", w = 480}, {"", w = 278, right = true}}, rows = inside} end
   if #rows == 0 then rows[1] = {name = "Nobody yet", sub = "Be the first. Others who are up for the same thing get a little pop-up", click = function() U.redGo("up") end} end
   for _, x in ipairs(rows) do x.cells = {x.name, x.r or ""} end; parts[#parts + 1] = {t = "list", title = "Up for it right now", right = #l > 0 and #l .. (#l == 1 and " person" or " people") or nil, cols = {{"", w = 520}, {"", w = 238, right = true}}, rows = rows}
   T.duAsk(); local du = {}; for i, t in ipairs(T.duAll("or")) do if i <= 3 then du[i] = {name = t.name, sub = t.host .. ", " .. #t.p .. (#t.p == 1 and " person" or " people") .. (t.prize and ". Prize: " .. t.prize or ""), r = P.PV.state(t), wide = 200, click = function() T.duOpen(t.id) end, cells = {WHITE .. t.name .. "|r", P.PV.state(t)}} end end; if #du > 0 then parts[#parts + 1] = {t = "list", title = "Duel tournaments", cols = {{"", w = 520}, {"", w = 238, right = true}}, rows = du} end
@@ -1692,7 +1720,7 @@ function P.pv_up()
   for _, k in ipairs(T.KINDS) do local rows = {}; for _, x in ipairs(l) do if x[2] == k[1] then local n = x[1]; local z = k[1] == "o" and g[n] and g[n].zone or nil; local s = {}; local full = T.playsFull(n) or select(2, T.specOf(n)); s[#s + 1] = T.nick(full); if has[n] then s[#s + 1] = "rank " .. has[n] end; if z then s[#s + 1] = "in " .. z end
         local left = (x[3] >= 60 and math.floor(x[3] / 60) .. "h " or "") .. x[3] % 60 .. "m left"; rows[#rows + 1] = {name = P.PV.nm(n) .. (n == C.me() and GRAY .. " (you)|r" or ""), sub = table.concat(s, ", "), r = WHITE .. left .. "|r", wide = 100, click = P.PV.go(n), btn = n ~= C.me() and {"Invite", function() T.upInvite(n) end} or nil, cells = {P.PV.nm(n), GRAY .. table.concat(s, ", ") .. "|r", WHITE .. left .. "|r"}} end end
     if #rows > 0 then parts[#parts + 1] = {t = "list", title = k[2], right = #rows == 1 and "1 person" or #rows .. " people", cols = {{"", w = 220}, {"", w = 380}, {"", w = 158, right = true}}, rows = rows} end end
-  local bg = T.inBG(); if #bg > 0 then local rows = {}; for i, x in ipairs(bg) do rows[i] = {name = P.PV.names(x[2], 5), r = WHITE .. x[1] .. "|r", plain = true, cells = {P.PV.names(x[2], 5), WHITE .. x[1] .. "|r"}} end; parts[#parts + 1] = {t = "list", title = "In a battleground right now", cols = {{"", w = 560}, {"", w = 198, right = true}}, rows = rows} end
+  local bg = P.PV.now(); if #bg > 0 then parts[#parts + 1] = {t = "list", title = "In a battleground right now", cols = {{"", w = 480}, {"", w = 278, right = true}}, rows = bg} end
   if #l == 0 then parts[#parts + 1] = {t = "note", h = 44, note = "Nobody has said yes yet. When somebody picks the same as you, you both get a little pop-up."} end
   parts[#parts + 1] = {t = "note", h = 30, note = "Good to know: Alterac Valley gives no Rank Points, the other three do. A win gives a lot more than a loss."}; return parts
 end
