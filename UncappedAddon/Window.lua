@@ -33,7 +33,10 @@ local function font(fs, face, size)
 end
 local function text(f, face, size, side) local t = f:CreateFontString(nil, "OVERLAY"); font(t, face, size); t:SetJustifyH(side or "LEFT"); t:SetWordWrap(false); t:SetTextColor(0.925, 0.91, 0.961); return t end
 local function put(r, f, x, y, w, h) r:ClearAllPoints(); r:SetPoint("TOPLEFT", f, "TOPLEFT", x, -y); if w then r:SetWidth(math.max(1, w)) end; if h then r:SetHeight(h) end end
-local function fill(f, c, layer) local t = f:CreateTexture(nil, layer or "BACKGROUND"); t:SetColorTexture(c[1], c[2], c[3], 1); return t end
+local function fill(f, c, layer) local t = f:CreateTexture(nil, layer or "BACKGROUND"); t:SetColorTexture(c[1], c[2], c[3], 1); U.dyed[#U.dyed + 1] = function() t:SetColorTexture(c[1], c[2], c[3], 1) end; return t end
+-- on the red side everything purple turns red: buttons, pills, lines. Only inside our window, pop-ups stay as they are
+U.dyed = {}
+function U.dye(c, f) if not pvp or c[3] <= c[1] or c[3] <= c[2] * 1.15 or c[3] > 0.7 then return c end; while f and f ~= win do f = f:GetParent() end; if not f then return c end; return {math.min(0.62, c[3] * 1.25), c[3] * 0.25, c[3] * 0.27} end
 -- a box with round corners: four corner pictures and three plain strips. up / down = round at the top / bottom
 local function rounded(f, layer)
   local b = {f = f, c = {}, s = {}}
@@ -44,7 +47,9 @@ local function rounded(f, layer)
     for i = 1, 4 do local on = i < 3 and u > 0 or i > 2 and d > 0; b.c[i]:SetShown(on); if on then put(b.c[i], f, i % 2 == 1 and x or x + w - r, i < 3 and y or y + h - r, r, r) end end
     b.s[1]:SetShown(u > 0); if u > 0 then put(b.s[1], f, x + r, y, w - 2 * r, u) end; b.s[2]:SetShown(d > 0); if d > 0 then put(b.s[2], f, x + r, y + h - d, w - 2 * r, d) end; b.s[3]:SetShown(true); put(b.s[3], f, x, y + u, w, h - u - d)
   end
+  U.dyed[#U.dyed + 1] = function() if b.k then b.color(b.k[1], b.k[2]) end end
   function b.color(c, c2)
+    b.k = {c, c2}; c, c2 = U.dye(c, f), c2 and U.dye(c2, f)
     for i = 1, 4 do local k = c2 and i % 2 == 0 and c2 or c; b.c[i]:SetVertexColor(k[1], k[2], k[3], 1) end
     for i = 1, 3 do b.s[i]:SetColorTexture(c[1], c[2], c[3], 1); if c2 and b.s[i].SetGradient and CreateColor then b.s[i]:SetColorTexture(1, 1, 1, 1); pcall(b.s[i].SetGradient, b.s[i], "HORIZONTAL", CreateColor(c[1], c[2], c[3], 1), CreateColor(c2[1], c2[2], c2[3], 1)) end end
   end
@@ -1834,7 +1839,7 @@ function U.chrome()
   local label = ""; MENUS[1].head, MENUS[2][2] = raiding() and "RAID" or "UNCAPPED", raiding() and "Current raid" or "Home"; for _, m in ipairs(LOW) do if m[1] == "link" then local need = T.needLink(); m[2], m.warn = need and "Connect Discord" or "Links", need end end; local function item2(b, m, y) local on = not q and (pvp and m[1] == "pv_" .. pvp or not pvp and m[1] == tab); if on then label = m[2] end; b.key = m[1]; put(b, win, 8, y, MENU - 16, 30); b.bg.show(true); b.bg.set(0, 0, MENU - 16, 30, 8); b.on = on; b.bg.color(on and (pvp and {0.42, 0.09, 0.11} or {0.235, 0.153, 0.4}) or b.hot and FIELD or {0.063, 0.055, 0.09}); if not on and not b.hot then b.bg.show(false) end; b.mark:SetShown(on); if pvp then b.mark:SetColorTexture(1, 0.25, 0.25, 1) else b.mark:SetColorTexture(0.706, 0.361, 1, 1) end; font(b.t, on and bold or face, 12.5); b.t:SetText((on and WHITE or m.warn and GOLD or "|cffc6bfdb") .. m[2] .. "|r"); font(b.r, face, 11); local ok, n = pcall(menuText, m); b.r:SetText(GRAY .. (ok and n or "") .. "|r"); b.t:SetWidth(MENU - (ok and n ~= "" and (pvp and 52 or 74) or 26)); b:Show() end
   local y, k, h = TOP + 8, 0, 0; for _, b in ipairs(win.menu) do b:Hide() end; for _, h2 in ipairs(win.heads) do h2:SetText("") end; for _, m in ipairs(T.outside() and {} or pvp and P.redMenu or MENUS) do if m.head and m.who and not m.who() then h = h elseif m.head then h = h + 1; font(win.heads[h], bold, 10.5); win.heads[h]:SetText("|cff7d7694" .. m.head .. "|r"); put(win.heads[h], win.side, 18, y + 8, 120, 14); y = y + 26 elseif not m.who or m.who() then k = k + 1; item2(win.menu[k], m, y); y = y + 30 end end
   y = H - 34; for i = #LOW, 1, -1 do local m = LOW[i]; if (not m.who or m.who()) and (m[1] == "link" or not T.outside()) then k = k + 1; y = y - 32; item2(win.menu[k], m, y) end end
-  box:SetShown(not T.outside()); win.mag:SetShown(not T.outside()); local typing = box:HasFocus(); win.hint:SetShown(box:GetText() == "" and not typing and not T.outside()); win.ring.show(typing); if typing then win.ring.set(W - win.right - 292, 9, 292, 32, 9); win.ring.color({0.56, 0.357, 0.84}) end; font(box, face, 13); font(win.hint, face, 13)
+  box:SetShown(not T.outside()); win.mag:SetShown(not T.outside()); local typing = box:HasFocus(); win.hint:SetShown(box:GetText() == "" and not typing and not T.outside()); win.ring.show(typing); if typing then win.ring.set(W - win.right - 292, 9, 292, 32, 9); win.ring.color(pvp and {0.85, 0.22, 0.22} or {0.56, 0.357, 0.84}) end; font(box, face, 13); font(win.hint, face, 13)
   win.backb:SetAlpha(#hist > 0 and 1 or 0.3); font(win.backb.t, bold, 12.5); local sub = (#stack > 0 or q) and mid.title and strip(mid.title) or nil; font(win.crumb, bold, 13.5); U.topBar(); win.field.show(not T.outside()); win.crumb:SetText(WHITE .. (q and "Search" or pvp and "PvP" or label) .. "|r" .. (sub and sub ~= label and GRAY .. "  ›  " .. sub .. "|r" or "")); win.crumbTo = q and "the search" or label; win.crumbb:SetShown(#stack > 0); win.crumbb:SetWidth(math.max(60, #(q and "Search" or label) * 8 + 12))
   local new = C.newer(); font(win.ver.t, face, 11); win.ver.t:SetText(new and WARN .. new .. " is out|r" or GRAY .. "v" .. C.VERSION .. ", in testing|r")
 end
@@ -1869,7 +1874,7 @@ function U.topBar() win.right = simple() and 78 or 108; local x = W - win.right;
 -- right-click on the logo. You didn't see this
 local COLORS = {BG, CARD, FIELD, LINE, HOVER, SIDE}; local plain = {}; for i, c in ipairs(COLORS) do plain[i] = {c[1], c[2], c[3]} end
 local function paintRed() for i, c in ipairs(COLORS) do local p = plain[i]; if pvp then c[1], c[2], c[3] = math.min(1, p[1] * 1.9 + 0.03), p[2] * 0.62, p[3] * 0.5 else c[1], c[2], c[3] = p[1], p[2], p[3] end end
-  local s = win.side; win.edge.color(pvp and {0.75, 0.13, 0.13} or LINE); s.bg.color(BG); s.menu.color(SIDE); s.fix:SetColorTexture(SIDE[1], SIDE[2], SIDE[3], 1); for _, l in ipairs({s.a, s.b2, win.ml}) do l:SetColorTexture(LINE[1], LINE[2], LINE[3], 1) end; win.field.color(FIELD); win.logo:SetVertexColor(1, pvp and 0.25 or 1, pvp and 0.25 or 1) end
+  local s = win.side; for _, fn in ipairs(U.dyed) do fn() end; for _, t in ipairs({win.thumb, mid.thumb}) do if pvp then t:SetColorTexture(0.5, 0.16, 0.17, 1) else t:SetColorTexture(0.35, 0.31, 0.47, 1) end end; win.edge.color(pvp and {0.75, 0.13, 0.13} or LINE); s.bg.color(BG); s.menu.color(SIDE); s.fix:SetColorTexture(SIDE[1], SIDE[2], SIDE[3], 1); for _, l in ipairs({s.a, s.b2, win.ml}) do l:SetColorTexture(LINE[1], LINE[2], LINE[3], 1) end; win.field.color(FIELD); win.logo:SetVertexColor(1, pvp and 0.25 or 1, pvp and 0.25 or 1) end
 function U.red(on) if pvp ~= on then local was = pvp; pvp = on; if (was == nil) ~= (on == nil) then paintRed() end end end
 function U.redGo(page) if pvp == page and not q and #stack == 0 then return end; keep(); q, stack, off = nil, {}, 0; box:SetText(""); box:ClearFocus(); if not pvp then pcall(PlaySound, SOUNDKIT and SOUNDKIT.PVP_ENTER_QUEUE or 8458) end; U.red(page); U.draw() end
 function T.mapRed() if win and win:IsShown() and pvp then win:Hide() else T.openRed() end end
@@ -1889,8 +1894,8 @@ local function build()
     local function where() local _, cy = GetCursorPosition(); return (b:GetTop() or 0) - cy / b:GetEffectiveScale() end
     b.follow = function() move((where() - b.grab) / math.max(1, b:GetHeight() - b.h)) end
     b:SetScript("OnMouseDown", function(_, key) if key ~= "LeftButton" then return end; local p = where(); b.grab = p >= b.at and p <= b.at + b.h and p - b.at or b.h / 2; b.drag = true; b.follow(); b:SetScript("OnUpdate", b.follow) end)
-    local function stop() b.drag = nil; b:SetScript("OnUpdate", nil); if b.IsMouseOver and not b:IsMouseOver() then b.hot = nil; thumb():SetColorTexture(0.35, 0.31, 0.47, 1); U.paint(); U.paintMid() end end; b:SetScript("OnMouseUp", stop); b:SetScript("OnHide", function() b.drag, b.hot = nil, nil; b:SetScript("OnUpdate", nil) end)
-    b:SetScript("OnEnter", function() b.hot = true; thumb():SetColorTexture(0.706, 0.361, 1, 1); U.paint(); U.paintMid() end); b:SetScript("OnLeave", function() if not b.drag then stop() end end); b:Hide(); return b end
+    local function stop() b.drag = nil; b:SetScript("OnUpdate", nil); if b.IsMouseOver and not b:IsMouseOver() then b.hot = nil; if pvp then thumb():SetColorTexture(0.5, 0.16, 0.17, 1) else thumb():SetColorTexture(0.35, 0.31, 0.47, 1) end; U.paint(); U.paintMid() end end; b:SetScript("OnMouseUp", stop); b:SetScript("OnHide", function() b.drag, b.hot = nil, nil; b:SetScript("OnUpdate", nil) end)
+    b:SetScript("OnEnter", function() b.hot = true; if pvp then thumb():SetColorTexture(0.85, 0.22, 0.22, 1) else thumb():SetColorTexture(0.706, 0.361, 1, 1) end; U.paint(); U.paintMid() end); b:SetScript("OnLeave", function() if not b.drag then stop() end end); b:Hide(); return b end
   win.bar = dragBar(win, W - 13, TOP + 6, H - TOP - 9, function() return win.thumb end, function(p) off = math.max(0, math.min(1, p)) * math.max(0, total - view()); U.paint() end)
   win.midbar = dragBar(win.midf, MID - 14, 0, H - TOP - 9, function() return mid.thumb end, function(p) mid.off = math.max(0, math.min(1, p)) * math.max(0, (mid.total or 0) - win.midf:GetHeight()); U.paintMid() end)
   -- the corner makes the whole window bigger or smaller, right-click puts it back

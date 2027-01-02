@@ -8,6 +8,7 @@
 - What I use up has the whole raid now, guests too. **Boss pulls:** who used what on every pull you were in, with today's auction price. **Our raiders:** top 10 per boss pull, and every person next to you, item by item. **Right now** (in a raid): what everybody has on. Your old raids are in there already.
 - Right now is open to everybody in the raid. Officers and the raid leader get it sorted: who has no flask, elixir or food on top, guests too, with a button to tell the raid.
 - Testing: looks if the game lets the addon see potions of people without it.
+- PvP side: buttons, lines and the scroll bar are red now too, no more purple in between.
 - Fixed: a raid from two nights ago could stand under "Live now" on Home.
 
 ## 0.83.0 (test version), Jan 1, 2027
