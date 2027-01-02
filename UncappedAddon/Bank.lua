@@ -159,7 +159,6 @@ function T.uses() local db, me = C.db(), C.me(); if not db or not me then return
 local function used(id, n)
   local u = T.uses(); if not u then return end; local p = T.newest(id); local x, d = u.all[id] or {n = 0, c = 0, u = 0}, day(now()); u.all[id] = x; local z = u.days[d] or {n = 0, c = 0}; u.days[d] = z
   x.n, x.t, z.n = x.n + n, now(), z.n + n; if p then x.c = x.c + p * n; z.c = z.c + p * n else x.u = x.u + n; z.q = z.q or {}; z.q[id] = (z.q[id] or 0) + n end
-  T.useNote(id, n, p)
   for k in pairs(u.days) do if k < day(now() - 40 * 86400) then u.days[k] = nil end end
 end
 local function compare()
@@ -194,61 +193,49 @@ e:SetScript("OnEvent", function(_, event)
   else later(0.4) end
 end)
 
----------------------------------------------------------------- comparing with the guild. Off until you press the button (db.useshare), and it goes both ways: who shares sees the others
--- "O;=FU;start;things 7 days;copper 7 days;things all;copper all;copper per pull;pulls;copper per raid night;nights" · "O;=FV;item.times.copper,..." the biggest ones · "O;=FU?" = show me yours · "O;=FU;-" = I stopped
-local uTold, uAsked, uText, uWait = -999, -999, "", false
--- what one boss pull cost you in a guild raid: everything used since the pull before (half an hour at most), so the flask and food for it count too
--- u.pulls = {{b boss, k pull, ok, t when it ended, n things, c copper, i = {{item, times}}}}, the newest 60. Sent after the pull, only when you share: "O;=FX;when;pull;1 or 0;boss;copper;item.times,..."
-local bag = {}
-function T.useNote(id, n, p) bag[#bag + 1] = {id, n, p and p * n or 0, now()} end
-function T.usePull(b, k)
-  local name, ok, t = b.name, b.ok and true or nil, now(); if type(name) ~= "string" or isSecret(name) then return end
-  C_Timer.After(7, function()                -- in some fights the bags are only readable afterwards
-    local u = T.uses(); if not u then return end; local l, x = bag, {b = name, k = k, ok = ok, t = t, n = 0, c = 0, i = {}}; bag = {}; local at = {}
-    for _, y in ipairs(l) do if y[4] > t - 1800 then x.n, x.c = x.n + y[2], x.c + y[3]; local z = at[y[1]]; if not z then z = {y[1], 0}; at[y[1]] = z; x.i[#x.i + 1] = z end; z[2] = z[2] + y[2] end end
-    u.pulls = u.pulls or {}; table.insert(u.pulls, 1, x); u.pulls[61] = nil; T.usePullTell(x); C.refresh() end)
+---------------------------------------------------------------- what everybody used in our raids, boss by boss, with the price at the auction house. Guests too
+-- Nothing new is sent for it: this copy saw everybody's flask, elixirs and food before each pull, and people with the addon tell the raid which potions they used (b.con in the raid's own record). The same stands in Warcraft Logs
+local ITEM = {["Flask of Supreme Power"] = 13512, ["Flask of Distilled Wisdom"] = 13511, ["Flask of the Titans"] = 13510, ["Flask of Natural Aggression"] = 274274, ["Flask of Natural Precision"] = 274275, ["Elixir of the Mongoose"] = 13452, ["Greater Arcane Elixir"] = 13454, ["Greater Mageblood Elixir"] = 250341, ["Elixir of the Phalanx"] = 250329, ["Winterfall Firewater"] = 12820, ["Lesser Cleric's Elixir"] = 250331, ["Gift of Arthas"] = 9088, ["Lesser Mageblood Elixir"] = 250340, ["Elixir of Shadow Power"] = 9264, ["Elixir of Holy Power"] = 21546, ["Rumsey Rum Black Label"] = 21151, ["Greater Cleric's Elixir"] = 250333, ["Elixir of Sages"] = 250338, ["Elixir of the Sages"] = 13447, ["Elixir of the Owl"] = 250337, ["Elixir of Nature Power"] = 250343, ["Elixir of the Grizzly"] = 250351, ["Elixir of Minor Force"] = 247755, ["Troll's Blood Elixir"] = 3826, ["Elixir of Brute Force"] = 13453, ["Elixir of Greater Fortitude"] = 250335, ["Elixir of Greater Strength"] = 9206, ["Arcane Elixir"] = 9155, ["Minor Mageblood Elixir"] = 250339, ["Elixir of Strength"] = 250349, ["Lesser Arcane Elixir"] = 250342, ["Elixir of the Whale"] = 250348, ["Elixir of Greater Intellect"] = 9179, ["Major Mana Potion"] = 13444, ["Major Healing Potion"] = 13446, ["Goblin Sapper Charge"] = 10646, ["Greater Shadow Protection Potion"] = 13459, ["Superior Mana Potion"] = 13443, ["Major Frenzy Potion"] = 250943, ["Dense Dynamite"] = 18641, ["Heavy Runecloth Bandage"] = 14530, ["Frenzy Potion"] = 250940, ["Mighty Rage Potion"] = 13442, ["Major Spellblasting Potion"] = 250937, ["Dark Rune"] = 20520, ["Thistle Tea"] = 7676, ["Greater Frenzy Potion"] = 250941, ["Greater Stoneshield Potion"] = 13455, ["Greater Fire Protection Potion"] = 13457, ["Magic Resistance Potion"] = 9036, ["Limited Invulnerability Potion"] = 3387, ["Free Action Potion"] = 5634}
+local byName, byAt = nil, -999
+local function idOf(name)                    -- a buff can be called "Supreme Power", the flask "Flask of Supreme Power"
+  for _, n in ipairs({name, "Flask of " .. name, "Elixir of " .. name}) do if ITEM[n] then return ITEM[n], n end end
+  if not byName or GetTime() - byAt > 300 then byName, byAt = {}, GetTime(); for id, n in pairs(C.db().names or {}) do if type(n) == "string" then byName[n] = id end end end
+  for _, n in ipairs({name, "Flask of " .. name, "Elixir of " .. name}) do if byName[n] then return byName[n], n end end
 end
-function T.usePullTell(x)
-  if not C.db().useshare or x.n == 0 or not C.active() then return end; local a = ("O;=FX;%d;%d;%d;%s;%d;"):format(x.t, x.k, x.ok and 1 or 0, x.b:gsub("[;|~%c]", ""):sub(1, 40), x.c); local b = ""
-  for _, y in ipairs(x.i) do local e = y[1] .. "." .. y[2]; if #a + #b + #e > 240 then break end; b = b .. (b == "" and "" or ",") .. e end
-  C_Timer.After(2 + math.random() * 15, function() C.send("GUILD", a .. b) end)
+function T.useItem(name) local id, nm = idOf(name); return nm or name, id, id and T.newest(id) or nil end
+-- one pull of one person: {n name, c copper, used = {{name, times, copper}}, on = {name}}. A flask costs once in two hours, an elixir once an hour and again after a wipe. After that it's only "still on"
+local cache, cacheKey, cacheAt = nil, nil, -999
+function T.conPulls()
+  local key = 0; for _, r in ipairs(C.db().raids) do key = key + #r.bosses * 7 + (r.start or 0) % 1000 end; if cache and cacheKey == key and GetTime() - cacheAt < 20 then return cache end; local o, want = {}, {}
+  for ri, r in ipairs(C.db().raids) do local st, wiped, k = {}, false, {}; for _, b in ipairs(r.bosses) do k[b.e] = (k[b.e] or 0) + 1
+    if b.con then local p = {b = b.name, k = k[b.e], ok = b.ok, t = b.t, r = ri, raid = r.raid, c = 0, who = {}, seen = {}}; for n, x in pairs(b.con) do local y = {n = n, c = 0, used = {}, on = {}}; st[n] = st[n] or {}; if not x.no then p.seen[n] = true end
+        local function put(name, times, rest) local nm, id, price = T.useItem(name); if rest and st[n][name] and b.t - st[n][name] < rest and not (rest == 3600 and wiped) then y.on[#y.on + 1] = nm; return end; if rest then st[n][name] = b.t end; if id and not price then want[id] = true end; y.used[#y.used + 1] = {nm, times, (price or 0) * times}; y.c = y.c + (price or 0) * times end
+        if x.f then put(x.f, 1, 7200) end; for e in tostring(x.e or ""):gmatch("[^,]+") do e = e:gsub("^%s+", ""); if e ~= "" then put(e, 1, 3600) end end
+        for name, c in tostring(x.p or x.q or ""):gmatch("([^,]+):(%d+)") do if not name:find("^Mana ") and not name:find("Healthstone") then put(name, tonumber(c)) end end      -- mana gems and healthstones are made by the class, they cost nothing
+        y.food = x.d; if #y.used + #y.on > 0 then table.sort(y.used, function(a, c) if a[3] ~= c[3] then return a[3] > c[3] end; return a[1] < c[1] end); p.c = p.c + y.c; p.who[#p.who + 1] = y end end
+      table.sort(p.who, function(a, c) if a.c ~= c.c then return a.c > c.c end; return a.n < c.n end); table.insert(o, 1, p) end; wiped = not b.ok end end
+  table.sort(o, function(a, c) return a.t > c.t end); o.want = {}; for id in pairs(want) do o.want[#o.want + 1] = id end; table.sort(o.want); cache, cacheKey, cacheAt = o, key, GetTime(); return o
 end
--- your average: copper per pull, pulls, copper per raid night, nights. Every pull counts, also the ones where you used nothing
-function T.useAvg()
-  local u = T.uses(); local s, n, d, nights = 0, 0, {}, 0; for _, x in ipairs(u and u.pulls or {}) do s, n = s + x.c, n + 1; d[day(x.t)] = true end
-  for _ in pairs(d) do nights = nights + 1 end; return n > 0 and math.floor(s / n) or 0, n, nights > 0 and math.floor(s / nights) or 0, nights
+-- added up per person, from the raids this copy was in, 30 days: {n, pulls, nights, c, c7, avg = a pull, night = a raid night, items = {{name, times, copper}}}
+function T.conPeople()
+  local by, l = {}, {}; for _, p in ipairs(T.conPulls()) do if now() - p.t < 30 * 86400 then
+    local function get(n) local x = by[n]; if not x then x = {n = n, pulls = 0, nights = 0, c = 0, c7 = 0, at = {}, it = {}, items = {}}; by[n] = x; l[#l + 1] = x end; if not x.at[p.r] then x.at[p.r] = true; x.nights = x.nights + 1 end; return x end
+    for n in pairs(p.seen) do local x = get(n); x.pulls = x.pulls + 1 end
+    for _, y in ipairs(p.who) do local x = get(y.n); if not p.seen[y.n] then x.pulls = x.pulls + 1 end; x.c = x.c + y.c; if now() - p.t < 7 * 86400 then x.c7 = x.c7 + y.c end; for _, u in ipairs(y.used) do local z = x.it[u[1]]; if not z then z = {u[1], 0, 0}; x.it[u[1]] = z; x.items[#x.items + 1] = z end; z[2], z[3] = z[2] + u[2], z[3] + u[3] end end end end
+  for _, x in ipairs(l) do x.avg, x.night = math.floor(x.c / math.max(1, x.pulls)), math.floor(x.c / math.max(1, x.nights)); table.sort(x.items, function(a, b) if a[3] ~= b[3] then return a[3] > b[3] end; if a[2] ~= b[2] then return a[2] > b[2] end; return a[1] < b[1] end) end
+  table.sort(l, function(a, b) if a.avg ~= b.avg then return a.avg > b.avg end; return a.n < b.n end); return l, by
 end
--- the last pulls with everybody who shares: {b, k, ok, t, who = {{name, copper, items}}, c = all together}, newest first. The same pull ends at the same moment for everybody, give or take a clock
-function T.usePulls()
-  local o = {}; if not C.db().useshare then return o end; local function add(n, x) for _, p in ipairs(o) do if p.b == x.b and math.abs(p.t - x.t) < 20 then p.who[#p.who + 1] = {n, x.c, x.i}; p.c = p.c + x.c; return end end; o[#o + 1] = {b = x.b, k = x.k, ok = x.ok, t = x.t, who = {{n, x.c, x.i}}, c = x.c} end
-  local u = T.uses(); for _, x in ipairs(u and u.pulls or {}) do if x.n > 0 then add(C.me(), x) end end; for n, l in pairs(C.db().usep or {}) do for _, x in ipairs(l) do add(n, x) end end
-  for _, p in ipairs(o) do table.sort(p.who, function(a, b) if a[2] ~= b[2] then return a[2] > b[2] end; return a[1] < b[1] end) end; table.sort(o, function(a, b) return a.t > b.t end); return o
+-- right now, the whole group, guests too: {n, far, on = {{name, copper}}, c, food, none = no flask and no elixir}
+function T.conNow()
+  local o = {}; for _, p in ipairs((T.buffCheck())) do local x = p.x; local y = {n = p.n, k = p.c, far = p.far, on = {}, c = 0, food = x and x.d, none = x and not x.f and #x.e == 0 or false}; if x then local l = {x.f}; for _, e in ipairs(x.e) do l[#l + 1] = e end; for _, name in ipairs(l) do local nm, _, price = T.useItem(name); y.on[#y.on + 1] = {nm, price or 0}; y.c = y.c + (price or 0) end end; o[#o + 1] = y end; return o
 end
-function T.useTell(force)
-  local db, u = C.db(), T.uses(); if not db.useshare or not u or not C.active() or GetTime() - uTold < (force and 30 or 600) then return end
-  local n7, c7 = T.usedIn(7); local l, n, c = T.usedList(); if n == 0 then return end; local p, pn, r, rn = T.useAvg(); local a = ("O;=FU;%d;%d;%d;%d;%d;%d;%d;%d;%d"):format(u.start, n7, c7, n, c, p, pn, r, rn); if a == uText and not force then return end
-  uTold, uText = GetTime(), a; local b = ""; for i, x in ipairs(l) do local e = ("%d.%d.%d"):format(x.id, x.n, x.c); if i > 12 or #b + #e > 225 then break end; b = b .. (b == "" and "" or ",") .. e end
-  C.send("GUILD", a); C.send("GUILD", "O;=FV;" .. b)
-end
-function T.useAsk() if not C.db().useshare or GetTime() - uAsked < 300 then return end; uAsked = GetTime(); C.send("GUILD", "O;=FU?"); T.useTell() end
-function T.useShare(on) local db = C.db(); db.useshare = on or nil; if on then uAsked = -999; T.useTell(true); T.useAsk() else db.useg, db.usep = nil, nil; C.send("GUILD", "O;=FU;-") end; C.refresh() end
-function T.useHeard(who, rest)
-  local db = C.db(); if not db.useshare or who == C.me() then return end; db.useg = db.useg or {}
-  if rest == "=FU?" then if not uWait then uWait = true; C_Timer.After(math.max(0, 31 - (GetTime() - uTold)) + 1 + math.random() * 12, function() uWait = false; pcall(T.useTell, true) end) end; return end; if rest == "=FU;-" then db.useg[who] = nil; if db.usep then db.usep[who] = nil end; C.refresh(); return end
-  local pt, pk, pok, pb, pc, pi = rest:match("^=FX;(%d+);(%d+);([01]);([^;|]+);(%d+);([%d%.,]+)$"); if pt then pt, pc = tonumber(pt), tonumber(pc); if math.abs(now() - pt) > 7200 or pc > 1e9 then return end; local i, n = {}, 0
-    for id, k in pi:gmatch("(%d+)%.(%d+)") do if #i < 15 then i[#i + 1] = {tonumber(id), tonumber(k)}; n = n + tonumber(k) end end; db.usep = db.usep or {}; local l = db.usep[who] or {}; db.usep[who] = l; table.insert(l, 1, {b = pb, k = tonumber(pk), ok = pok == "1" or nil, t = pt, n = n, c = pc, i = i}); l[31] = nil; C.refresh(); return end
-  local s, n7, c7, n, c, av, avn, ar, arn = rest:match("^=FU;(%d+);(%d+);(%d+);(%d+);(%d+);(%d+);(%d+);(%d+);(%d+)$"); if s then s, n7, c7, n, c = tonumber(s), tonumber(n7), tonumber(c7), tonumber(n), tonumber(c); if n > 1e6 or c > 1e10 or n7 > n then return end; local was = db.useg[who]; db.useg[who] = {at = now(), s = s, n7 = n7, c7 = c7, n = n, c = c, p = tonumber(av), pn = tonumber(avn), r = tonumber(ar), rn = tonumber(arn), top = was and was.top or {}}; C.refresh(); return end
-  local t = rest:match("^=FV;([%d%.,]+)$"); local x = db.useg[who]; if not t or not x then return end; local top = {}; for id, k, g in t:gmatch("(%d+)%.(%d+)%.(%d+)") do if #top < 12 then top[#top + 1] = {id = tonumber(id), n = tonumber(k), c = tonumber(g)} end end; x.top = top; C.refresh()
-end
--- one person: {s, n7, c7, n, c, top, at}. Only when you share yours
-function T.useOf(n)
-  if not C.db().useshare then return end; if n == C.me() then local u = T.uses(); local n7, c7 = T.usedIn(7); local l, k, c = T.usedList(); local p, pn, r, rn = T.useAvg(); return u and k > 0 and {p = p, pn = pn, r = r, rn = rn, s = u.start, n7 = n7, c7 = c7, n = k, c = c, top = l, at = now()} or nil end
-  local x = (C.db().useg or {})[n]; if not x or now() - x.at > 30 * 86400 or not T.roster()[n] then return end; return x
-end
--- everybody who shares, the most gold of the last 7 days first
-function T.useRank()
-  local o, me = {}, C.me(); if not C.db().useshare then return o end; local names = {[me] = true}; for n in pairs(C.db().useg or {}) do names[n] = true end
-  for n in pairs(names) do local x = T.useOf(n); if x then o[#o + 1] = {n = n, n7 = now() - x.at < 7 * 86400 and x.n7 or 0, c7 = now() - x.at < 7 * 86400 and x.c7 or 0, k = x.n, c = x.c, p = (x.pn or 0) > 0 and x.p or nil, top = x.top[1]} end end
-  table.sort(o, function(a, b) if a.c7 ~= b.c7 then return a.c7 > b.c7 end; if a.c ~= b.c then return a.c > b.c end; return a.n < b.n end); return o
-end
-C_Timer.After(240 + math.random(1, 120), function() pcall(T.useTell) end)
+-- potions of people without the addon: only if the game lets us see what somebody else casts. Counted for the pull that is running, and it says on the Testing page if it was readable
+local POT, potAt, seenPot = nil, -999, {}
+local function pots() if POT and GetTime() - potAt < 600 then return POT end; POT, potAt = {}, GetTime(); local get = C_Item and C_Item.GetItemSpell or GetItemSpell; for name, id in pairs(ITEM) do local ok, _, spell = pcall(get or function() end, id); if ok and type(spell) == "number" and not isSecret(spell) and not name:find("Elixir") and not name:find("^Flask") then POT[spell] = name end end; return POT end
+local f3 = CreateFrame("Frame"); pcall(f3.RegisterEvent, f3, "UNIT_SPELLCAST_SUCCEEDED"); f3:SetScript("OnEvent", function(_, _, unit, _, spell)
+  if isSecret(unit) or type(unit) ~= "string" or not unit:find("^raid%d") or not T.pulling() then return end
+  if isSecret(spell) then if GetTime() - (seenPot.hid or -999) > 60 then seenPot.hid = GetTime(); C.save("Potions of others", "hidden", "the spell") end; return end
+  local name = pots()[spell]; if not name then return end; local n = C.short((GetRaidRosterInfo(tonumber(unit:match("%d+"))))); if not n then return end; C.save("Potions of others", "ok", "readable"); seenPot[n] = seenPot[n] or {}; seenPot[n][name] = (seenPot[n][name] or 0) + 1
+end)
+function T.potStart() seenPot = {hid = seenPot.hid} end
+function T.potEnd(b) for n, l in pairs(seenPot) do if type(l) == "table" then local t = {}; for name, k in pairs(l) do t[#t + 1] = name .. ":" .. k end; table.sort(t); b.con = b.con or {}; local x = b.con[n] or {n = 0, no = true}; b.con[n] = x; x.q = table.concat(t, ","):sub(1, 200) end end; seenPot = {hid = seenPot.hid} end

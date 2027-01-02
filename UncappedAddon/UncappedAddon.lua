@@ -386,13 +386,13 @@ local usedList
 local record = {}
 function T.pulling() return pull ~= nil end
 function record.PLAYER_DEAD() rec.deaths = (rec.deaths or 0) + 1 end
-function record.ENCOUNTER_START(id, name) if all(id, name) == "ok" then pull = {e = id, at = now()}; T.fightStart() end; T.pullStart() end
+function record.ENCOUNTER_START(id, name) if all(id, name) == "ok" then pull = {e = id, at = now()}; T.fightStart(); pcall(T.potStart) end; T.pullStart() end
 function record.ENCOUNTER_END(id, name, _, size, success)
   if not private() and usedList then local l = usedList(); if l then rec.lists = rec.lists or {}; local have; for _, x in ipairs(rec.lists) do if x.made == l.made and x.sum == tonumber(l.sum) then have = true end end; if not have then rec.lists[#rec.lists + 1] = {id = l.id, made = l.made, sum = tonumber(l.sum), by = l.by} end end end
   if all(id, name, success) ~= "ok" then rec.hidden = (rec.hidden or 0) + 1; return end
   local b = {e = id, name = name, ok = success == 1, t = now(), len = pull and pull.e == id and now() - pull.at or 0, here = {}, loot = {}}; pull = nil; if dungeon then rec.last = now(); if T.on() then b.m = T.method(); C_Timer.After(10, T.snap) end else b.m = T.method(); rec.who, rec.v = whoami, VERSION; C_Timer.After(10, T.snap) end
   if not isSecret(size) and size and size > 0 then rec.size = size end
-  rec.bosses[#rec.bosses + 1] = b; T.pullEnd(b); if not dungeon and not private() then local k = 0; for _, x in ipairs(rec.bosses) do if x.e == id then k = k + 1 end end; pcall(T.usePull, b, k) end; if b.ok and not dungeon and not private() then pcall(T.heaven, name, "") end
+  rec.bosses[#rec.bosses + 1] = b; T.pullEnd(b); pcall(T.potEnd, b); if b.ok and not dungeon and not private() then pcall(T.heaven, name, "") end
   local mine = T.fightNow(); mine.stop = T.newestFight(); C_Timer.After(4, function() pcall(meter, b, 0, mine) end)
   if not dungeon then local run = rec; C_Timer.After(b.ok and T.killDelay() or math.random(3, 12), function() pcall(T.tellProgress, run, b, 0) end); C_Timer.After(math.random(15, 45), function() pcall(T.askAway) end) end
   if b.ok and not dungeon then local run = rec; C_Timer.After(math.random(35, 60), function() pcall(T.tellNews, run, b, 0) end); C_Timer.After(120, function() if rec == run then pcall(T.offerOne, run) end end) end
@@ -968,7 +968,7 @@ end
 ---------------------------------------------------------------- consumables
 -- Raids and practice runs only: who had a flask, elixirs and food on right before each pull. The game hides buffs during a fight, so this looks between fights, a few people per second.
 -- Potions and weapon oils can only be seen by the player's own copy. It tells the raid after the fight: E;boss;oil on the weapon;what was used.
--- Officers see everybody, everyone else sees only their own line. It stays on this PC, the website doesn't get it.
+-- Officers see who had nothing. What people DID use is open to everybody in the raid since 0.84 (What I use up, Boss pulls), guests too. It stays on this PC, the website doesn't get it.
 local EAT = {}
 for id in ("17626 17627 17628 17629 1293740 1293741 1293742 1293743"):gmatch("%d+") do EAT[tonumber(id)] = "f" end
 for id in ("3593 10667 10668 10669 10692 10693 11328 11334 11348 11349 11371 11390 11396 11405 11474 16323 16325 16326 16327 16329 17038 17535 17537 17538 17539 21920 22790 24361 24363 25722 25804 1250918 1250920 1250925 1250926 1250928 1250931 1250932 1250940 1250941 1250948 1250972 1250978 1250979 1250981 1250984 1250985 1250986 1250989 1310077"):gmatch("%d+") do EAT[tonumber(id)] = "e" end
