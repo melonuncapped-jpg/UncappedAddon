@@ -262,7 +262,7 @@ function T.matchTell(force)
   if C.db().nofun or not C.active() then return end; local m = myMatch(); if not m.z and not (#m.l > 0 and queued()) then return end
   local t, size = {}, 0; for _, n in ipairs(m.l) do size = size + #n + 1; if size < 200 then t[#t + 1] = n end end; t = (m.z and LETTER[m.z] or "-") .. ";" .. m.run .. ";" .. table.concat(t, ",")
   if GetTime() - mTold < (force and 20 or 45) or not force and t:gsub(";%d+;", ";") == mText then return end
-  local r = C.send("GUILD", "O;=FI;" .. t); if r == "ok" then mTold, mText = GetTime(), (t:gsub(";%d+;", ";")) elseif not mWait then mWait = true; C_Timer.After(30, function() mWait = false; pcall(T.matchTell) end) end      -- the game can hold messages back in there: try again
+  mTold = GetTime(); local r = C.send("GUILD", "O;=FI;" .. t); if r == "ok" then mText = t:gsub(";%d+;", ";") elseif not mWait then mWait = true; C_Timer.After(50, function() mWait = false; pcall(T.matchTell) end) end      -- the game can hold messages back in there: try again
 end
 function T.matchHeard(who, rest)
   local k, run, t = rest:match("^=FI;([%l%-]);(%d+);([^;|]*)$"); run = tonumber(run); if not k or who == C.me() or k ~= "-" and not PLACE[k] then return end
