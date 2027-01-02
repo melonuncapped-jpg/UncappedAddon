@@ -1857,7 +1857,7 @@ function T.mini()
   if not Minimap or not db then return end; local m, b = db.map, T.map
   if not member() or m.off then if b then b:Hide() end; return end
   if not b then
-    b = CreateFrame("Button", "UncappedAddonMapButton", Minimap); T.map = b; b:SetSize(28, 28); b:SetFrameStrata("MEDIUM"); b:SetFrameLevel(8); b:RegisterForClicks("LeftButtonUp"); b:RegisterForDrag("LeftButton")
+    b = CreateFrame("Button", "UncappedAddonMapButton", Minimap); T.map = b; b:SetSize(28, 28); b:SetFrameStrata("MEDIUM"); b:SetFrameLevel(8); b:RegisterForClicks("LeftButtonUp", "RightButtonUp"); b:RegisterForDrag("LeftButton")
     local i = b:CreateTexture(nil, "ARTWORK"); i:SetAllPoints(); i:SetTexture("Interface\\AddOns\\" .. ADDON .. "\\icon.tga")
     local h = b:CreateTexture(nil, "HIGHLIGHT"); h:SetAllPoints(); h:SetTexture("Interface\\AddOns\\" .. ADDON .. "\\icon.tga"); h:SetBlendMode("ADD"); h:SetAlpha(0.35)
     b.dot = b:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge"); b.dot:SetPoint("TOPRIGHT", 3, 4); b.dot:SetText(WARN .. "!|r")
@@ -1866,7 +1866,7 @@ function T.mini()
       if GetMinimapShape and GetMinimapShape() == "SQUARE" then local k = 1 / math.max(math.abs(x), math.abs(y)); x, y = x * k, y * k end
       b:ClearAllPoints(); b:SetPoint("CENTER", Minimap, "CENTER", x * r, y * r)
     end
-    b:SetScript("OnClick", T.toggle)
+    b:SetScript("OnClick", function(_, key) if key == "RightButton" and T.mapRed and pcall(T.mapRed) then return end; T.toggle() end)
     b:SetScript("OnDragStart", function() GameTooltip:Hide(); b:SetScript("OnUpdate", function() local x, y = GetCursorPosition(); local k, cx, cy = Minimap:GetEffectiveScale(), Minimap:GetCenter(); if cx then db.map.a = math.floor(math.deg(math.atan2(y / k - cy, x / k - cx)) + 0.5); b.place() end end) end)
     b:SetScript("OnDragStop", function() b:SetScript("OnUpdate", nil) end)
     b:SetScript("OnEnter", function() GameTooltip:SetOwner(b, "ANCHOR_LEFT"); GameTooltip:ClearLines(); GameTooltip:AddLine(ACCENT .. "Uncapped|r  " .. GRAY .. VERSION .. "|r")

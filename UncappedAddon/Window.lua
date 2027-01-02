@@ -1805,6 +1805,7 @@ local function paintRed() for i, c in ipairs(COLORS) do local p = plain[i]; if p
   local s = win.side; win.edge.color(pvp and {0.75, 0.13, 0.13} or LINE); s.bg.color(BG); s.menu.color(SIDE); s.fix:SetColorTexture(SIDE[1], SIDE[2], SIDE[3], 1); for _, l in ipairs({s.a, s.b2, win.ml}) do l:SetColorTexture(LINE[1], LINE[2], LINE[3], 1) end; win.field.color(FIELD); win.logo:SetVertexColor(1, pvp and 0.25 or 1, pvp and 0.25 or 1) end
 function U.red(on) if pvp ~= on then local was = pvp; pvp = on; if (was == nil) ~= (on == nil) then paintRed() end end end
 function U.redGo(page) if pvp == page and not q and #stack == 0 then return end; keep(); q, stack, off = nil, {}, 0; box:SetText(""); box:ClearFocus(); if not pvp then pcall(PlaySound, SOUNDKIT and SOUNDKIT.PVP_ENTER_QUEUE or 8458) end; U.red(page); U.draw() end
+function T.mapRed() if win and win:IsShown() and pvp then win:Hide() else T.openRed() end end
 function T.openRed(page) if not win or not win:IsShown() then T.toggle() end; U.redGo(page or "room") end
 U.leave = function() U.red(nil) end
 local function build()
@@ -1871,6 +1872,6 @@ local function build()
 end
 function U.toggle()
   if not win then build() elseif win:IsShown() then win:Hide(); return end
-  local run, dungeon = C.rec(); local l = T.current(); stack, q, off, hist, mid.off, mid.sel = {}, nil, 0, {}, 0, nil; fwd = {}; tab = "runs"; mid.quiet, mid.pick = nil, nil
+  local run, dungeon = C.rec(); local l = T.current(); stack, q, off, hist, mid.off, mid.sel = {}, nil, 0, {}, 0, nil; fwd = {}; tab = "runs"; mid.quiet, mid.pick = nil, nil; U.red(nil)
   win:Show(); T.tick(T.openSound()); box:SetText(""); U.draw()
 end
