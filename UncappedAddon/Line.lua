@@ -1,6 +1,7 @@
 -- Who gets a drop, by the loot rules all officers agreed on (Dec 29, 2026; Side grade before off-spec since Dec 30). One place for the whole order, everything else in the addon asks here:
 -- SR + BiS > BiS > SR + Strong > Strong > SR + Side grade > Side grade > SR + off-spec > off-spec > Trial > disenchant
 -- Only the highest spot that is there. In BiS, Strong and Side grade the people with the fewest open wins tonight go first, all the same = everybody again.
+-- Reserved, but not on your list: counts as Side grade (Jan 1, 2027). Which items can be reserved is decided on uncapped.win, this only takes the list it gets.
 -- Main and off-specs come from the roster on uncapped.win, Trial is the guild rank. Whoever has the item is out.
 -- Soft reserves in real raids are not open. Until they are, their list is a TEST: only officers' copies get it, it changes nobody's place, and T.srTonight shows what it would have done.
 local _, T = ...
@@ -16,21 +17,27 @@ local function live() for _, g in ipairs(T.guildRuns()) do if g.live then return
 function T.srNow()
   local r, dungeon = C.rec(); local l = r and not dungeon and T.current(); if not l or T.srIsTest(l) or l.id:sub(1, 1) == "t" or not T.sameRaid(l.raid, r.raid) or math.abs(l.pull - C.now()) > 43200 or not T.locked(l) then return end; return l.sr
 end
+-- the reserves of a raid that may be over already
+function T.srOf(run) local l = T.current(); return l and not T.srIsTest(l) and l.id:sub(1, 1) ~= "t" and T.sameRaid(l.raid, run.raid) and math.abs(l.pull - run.start) < 43200 and T.locked(l) and l.sr or false end
+-- who here reserved it, for the loot in front of us
+function T.reservedHere(id) local sr = T.srNow(); return sr and sr[id] and (T.srSplit(sr[id])) or {} end
 -- the names on a reserve: the ones in my group, and how many are not. Not in a raid = all of them
 function T.srSplit(sr)
   local here = {}; if not IsInRaid() then return sr, 0 end; for _, n in ipairs(group()) do here[n] = true end; local o = {}; for _, n in ipairs(sr) do if here[n] then o[#o + 1] = n end end; return o, #sr - #o
 end
 -- people = who is asked (else my group), g = the raid whose wins count, sr = {item = {names}}, nil = the reserves that count now, false = none, opens = {name = open wins} instead of counting, drop = a drop from the past: whoever holds that very one didn't have it yet
 function T.lineup(id, o)
-  o = o or {}; local x, spots = T.entry(id), {}; if not x then return spots end; local opens = o.opens
+  o = o or {}; local x, spots = T.entry(id), {}; if T.KEEP[id] then return spots end; local opens = o.opens
   if not opens then opens = {}; local g = o.g or live(); if g then for n, p in pairs((select(2, T.wins(g)))) do opens[n] = p.open end end end
   local sr = o.sr; if sr == nil and not o.drop and (not o.g or o.g.live) then sr = T.srNow() end
+  if not x then if not (sr and sr[id] and #sr[id] > 0) then return spots end; x = {s = {}} end
   local at, res = {}, {}; for _, n in ipairs(sr and sr[id] or {}) do res[n] = true end
   for _, n in ipairs(o.people or group()) do
     local _, full = T.specOf(n); local t, spec = full and x.s[full], full; t = t ~= "p" and t or nil; local off = T.offOf(n); local k
-    if T.isTrial(n) then k = t and 9 or nil
+    if T.isTrial(n) then k = (t or res[n]) and 9 or nil
     elseif t and MAIN[t] then k = MAIN[t] - (res[n] and 1 or 0)
-    elseif off and (x.s[off] == "b" or x.s[off] == "s") then k, spec = res[n] and 7 or 8, off end
+    elseif off and (x.s[off] == "b" or x.s[off] == "s") then k, spec = res[n] and 7 or 8, off
+    elseif res[n] then k = 5 end
     if k then local held = o.drop and o.drop.now == n
       if not held and (T.wears(n, id) or x.piece and T.wears(n, x.piece[spec])) then k = nil else for _, w in ipairs(T.wonBy(n)) do if w.x.id == id and not w.x.de and w.x.l ~= (o.drop and o.drop.l) then k = nil; break end end end end
     if k then at[k] = at[k] or {}; table.insert(at[k], n) end
@@ -64,10 +71,10 @@ local function names(l, max, id) local o = {}; for i, n in ipairs(l) do if i <= 
 local function spotText(s, id) return s and (s.k <= 2 and GOLD or WHITE) .. s.name .. "|r" .. GRAY .. ": |r" .. names(s.go, 5, id) or GRAY .. "nobody|r" end
 -- the item page: everybody in my group, in order
 function T.itemLine(parts, id)
-  local n = GetNumGroupMembers(); if isSecret(n) or not n or n < 2 or not T.entry(id) then return end
+  local n = GetNumGroupMembers(); if isSecret(n) or not n or n < 2 or not (T.entry(id) or #T.reservedHere(id) > 0) then return end
   local rows = {}; for _, s in ipairs(T.lineup(id)) do
     rows[#rows + 1] = {name = #rows + 1 .. ". " .. s.name, sub = names(s.go, 12, id), r = #s.wait > 0 and GRAY .. "then |r" .. names(s.wait, 4) or nil, wide = 260, plain = true, cells = {(#rows == 0 and GOLD or WHITE) .. #rows + 1 .. ". " .. s.name .. "|r", names(s.go, 12, id), #s.wait > 0 and GRAY .. "after them: |r" .. names(s.wait, 5) or ""}} end
-  if #rows == 0 then rows[1] = {name = "Nobody here needs it", sub = "By our loot rules it gets disenchanted", plain = true, cells = {WHITE .. "Nobody here needs it|r", GRAY .. "by our loot rules it gets disenchanted|r", ""}} end
+  if #rows == 0 then rows[1] = {name = "Nobody here needs it", sub = "Nobody reserved it either, so it gets disenchanted", plain = true, cells = {WHITE .. "Nobody here needs it|r", GRAY .. "nobody reserved it either, so it gets disenchanted|r", ""}} end
   parts[#parts + 1] = {t = "list", title = "Who's in line here", right = "only the first spot rolls. All pass = the next one", cols = {{"Spot", w = 170}, {"Who rolls", w = 330}, {"Won something tonight", w = 258}}, rows = rows}
 end
 -- Command center, Loot
@@ -75,7 +82,7 @@ function T.lineParts(parts, g, item)
   local rows, seen, l, all = {}, {}, T.lootRows(g), T.names(g.loot)
   for i = #l, 1, -1 do local x = l[i]; if not x.mat and not seen[x.id] and #rows < 8 then seen[x.id] = true; local s = T.lineup(x.id, {people = all, g = g}); if s[1] then local a, more = spotText(s[1], x.id), #s[1].wait > 0 and GRAY .. "waits: |r" .. names(s[1].wait, 4) or s[2] and GRAY .. "then |r" .. spotText(s[2], x.id) or ""; if #s[1].wait == 0 and s[1].least > 0 then a = a .. GOLD .. "  open again|r" end
     rows[#rows + 1] = {icon = T.itemIcon(x.id), name = item(x.id, x.name), sub = a .. (more ~= "" and GRAY .. ", |r" .. more or ""), link = "item:" .. x.id, cells = {item(x.id, x.name), a, more}} end end end
-  if #rows > 0 then parts[#parts + 1] = {t = "note", h = 44, note = "Order: BiS, Strong, Side grade, off-spec, Trial, disenchant. BiS, Strong and Side grade all use up the 1 open win. On nobody's list = straight to disenchant. Off-specs come from the roster on uncapped.win: not set there = not in line."}
+  if #rows > 0 then parts[#parts + 1] = {t = "note", h = 44, note = "Order: BiS, Strong, Side grade, off-spec, Trial, disenchant. BiS, Strong and Side grade all use up the 1 open win. Reserved but not on your list counts as Side grade. On nobody's list and not reserved = disenchant. Off-specs come from the roster on uncapped.win: not set there = not in line."}
     parts[#parts + 1] = {t = "list", title = "Round robin: who rolls if it drops again", right = "fewest open wins go first. All the same = open again", cols = {{"Item", w = 210}, {"Who rolls", w = 300}, {"", w = 248}}, rows = rows} end
   local t = T.testList(g.raid); if not t then return end; local o, diff, hit = {}, 0, 0; local picks = 0; for _, w in pairs(t.sr) do picks = picks + #w end
   for _, y in ipairs(T.srTonight(g, t)) do if y.res then hit = hit + 1; if not y.same then diff = diff + 1 end; local x = y.x; local a, b = spotText(y.with), y.same and GRAY .. "same without it|r" or GRAY .. "without: |r" .. spotText(y.without); local who = x.de and GRAY .. "disenchanted|r" or x.now and C.classed(x.now, C.classOf(x.now)) or GRAY .. "not known|r"

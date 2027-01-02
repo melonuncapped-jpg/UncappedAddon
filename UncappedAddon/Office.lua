@@ -9,7 +9,7 @@ local _, T = ...
 local C = T.core
 local now, isSecret = C.now, C.isSecret
 -- Loot rules agreed Dec 29: every win without a reserve counts the same, BiS, Strong or Side grade (tier tokens too). One per raid, then the others in the same spot go first.
--- Spots: BiS, Strong, Side grade (main spec only), off-spec, Trial, disenchant. On nobody's list = straight to disenchant. The whole order is in Line.lua
+-- Spots: BiS, Strong, Side grade (main spec only), off-spec, Trial, disenchant. Reserved but not on your list = Side grade. On nobody's list and not reserved = disenchant. The whole order is in Line.lua
 local OPEN = 1
 local function idOf(l) return tonumber(tostring(l.i):match("item:(%d+)")) end
 local function srMax(raid) return C.raidKey(raid) == "o" and 1 or 2 end
@@ -82,7 +82,7 @@ end
 function T.names(r) local o = {}; for _, p in ipairs(C.people(r)) do o[#o + 1] = p.n end; return o end
 function T.leftWithMe()
   local run, live = T.lastRaid(); local o = {}; if not run or not T.deSee() or not T.specOf(C.me()) then return o end
-  for _, x in ipairs(T.lootRows({loot = run, r = run, raid = run.raid, start = run.start, live = live})) do if x.now == C.me() and not T.KEEP[x.id] and not x.de and not x.fd and not x.kept and not x.mat and not x.sr and not x.sold and not T.tierFor(C.me(), x.id) and #T.lineup(x.id, {people = T.names(run), g = {loot = run, r = run, raid = run.raid, start = run.start, live = live}, drop = x}) == 0 then o[#o + 1] = x end end; return o
+  for _, x in ipairs(T.lootRows({loot = run, r = run, raid = run.raid, start = run.start, live = live})) do if x.now == C.me() and not T.KEEP[x.id] and not x.de and not x.fd and not x.kept and not x.mat and not x.sr and not x.sold and not T.tierFor(C.me(), x.id) and #T.lineup(x.id, {people = T.names(run), g = {loot = run, r = run, raid = run.raid, start = run.start, live = live}, drop = x, sr = T.srOf(run)}) == 0 then o[#o + 1] = x end end; return o
 end
 function T.markHeard(who, rest)
   local id, n, on = rest:match("^=I;(%d+);([^;]+);([012])$"); if not id or who == C.me() or not (T.member(who) or T.rankOf(who)) or not (C.isOfficer(who) or T.leads(who)) then return end; setMark(tonumber(id), n, tonumber(on), who)

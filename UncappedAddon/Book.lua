@@ -269,7 +269,7 @@ function T.inLine(id) return T.lineup(id), T.wanted(id) end
 function T.lineFor(id)
   local s, w = T.inLine(id); if not w then return end; local ask = {}; for _, n in ipairs(T.askOff(id, w)) do if not T.offOf(n) and not T.isTrial(n) then ask[#ask + 1] = n end end      -- no off-spec on the roster: ask
   local a, b = s[1], s[2]; local maybe = #ask > 0 and "\n" .. GRAY .. "No off-spec on the roster, ask: |r" .. T.few(ask, 8) or ""
-  if not a then if #ask > 0 then return GOLD .. "Off-spec next, ask: |r" .. T.few(ask, 8) .. GRAY .. "\nThey have no off-spec on the roster|r" end; return GRAY .. (#w.w + #w.b + #w.s + #w.g > 0 and "Everybody here who wants it has it" or "It's on nobody's list here, main spec or off-spec") .. "|r" end
+  if not a then if #ask > 0 then return GOLD .. "Off-spec next, ask: |r" .. T.few(ask, 8) .. GRAY .. "\nThey have no off-spec on the roster|r" end; return GRAY .. (#w.w + #w.b + #w.s + #w.g > 0 and "Everybody here who wants it has it" or "It's on nobody's list here, and nobody reserved it") .. "|r" end
   local t = GOLD .. "First in line here (" .. a.name .. "): |r" .. T.few(a.go, 8); if #a.wait > 0 then t = t .. GRAY .. "\nAfter them, won something tonight: |r" .. T.few(a.wait, 6) end
   if a.k > 6 then return t .. maybe end; if b then t = t .. GRAY .. "\nAll pass? Then " .. b.name .. ": |r" .. T.few(b.go, 6) end; return t
 end
@@ -288,13 +288,13 @@ local function onTooltip(tip, data)
   local id = type(data) == "table" and data.id or nil; if not id and tip.GetItem then local _, link = tip:GetItem(); if link and not isSecret(link) then id = tonumber(link:match("item:(%d+)")) end end; if not id or isSecret(id) then return end
   local odd = T.ODD[id] or T.LEARN[id] and "Recipe for " .. T.LEARN[id]; if odd then tip:AddLine(" "); tip:AddLine(STAR .. " " .. GOLD .. odd .. "|r", 1, 1, 1, true); if T.LEARN[id] then local t = T.hereLine(id); if t then tip:AddLine(t, 1, 1, 1, true) end end; return end
   local by, _, mine = T.bisLine(id); if not by then return end
-  if T.nobody(id) then tip:AddLine(" "); tip:AddLine(T.NOBODY, 1, 1, 1, true); if T.tipId ~= id then tip:AddLine(GRAY .. "By our loot rules it gets disenchanted|r", 1, 1, 1, true) end end
+  if T.nobody(id) then tip:AddLine(" "); tip:AddLine(T.NOBODY, 1, 1, 1, true); if T.tipId ~= id then tip:AddLine(GRAY .. "Nobody reserved it = it gets disenchanted|r", 1, 1, 1, true) end end
   if mine then tip:AddLine(mine == "b" and STAR .. " " .. GOLD .. "BiS FOR YOU|r" or GOLD .. TIER[mine] .. " for you|r") end; local ot, os = T.forOff(id); if ot then tip:AddLine(GOLD .. TIER[ot] .. " for your off-spec|r" .. GRAY .. " (" .. T.nick(os) .. ")|r") end; local got = T.haveText and T.haveText(id); if got then tip:AddLine(GOOD .. "You have it: |r" .. WHITE .. got .. "|r") end
   if HEAD[id] then tip:AddLine(GRAY .. "Quest: pick one of Tooth Pendant (melee, hunter), Blood Talisman (tank) or Dragonslayer's Signet (caster, healer)|r", 1, 1, 1, true) end
   if #by.b > 0 then tip:AddLine(" "); tip:AddLine(STAR .. " " .. GOLD .. "BiS FOR:|r " .. loud(by.b), 1, 1, 1, true) end; if #by.b > 0 then local w, all = {}, {}; for s, t in pairs((T.entry(id) or {s = {}}).s) do if t == "b" then all[#all + 1] = s end end; table.sort(all); for i, s in ipairs(all) do local y = T.whyFor(id, s, true); if y and i <= 5 then w[#w + 1] = T.nick(s) .. ": " .. y end end; if #w > 0 then tip:AddLine(GRAY .. "Why (sites that pick it)  " .. table.concat(w, ". ") .. (#all > 5 and ". +" .. #all - 5 or "") .. "|r", 1, 1, 1, true) end end
   if #by.s > 0 then tip:AddLine(GRAY .. "Strong: " .. table.concat(by.s, ", ") .. "|r", 1, 1, 1, true) end
   if (T.tipId == id or #by.b + #by.s == 0) and #by.g > 0 then tip:AddLine(GRAY .. "Side grade: " .. table.concat(by.g, ", ") .. "|r", 1, 1, 1, true) end
-  if T.tipId ~= id and (#by.b + #by.s + #by.g > 0) then local t = T.hereLine(id); if t then tip:AddLine(t, 1, 1, 1, true) end end
+  if T.tipId ~= id and (#by.b + #by.s + #by.g > 0 or #T.reservedHere(id) > 0) then local t = T.hereLine(id); if t then tip:AddLine(t, 1, 1, 1, true) end end
   if T.tipId ~= id then local pt = T.pityText(id, 5); if pt then tip:AddLine(GOLD .. "Points: |r" .. pt, 1, 1, 1, true) end end
   if T.tipId == id then guildLines(tip, id, mine ~= "p" and mine or nil) end
 end
@@ -317,6 +317,7 @@ function T.askOff(id, w)
 end
 -- raid gear that is on no spec's list at all. Careful with what isn't loaded yet: a tier token without its name must never look like that
 function T.nobody(id)
+  if #T.reservedHere(id) > 0 then return false end      -- somebody here wants it
   local x, n = T.entry(id), T.name(id); if not x or not n or T.ODD[id] or T.LEARN[id] or HEAD[id] or T.slot(id) == "" or n:find("^Corrupted ") then return false end
   for _, t in pairs(x.s) do if t ~= "p" then return false end end; for _, raid in ipairs(T.RAIDS) do if x.place[1] == raid then return true end end; return false
 end

@@ -618,7 +618,7 @@ function P.item(id)                          -- one item: which specs, and who t
   T.itemLine(parts, id); T.pityPart(parts, id)
   if known then parts[#parts + 1] = {t = "note", h = 80, note = "How our list works: 3 of 5 sites = BiS, 2 = Strong, 1 = Side grade. Both sims pick the same item = BiS. Healers go by SixtySim, healing a group. One website alone never makes it BiS. The list is made before the raid and doesn't change during it, for anybody. Think it's wrong? Post it in Discord after the raid, with your link."} end
   if T.KEEP[id] then table.insert(parts, 2, {t = "note", h = 34, note = GOLD .. T.KEEP[id] .. "|r"}) end
-  if T.nobody(id) then table.insert(parts, 2, {t = "hero", title = WARN .. "NOBODY'S LIST|r", sub = "Not BiS, not Strong, not Side grade for any spec. By our loot rules it gets disenchanted."})
+  if T.nobody(id) then table.insert(parts, 2, {t = "hero", title = WARN .. "NOBODY'S LIST|r", sub = "Not BiS, not Strong, not Side grade for any spec. If nobody reserves it, it gets disenchanted."})
   elseif #parts == 1 then parts[2] = {t = "note", note = "Not on the list of any spec on uncapped.win."} end; return parts
 end
 -- one item: what everyone's Auctionator says
@@ -908,7 +908,7 @@ function T.gotRows(run)
   local all, o = T.lootRows({loot = run, r = run, raid = run.raid, start = run.start, live = run == C.rec()}), {}
   for i, x in ipairs(all) do if not x.mat then x.at = i; o[#o + 1] = x end end; table.sort(o, function(a, b) if a.t ~= b.t then return a.t > b.t end; return a.at < b.at end)
   for i, x in ipairs(o) do local name, who = C.icon(x.link) .. C.pretty(x.link), x.de and ACCENT .. "disenchanted|r" or x.fd and ACCENT .. "for disenchant|r" or x.now and C.classed(x.now, C.classOf(x.now)) or GRAY .. "not seen yet|r"
-    o[i] = {name = name, sub = x.boss, link = x.link, r = who, rsub = x.fd and x.now and "with " .. x.now or not x.de and x.now and (x.kept and GOOD .. "confirmed|r" .. GRAY .. ", " or "") .. (T.fitText(x.now, x.id) or "") or nil, wide = 210, btn = T.dropBtn(x), click = T.canKeep(x) and function() U.open(function() return T.dropPage(x.id, x.now) end) end or nil, cells = {name, GRAY .. x.boss .. "|r", who .. (x.kept and GOOD .. " ✓|r" or "") .. (T.dropBtn(x) and ACCENT .. " " .. T.dropBtn(x)[1]:lower() .. "|r" or "")}} end
+    o[i] = {name = name, sub = x.boss, link = x.link, r = who, rsub = x.fd and x.now and "with " .. x.now or not x.de and x.now and (x.kept and GOOD .. "confirmed|r" .. GRAY .. ", " or "") .. (x.sr and GOOD .. "reserved|r" .. GRAY .. ", " or "") .. (T.fitText(x.now, x.id) or "") or nil, wide = 210, btn = T.dropBtn(x), click = T.canKeep(x) and function() U.open(function() return T.dropPage(x.id, x.now) end) end or nil, cells = {name, GRAY .. x.boss .. "|r", who .. (x.kept and GOOD .. " ✓|r" or "") .. (T.dropBtn(x) and ACCENT .. " " .. T.dropBtn(x)[1]:lower() .. "|r" or "")}} end
   return o
 end
 function T.smallRows(run)

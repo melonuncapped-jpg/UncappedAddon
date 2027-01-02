@@ -101,7 +101,7 @@ function T.tryAll() if not C.isOfficer(C.me()) or not grouped() then return C.sa
 local function look()
   if not on or not grouped() or T.lootMaster() == false then return end; local n = GetNumLootItems(); if isSecret(n) or not n then return end
   for i = 1, n do local link = GetLootSlotLink(i); if not isSecret(link) and type(link) == "string" then local id, name = tonumber(link:match("item:(%d+)")), link:match("%[(.-)%]"); local ok, from = pcall(function() return (GetLootSourceInfo(i)) end); from = ok and not isSecret(from) and tostring(from) or "?"; local k = from .. ":" .. (id or 0) .. ":" .. i
-    if id and T.KEEP[id] and not seen[k] then seen[k] = GetTime(); C.say(GOLD .. (name or "This one") .. ":|r " .. T.KEEP[id] .. ". The roll window leaves it alone.") elseif id and (T.entry(id) or T.nobody(id)) and not (seen[k] and GetTime() - seen[k] < 1200) then seen[k] = GetTime(); T.tryItem(id, name) end end end
+    if id and T.KEEP[id] and not seen[k] then seen[k] = GetTime(); C.say(GOLD .. (name or "This one") .. ":|r " .. T.KEEP[id] .. ". The roll window leaves it alone.") elseif id and (T.entry(id) or T.nobody(id) or #reserved(id) > 0) and not (seen[k] and GetTime() - seen[k] < 1200) then seen[k] = GetTime(); T.tryItem(id, name) end end end
 end
 ---------------------------------------------------------------- what the others say
 function T.tryHeard(who, rest)

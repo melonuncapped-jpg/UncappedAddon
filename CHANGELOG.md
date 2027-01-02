@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.83.0 (test version), Jan 1, 2027
+
+- **Reserve something that isn't on your list: it counts as a Side grade.** BiS and Strong always go first, even if they didn't reserve it. After that, whoever reserved it gets to roll. The roll window, tooltips, the item page and "Left with you" all know it.
+- It only counts if you reserved it on uncapped.win. On nobody's list and nobody reserved it: still disenchant.
+- BiS or Strong for your off-spec stays off-spec, and a Trial stays on the Trial spot.
+
 ## 0.82.0 (test version), Jan 1, 2027
 - New: Cooldown ready. When a crafting cooldown of any of your characters is ready, you hear our own little sound and your chat says which character and what. It waits while you are in a raid, a dungeon or a fight. Settings, Cooldown ready turns it off
 - The Cooldowns page opens with the same sound, so you know what it means when you hear it
