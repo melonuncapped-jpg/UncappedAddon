@@ -203,17 +203,18 @@ local function idOf(name)                    -- a buff can be called "Supreme Po
   for _, n in ipairs({name, "Flask of " .. name, "Elixir of " .. name}) do if byName[n] then return byName[n], n end end
 end
 function T.useItem(name) local id, nm = idOf(name); return nm or name, id, id and T.newest(id) or nil end
--- one pull of one person: {n name, c copper, used = {{name, times, copper}}, on = {name}}. A flask costs once in two hours, an elixir once an hour and again after a wipe. After that it's only "still on"
+-- one pull of one person: {n name, c copper, used = {{name, times, copper}}, on = {name}}. A flask costs once in two hours, an elixir once in half an hour, a wipe doesn't take them. After that it's only "still on".
+-- Checked against what really left Melon's bags on Dec 30: 4, 4 and 3 elixirs, 1 flask and 12 mana potions in 14 pulls
 local cache, cacheKey, cacheAt = nil, nil, -999
 function T.conPulls()
   local key = 0; for _, r in ipairs(C.db().raids) do key = key + #r.bosses * 7 + (r.start or 0) % 1000 end; if cache and cacheKey == key and GetTime() - cacheAt < 20 then return cache end; local o, want = {}, {}
-  for ri, r in ipairs(C.db().raids) do local st, wiped, k = {}, false, {}; for _, b in ipairs(r.bosses) do k[b.e] = (k[b.e] or 0) + 1
+  for ri, r in ipairs(C.db().raids) do local st, k = {}, {}; for _, b in ipairs(r.bosses) do k[b.e] = (k[b.e] or 0) + 1
     if b.con then local p = {b = b.name, k = k[b.e], ok = b.ok, t = b.t, r = ri, raid = r.raid, c = 0, who = {}, seen = {}}; for n, x in pairs(b.con) do local y = {n = n, c = 0, used = {}, on = {}}; st[n] = st[n] or {}; if not x.no then p.seen[n] = true end
-        local function put(name, times, rest) local nm, id, price = T.useItem(name); if rest and st[n][name] and b.t - st[n][name] < rest and not (rest == 3600 and wiped) then y.on[#y.on + 1] = nm; return end; if rest then st[n][name] = b.t end; if id and not price then want[id] = true end; y.used[#y.used + 1] = {nm, times, (price or 0) * times}; y.c = y.c + (price or 0) * times end
-        if x.f then put(x.f, 1, 7200) end; for e in tostring(x.e or ""):gmatch("[^,]+") do e = e:gsub("^%s+", ""); if e ~= "" then put(e, 1, 3600) end end
+        local function put(name, times, rest) local nm, id, price = T.useItem(name); if rest and st[n][nm] and b.t - st[n][nm] < rest then if st[n][nm] < b.t then y.on[#y.on + 1] = nm end; return end; st[n][nm] = b.t; if id and not price then want[id] = true end; y.used[#y.used + 1] = {nm, times, (price or 0) * times}; y.c = y.c + (price or 0) * times end
         for name, c in tostring(x.p or x.q or ""):gmatch("([^,]+):(%d+)") do if not name:find("^Mana ") and not name:find("Healthstone") then put(name, tonumber(c)) end end      -- mana gems and healthstones are made by the class, they cost nothing
+        if x.f then put(x.f, 1, 7200) end; for e in tostring(x.e or ""):gmatch("[^,]+") do e = e:gsub("^%s+", ""); if e ~= "" then put(e, 1, 1740) end end
         y.food = x.d; if #y.used + #y.on > 0 then table.sort(y.used, function(a, c) if a[3] ~= c[3] then return a[3] > c[3] end; return a[1] < c[1] end); p.c = p.c + y.c; p.who[#p.who + 1] = y end end
-      table.sort(p.who, function(a, c) if a.c ~= c.c then return a.c > c.c end; return a.n < c.n end); table.insert(o, 1, p) end; wiped = not b.ok end end
+      table.sort(p.who, function(a, c) if a.c ~= c.c then return a.c > c.c end; return a.n < c.n end); table.insert(o, 1, p) end end end
   table.sort(o, function(a, c) return a.t > c.t end); o.want = {}; for id in pairs(want) do o.want[#o.want + 1] = id end; table.sort(o.want); cache, cacheKey, cacheAt = o, key, GetTime(); return o
 end
 -- added up per person, from the raids this copy was in, 30 days: {n, pulls, nights, c, c7, avg = a pull, night = a raid night, items = {{name, times, copper}}}
