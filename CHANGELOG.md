@@ -6,7 +6,7 @@
 - PvP side: a click on a person opens their PvP page. Rank, honorable kills, killing blows, battlegrounds won, and today by battleground. The button "Full profile" opens gear and professions.
 - Shared for it: which guildmates are in your group when you queue for a battleground or play one, and today's kills and wins by battleground. Off with the same button as the pointless numbers.
 - What I use up has the whole raid now, guests too. **Boss pulls:** who used what on every pull you were in, with today's auction price. **Our raiders:** top 10 per boss pull, and every person next to you, item by item. **Right now** (in a raid): what everybody has on. Your old raids are in there already.
-- Right now, officers and the raid leader: who has no flask, elixir or food, guests too, before the pull, with a button to tell the raid.
+- Right now is open to everybody in the raid. Officers and the raid leader get it sorted: who has no flask, elixir or food on top, guests too, with a button to tell the raid.
 - Testing: looks if the game lets the addon see potions of people without it.
 - Fixed: a raid from two nights ago could stand under "Live now" on Home.
 
