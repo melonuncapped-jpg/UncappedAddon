@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.84.1 (test version), Jan 2, 2027
+
+- What I use up: click an item for its own page, with the price, the chart and where it comes from.
+- On an alt, people are compared with your raider.
+
 ## 0.84.0 (test version), Jan 2, 2027
 
 - PvP side, Battle room: everybody in a battleground, one row per group. Two Alterac Valleys at the same time show as two groups, with how long they've been in. Click one to see everybody in it. Groups are only known for people with this version, the others stand in a row of their own.
