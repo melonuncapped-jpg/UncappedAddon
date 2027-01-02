@@ -3,6 +3,8 @@
 ## 0.84.1 (test version), Jan 2, 2027
 
 - What I use up: click an item for its own page, with the price, the chart and where it comes from.
+- A person's page shows their best parse per boss in our raids, from Warcraft Logs.
+- Joined and left: people who left have their class color too, when we know it.
 - On an alt, people are compared with your raider.
 
 ## 0.84.0 (test version), Jan 2, 2027

@@ -381,7 +381,7 @@ end
 -- the guild list against the last time. A list that came in half (right after login) is not believed
 local function compare()
   if not allowed() then return end; local g, all, db = T.roster(), 0, C.db(); for _ in pairs(g) do all = all + 1 end; local ok, num = pcall(GetNumGuildMembers); if all < 5 or not ok or isSecret(num) or num ~= all then return end
-  local k = db.doorKnown; local new = {}; for n, x in pairs(g) do new[n] = x.c or "" end
+  local k = db.doorKnown; local new = {}; db.doorClass = db.doorClass or {}; for n, x in pairs(g) do new[n] = x.c or ""; if x.c then db.doorClass[n] = x.c end end
   if k then local gone, many = {}, 0; for n in pairs(k) do many = many + 1; if not new[n] then gone[#gone + 1] = n end end; if #gone > math.max(8, many / 3) then return end
     for _, n in ipairs(gone) do note("left", n, now(), nil, true) end; for n in pairs(new) do if not k[n] then note("join", n, now(), nil, true) end end end
   db.doorKnown = new
@@ -400,6 +400,12 @@ local function heard(text)
   n = text:match(LEFT); if n then note("left", C.short(n) or n, now()); return end; n = text:match(JOIN); if n then note("join", C.short(n) or n, now()) end
 end
 function T.goneAsk() if allowed() then pcall(C_GuildInfo and C_GuildInfo.QueryGuildEventLog or QueryGuildEventLog); C_Timer.After(2, function() pcall(readLog); pcall(compare); C.refresh() end) end end
+-- the class of somebody who left: kept from the time they were here, else from our raids and People I ran with
+function T.classThen(x)
+  if x.c and x.c ~= "" then return x.c end; local db, n = C.db(), x.n; local g = T.roster()[n]; local c = g and g.c or (db.doorClass or {})[n] or (db.met or {})[n] and type(db.met[n]) == "table" and db.met[n].c or nil
+  if not c or c == "" then c = C.classOf(n) end; if not c or c == "" then for i = #db.raids, 1, -1 do for _, b in ipairs(db.raids[i].bosses) do for _, p in ipairs(b.here or {}) do if p.n == n and p.c then c = p.c end end end; if c then break end end end
+  if c and c ~= "" then x.c = c; return c end
+end
 function T.goneList() return allowed() and book() or {} end
 local e = CreateFrame("Frame"); for _, x in ipairs({"CHAT_MSG_SYSTEM", "GUILD_EVENT_LOG_UPDATE"}) do pcall(e.RegisterEvent, e, x) end
 e:SetScript("OnEvent", function(_, what, text) if not C.db() then return end; if what == "CHAT_MSG_SYSTEM" then pcall(heard, text) else pcall(readLog) end end)

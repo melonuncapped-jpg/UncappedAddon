@@ -66,6 +66,11 @@ function T.parseColor(p) return p >= 100 and "|cffe5cc80" or p >= 99 and "|cffe2
 -- whose parses this character looks at: its own, or the raider you typed in for an alt
 function T.parseWho() local me = C.me(); return C.db().alt and C.db().alt[me] or me end
 function T.parsesOf(n) local o = {}; for _, x in ipairs(T.parseNights()) do local l = x.by[n]; if l then local sum, best = 0, nil; for _, y in ipairs(l) do sum = sum + y.p; if not best or y.p > best.p then best = y end end; o[#o + 1] = {raid = x.raid, start = x.start, list = l, avg = math.floor(sum / #l + 0.5), best = best} end end; return o end
+-- the best parse per boss of one person, all nights together, best first
+function T.parseBest(n)
+  local by, o, sum, k = {}, {}, 0, 0; for _, x in ipairs(T.parseNights()) do for _, y in ipairs(x.by[n] or {}) do local b = by[y.boss]; if not b then b = {boss = y.boss, p = -1, times = 0, raid = x.raid}; by[y.boss] = b; o[#o + 1] = b end; b.times = b.times + 1; if y.p > b.p then b.p, b.h, b.t, b.start = y.p, y.h, y.t, x.start end end end
+  for _, b in ipairs(o) do sum, k = sum + b.p, k + 1 end; table.sort(o, function(a, b) if a.p ~= b.p then return a.p > b.p end; return a.boss < b.boss end); return o, k > 0 and sum / k or nil
+end
 -- orange and pink only, the best one per person and boss
 function T.parseFame(max)
   local by, o, g = {}, {}, T.roster(); for _, x in ipairs(T.parseNights()) do for n, l in pairs(x.by) do if g[n] then for _, y in ipairs(l) do if y.p >= 95 then local k = n .. "/" .. y.boss; if not by[k] or y.p > by[k].p then by[k] = {n = n, p = y.p, h = y.h, t = y.t, boss = y.boss, start = x.start, raid = x.raid} end end end end end end
